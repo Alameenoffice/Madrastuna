@@ -1869,64 +1869,64 @@ fun AdminSubscriptionAndBroadcastBanner(
     developerBroadcasts: List<DeveloperBroadcastItem>,
     modifier: Modifier = Modifier,
     dismissedBroadcastIds: Set<String> = emptySet(),
+    showDeveloperBroadcast: Boolean = true,
     onDismissBroadcast: (String) -> Unit = {}
 ) {
     var isExpiryWarningDismissed by remember { mutableStateOf(false) }
-    var isBroadcastBannerDismissed by remember { mutableStateOf(false) }
 
     val daysRemaining = schoolConfig.daysUntilExpiry()
     val showExpiryWarning = schoolConfig.isWithinRenewalWarningWindow() && !isExpiryWarningDismissed
-    val visibleBroadcasts = remember(developerBroadcasts, dismissedBroadcastIds, isBroadcastBannerDismissed) {
-        if (isBroadcastBannerDismissed) {
+    val visibleBroadcasts = remember(developerBroadcasts, dismissedBroadcastIds, schoolConfig.schoolId, showDeveloperBroadcast) {
+        if (!showDeveloperBroadcast) {
             emptyList()
         } else {
-            developerBroadcasts.filterNot { bc ->
-                val key = bc.id.ifBlank { "${bc.title}_${bc.createdAt}" }
-                bc.id in dismissedBroadcastIds || key in dismissedBroadcastIds
+            developerBroadcasts.filter { bc ->
+                bc.matchesAudience(schoolConfig.schoolId, com.example.model.UserRole.ADMIN) &&
+                    bc.dismissalFingerprint !in dismissedBroadcastIds
             }
         }
     }
     val latestBroadcast = visibleBroadcasts.firstOrNull()
+    var localDismissedFingerprint by remember(latestBroadcast?.dismissalFingerprint) {
+        mutableStateOf<String?>(null)
+    }
+    val effectiveBroadcast = if (showDeveloperBroadcast && latestBroadcast != null && localDismissedFingerprint != latestBroadcast.dismissalFingerprint) {
+        latestBroadcast
+    } else null
 
-    if (!showExpiryWarning && latestBroadcast == null) return
+    if (!showExpiryWarning && effectiveBroadcast == null) return
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        if (latestBroadcast != null) {
+        if (effectiveBroadcast != null) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("admin_developer_broadcast_banner"),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                val broadcastIconKey = OccasionIconKey.fromKey(latestBroadcast.iconKey)
+                val broadcastIconKey = OccasionIconKey.fromKey(effectiveBroadcast.iconKey)
                 DeveloperSystemBroadcastBanner(
-                    title = latestBroadcast.title,
-                    subtitle = latestBroadcast.message,
+                    title = effectiveBroadcast.title,
+                    subtitle = effectiveBroadcast.message,
                     badgeText = "تعميم المنصة",
-                    dateText = formatCleanDate(latestBroadcast.createdAt),
+                    dateText = formatCleanDate(effectiveBroadcast.updatedAt.ifBlank { effectiveBroadcast.createdAt }),
                     iconKey = broadcastIconKey,
                     illustrationType = broadcastIconKey.toThreeDIllustrationType(),
                     dockedUnderHeroWave = false,
                     onDismiss = {
-                        isBroadcastBannerDismissed = true
-                        developerBroadcasts.forEach { bc ->
-                            val key = bc.id.ifBlank { "${bc.title}_${bc.createdAt}" }
-                            onDismissBroadcast(key)
-                            if (bc.id.isNotBlank()) {
-                                onDismissBroadcast(bc.id)
-                            }
-                        }
+                        localDismissedFingerprint = effectiveBroadcast.dismissalFingerprint
+                        onDismissBroadcast(effectiveBroadcast.dismissalFingerprint)
                     }
                 )
 
-                if (latestBroadcast.imageBase64.isNotBlank() || latestBroadcast.imageUrl.isNotBlank()) {
+                if (effectiveBroadcast.imageBase64.isNotBlank() || effectiveBroadcast.imageUrl.isNotBlank()) {
                     Box(modifier = Modifier.padding(horizontal = 12.dp)) {
                         DeveloperAttachedImageBannerSection(
-                            imageBase64 = latestBroadcast.imageBase64,
-                            imageUrl = latestBroadcast.imageUrl
+                            imageBase64 = effectiveBroadcast.imageBase64,
+                            imageUrl = effectiveBroadcast.imageUrl
                         )
                     }
                 }

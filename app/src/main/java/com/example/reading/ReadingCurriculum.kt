@@ -104,6 +104,7 @@ enum class ReadingLevel(
 }
 
 enum class LessonArtType {
+    // المستوى الأول — التأسيس المقطعي
     DADA,
     DAR,
     DOOR,
@@ -112,9 +113,19 @@ enum class LessonArtType {
     NOOR,
     BOOQ,
     WAZ,
-    OPEN_BOOK_STARS,
-    GLOWING_QUILL,
-    TELESCOPE
+    // المستوى الثاني — الطلاقة والتشكيل
+    TANWEEN_BOOK,
+    SHADDA_QUILL,
+    SUN_AND_MOON,
+    ARABIC_TAA_BOARD,
+    SENTENCE_TRAIN,
+    STORY_BOOK_PALM,
+    // المستوى الثالث — الإتقان اللغوي والإملاء
+    HAMZA_FOUNTAIN_PEN,
+    PUNCTUATION_BOOK,
+    SPEECH_WAVES_DAD_ZA,
+    IRAQ_PALM_DATES,
+    BAGHDAD_HERITAGE_GATE
 }
 
 data class ColoredSyllable(
@@ -611,7 +622,7 @@ object ReadingCurriculum {
             letter = "ً ٌ ٍ",
             traceLetters = listOf("قَلَمٌ", "كِتاباً"),
             letterNameSpoken = "درس التنوين بأنواعه: تنوين الفتح، وتنوين الضم، وتنوين الكسر",
-            artType = LessonArtType.OPEN_BOOK_STARS,
+            artType = LessonArtType.TANWEEN_BOOK,
             islandColor = ReadingColors.BerryPurple,
             islandShadowColor = ReadingColors.BerryShadow,
             syllables = listOf(
@@ -658,7 +669,7 @@ object ReadingCurriculum {
             letter = "ّ",
             traceLetters = listOf("مُعَلِّم", "أُمِّي"),
             letterNameSpoken = "درس الشدّة والتضعيف، الحرف المشدد يُنطق مرتين بوضوح",
-            artType = LessonArtType.GLOWING_QUILL,
+            artType = LessonArtType.SHADDA_QUILL,
             islandColor = ReadingColors.CoralOrange,
             islandShadowColor = ReadingColors.CoralShadow,
             syllables = listOf(
@@ -705,7 +716,7 @@ object ReadingCurriculum {
             letter = "الـ",
             traceLetters = listOf("الشَّمس", "القَمَر"),
             letterNameSpoken = "درس اللام الشمسية واللام القمرية",
-            artType = LessonArtType.NOOR,
+            artType = LessonArtType.SUN_AND_MOON,
             islandColor = ReadingColors.SunYellow,
             islandShadowColor = ReadingColors.SunShadow,
             syllables = listOf(
@@ -752,7 +763,7 @@ object ReadingCurriculum {
             letter = "ة / ت",
             traceLetters = listOf("مَدرَسَة", "بَيت"),
             letterNameSpoken = "درس التاء المربوطة والتاء المفتوحة في آخر الكلمة",
-            artType = LessonArtType.BABA,
+            artType = LessonArtType.ARABIC_TAA_BOARD,
             islandColor = ReadingColors.SkyBlue,
             islandShadowColor = ReadingColors.SkyBlueShadow,
             syllables = listOf(
@@ -799,7 +810,7 @@ object ReadingCurriculum {
             letter = "جملة",
             traceLetters = listOf("وَطَنٌ", "يَكتُبُ"),
             letterNameSpoken = "درس بناء الجمل القصيرة المفيدة باللغة العربية السليمة",
-            artType = LessonArtType.DAR,
+            artType = LessonArtType.SENTENCE_TRAIN,
             islandColor = ReadingColors.MeadowGreen,
             islandShadowColor = ReadingColors.MeadowShadow,
             syllables = listOf(
@@ -846,7 +857,7 @@ object ReadingCurriculum {
             letter = "قصة",
             traceLetters = listOf("دِجلَة", "نَخلَة"),
             letterNameSpoken = "درس قراءة وفهم الفقرات القصصية المشكّلة",
-            artType = LessonArtType.TELESCOPE,
+            artType = LessonArtType.STORY_BOOK_PALM,
             islandColor = ReadingColors.CandyPink,
             islandShadowColor = ReadingColors.CandyShadow,
             syllables = listOf(
@@ -900,7 +911,7 @@ object ReadingCurriculum {
             letter = "ئ ؤ أ",
             traceLetters = listOf("سَأَلَ", "فُؤاد"),
             letterNameSpoken = "درس الهمزة المتوسطة وكتابتها وفق أقوى الحركات",
-            artType = LessonArtType.GLOWING_QUILL,
+            artType = LessonArtType.HAMZA_FOUNTAIN_PEN,
             islandColor = ReadingColors.MeadowGreen,
             islandShadowColor = ReadingColors.MeadowShadow,
             syllables = listOf(
@@ -947,7 +958,7 @@ object ReadingCurriculum {
             letter = "ء",
             traceLetters = listOf("سَماء", "ضَوء"),
             letterNameSpoken = "درس الهمزة المتطرفة في آخر الكلمة وتناسبها مع حركة الحرف السابق",
-            artType = LessonArtType.NOOR,
+            artType = LessonArtType.HAMZA_FOUNTAIN_PEN,
             islandColor = ReadingColors.SunYellow,
             islandShadowColor = ReadingColors.SunShadow,
             syllables = listOf(
@@ -994,7 +1005,7 @@ object ReadingCurriculum {
             letter = "؟ ! ،",
             traceLetters = listOf("سُؤال", "فاصِلَة"),
             letterNameSpoken = "درس علامات الترقيم لتنظيم القراءة الجهرية وتوضيح المعنى",
-            artType = LessonArtType.OPEN_BOOK_STARS,
+            artType = LessonArtType.PUNCTUATION_BOOK,
             islandColor = ReadingColors.SkyBlue,
             islandShadowColor = ReadingColors.SkyBlueShadow,
             syllables = listOf(
@@ -1040,7 +1051,7 @@ object ReadingCurriculum {
             letter = "ض / ظ",
             traceLetters = listOf("ضَوء", "ظِلّ"),
             letterNameSpoken = "درس التمييز في النطق والإملاء بين حرف الضاد وحرف الظاء",
-            artType = LessonArtType.BOOQ,
+            artType = LessonArtType.SPEECH_WAVES_DAD_ZA,
             islandColor = ReadingColors.CoralOrange,
             islandShadowColor = ReadingColors.CoralShadow,
             syllables = listOf(
@@ -1087,7 +1098,7 @@ object ReadingCurriculum {
             letter = "علم",
             traceLetters = listOf("نَخيل", "تُمور"),
             letterNameSpoken = "فقرة علمية للقراءة الجهرية السريعة عن نخيل العراق وثروته الغذائية",
-            artType = LessonArtType.TELESCOPE,
+            artType = LessonArtType.IRAQ_PALM_DATES,
             islandColor = ReadingColors.BerryPurple,
             islandShadowColor = ReadingColors.BerryShadow,
             syllables = listOf(
@@ -1134,7 +1145,7 @@ object ReadingCurriculum {
             letter = "أدب",
             traceLetters = listOf("بَغداد", "حَضارَة"),
             letterNameSpoken = "فقرة أدبية عراقية للقراءة المعبرة وفهم المقروء عن بغداد وحضارة الرافدين",
-            artType = LessonArtType.WAZ,
+            artType = LessonArtType.BAGHDAD_HERITAGE_GATE,
             islandColor = ReadingColors.CandyPink,
             islandShadowColor = ReadingColors.CandyShadow,
             syllables = listOf(

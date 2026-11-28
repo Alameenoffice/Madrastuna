@@ -12,19 +12,35 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,14 +66,19 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
 enum class ReadingLessonTab {
     LEARN,
+    BEACH,
+    MATCH,
     ASSEMBLE,
     WRITE,
     CHALLENGE
@@ -535,18 +556,80 @@ fun ReadingMascotCanvas(
 }
 
 /**
- * نجمة ذهبية منحنية مجسّمة الإحساس مرسومة على Canvas.
+ * شارة النجوم الموحدة في سطر واحد أفقي مريح دون أي انضغاط أو التفاف للنص،
+ * مع أيقونة نجمة متوهجة بارزة وحد ذهبي ناعم.
+ */
+@Composable
+fun ReadingStarCountBadge(
+    stars: Int,
+    modifier: Modifier = Modifier,
+    suffix: String = "",
+    testTagValue: String? = null
+) {
+    val label = if (suffix.isBlank()) "$stars" else "$stars $suffix"
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = Color.White,
+        shadowElevation = 5.dp,
+        border = BorderStroke(1.5.dp, ReadingColors.SunYellow.copy(alpha = 0.72f)),
+        modifier = modifier
+            .then(if (testTagValue != null) Modifier.testTag(testTagValue) else Modifier)
+    ) {
+        Row(
+            modifier = Modifier
+                .widthIn(min = 58.dp)
+                .padding(horizontal = 11.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            PlayfulStarIcon(filled = true, modifier = Modifier.size(20.dp))
+            Text(
+                text = label,
+                fontFamily = ReadingTajawalFont,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 14.5.sp,
+                color = ReadingColors.InkDark,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Visible
+            )
+        }
+    }
+}
+
+/**
+ * نجمة ذهبية منحنية مجسّمة الإحساس مع توهج ناعم ولمعة علوية متلألئة مرسومة على Canvas.
  */
 @Composable
 fun PlayfulStarIcon(
     filled: Boolean,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier) {
+    val shimmerScale = if (filled) {
+        val inf = rememberInfiniteTransition(label = "star_shimmer")
+        val v by inf.animateFloat(
+            initialValue = 0.96f,
+            targetValue = 1.05f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1600, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "star_pulse"
+        )
+        v
+    } else {
+        1f
+    }
+    Canvas(
+        modifier = modifier.graphicsLayer {
+            scaleX = shimmerScale
+            scaleY = shimmerScale
+        }
+    ) {
         drawCurvedStar(
             center = Offset(size.width / 2f, size.height / 2f),
-            outerRadius = size.minDimension * 0.46f,
-            innerRadius = size.minDimension * 0.23f,
+            outerRadius = size.minDimension * 0.45f,
+            innerRadius = size.minDimension * 0.22f,
             filled = filled
         )
     }
@@ -558,43 +641,78 @@ internal fun DrawScope.drawCurvedStar(
     innerRadius: Float,
     filled: Boolean
 ) {
-    val path = Path()
-    val points = 5
-    for (i in 0 until points * 2) {
-        val radius = if (i % 2 == 0) outerRadius else innerRadius
-        val angle = (i * PI / points) - PI / 2.0
-        val x = center.x + (radius * cos(angle)).toFloat()
-        val y = center.y + (radius * sin(angle)).toFloat()
-        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    fun starPath(dx: Float = 0f, dy: Float = 0f): Path = Path().apply {
+        val points = 5
+        for (i in 0 until points * 2) {
+            val radius = if (i % 2 == 0) outerRadius else innerRadius
+            val angle = (i * PI / points) - PI / 2.0
+            val x = center.x + dx + (radius * cos(angle)).toFloat()
+            val y = center.y + dy + (radius * sin(angle)).toFloat()
+            if (i == 0) moveTo(x, y) else lineTo(x, y)
+        }
+        close()
     }
-    path.close()
+    val path = starPath()
 
     if (filled) {
+        // هالة توهج ذهبية دافئة خلف النجمة
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0xFFFEF08A).copy(alpha = 0.62f), Color.Transparent),
+                center = center,
+                radius = outerRadius * 1.32f
+            ),
+            radius = outerRadius * 1.32f,
+            center = center
+        )
+        // ظل بارز سفلي ناعم
+        drawPath(
+            path = starPath(dy = outerRadius * 0.14f),
+            color = Color(0xFF92400E).copy(alpha = 0.28f)
+        )
         drawPath(
             path = path,
             brush = Brush.radialGradient(
-                colors = listOf(Color(0xFFFFF7B2), ReadingColors.StarGold, Color(0xFFD97706)),
-                center = Offset(center.x - outerRadius * 0.22f, center.y - outerRadius * 0.22f),
+                colors = listOf(Color(0xFFFFFBEB), Color(0xFFFDE047), ReadingColors.StarGold, Color(0xFFD97706)),
+                center = Offset(center.x - outerRadius * 0.22f, center.y - outerRadius * 0.24f),
                 radius = outerRadius * 1.45f
             )
         )
         drawPath(
             path = path,
             color = Color(0xFFB45309),
-            style = Stroke(width = outerRadius * 0.13f, join = StrokeJoin.Round)
+            style = Stroke(width = outerRadius * 0.12f, join = StrokeJoin.Round)
+        )
+        drawCircle(
+            color = Color.White.copy(alpha = 0.80f),
+            radius = outerRadius * 0.16f,
+            center = Offset(center.x - outerRadius * 0.15f, center.y - outerRadius * 0.18f)
         )
     } else {
-        drawPath(path = path, color = Color(0xFFE2E8F0))
+        // نجمة فارغة مجسّمة ناعمة (بدون مظهر رمادي مسطّح باهت)
+        drawPath(
+            path = starPath(dy = outerRadius * 0.10f),
+            color = Color(0xFF64748B).copy(alpha = 0.22f)
+        )
+        drawPath(
+            path = path,
+            brush = Brush.verticalGradient(listOf(Color(0xFFF8FAFC), Color(0xFFE2E8F0), Color(0xFFCBD5E1)))
+        )
         drawPath(
             path = path,
             color = Color(0xFF94A3B8),
             style = Stroke(width = outerRadius * 0.12f, join = StrokeJoin.Round)
         )
+        drawCircle(
+            color = Color.White.copy(alpha = 0.65f),
+            radius = outerRadius * 0.11f,
+            center = Offset(center.x - outerRadius * 0.14f, center.y - outerRadius * 0.16f)
+        )
     }
 }
 
 /**
- * مكبر صوت نابض بموجات صوتية دائرية مرسومة بـ Canvas.
+ * مكبر صوت قصصي بارز بعمق ولمعة وموجات صوتية نابضة مرسومة بـ Canvas.
  */
 @Composable
 fun PlayfulSpeakerIcon(
@@ -604,48 +722,78 @@ fun PlayfulSpeakerIcon(
 ) {
     val infinite = rememberInfiniteTransition(label = "speaker_pulse")
     val waveAlpha by infinite.animateFloat(
-        initialValue = 0.35f,
+        initialValue = 0.38f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(550, easing = FastOutSlowInEasing),
+            animation = tween(560, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "speaker_wave"
     )
-    Canvas(modifier = modifier) {
+    val bobScale by infinite.animateFloat(
+        initialValue = 0.96f,
+        targetValue = 1.05f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(if (isSpeaking) 420 else 1700, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "speaker_bob"
+    )
+    Canvas(
+        modifier = modifier.graphicsLayer {
+            scaleX = if (isSpeaking) bobScale else 1f
+            scaleY = if (isSpeaking) bobScale else 1f
+        }
+    ) {
         val w = size.width
         val h = size.height
-        val speakerPath = Path().apply {
-            moveTo(w * 0.14f, h * 0.36f)
-            lineTo(w * 0.34f, h * 0.36f)
-            lineTo(w * 0.56f, h * 0.18f)
-            lineTo(w * 0.56f, h * 0.82f)
-            lineTo(w * 0.34f, h * 0.64f)
-            lineTo(w * 0.14f, h * 0.64f)
+        fun conePath(dy: Float = 0f) = Path().apply {
+            moveTo(w * 0.12f, h * 0.36f + dy)
+            lineTo(w * 0.33f, h * 0.36f + dy)
+            lineTo(w * 0.56f, h * 0.17f + dy)
+            lineTo(w * 0.56f, h * 0.83f + dy)
+            lineTo(w * 0.33f, h * 0.64f + dy)
+            lineTo(w * 0.12f, h * 0.64f + dy)
             close()
         }
-        drawPath(speakerPath, color = tint)
+        // ظل سفلي ناعم للعمق
+        drawPath(conePath(dy = h * 0.06f), color = Color(0xFF0F172A).copy(alpha = 0.20f))
+        // جسم المكبر بتدرج بارز
+        drawPath(
+            conePath(),
+            brush = Brush.verticalGradient(
+                colors = listOf(tint, tint.copy(alpha = 0.82f))
+            )
+        )
+        // لمعة علوية
+        drawLine(
+            color = Color.White.copy(alpha = 0.52f),
+            start = Offset(w * 0.18f, h * 0.43f),
+            end = Offset(w * 0.48f, h * 0.27f),
+            strokeWidth = w * 0.06f,
+            cap = StrokeCap.Round
+        )
 
-        val strokeW = w * 0.085f
-        val alpha1 = if (isSpeaking) waveAlpha else 0.85f
-        val alpha2 = if (isSpeaking) (1.25f - waveAlpha).coerceIn(0.3f, 1f) else 0.55f
+        val strokeW = w * 0.092f
+        val alpha1 = if (isSpeaking) waveAlpha else 0.88f
+        val alpha2 = if (isSpeaking) (1.28f - waveAlpha).coerceIn(0.32f, 1f) else 0.58f
 
         val wave1 = Path().apply {
-            moveTo(w * 0.67f, h * 0.33f)
-            quadraticBezierTo(w * 0.78f, h * 0.50f, w * 0.67f, h * 0.67f)
+            moveTo(w * 0.67f, h * 0.32f)
+            quadraticBezierTo(w * 0.80f, h * 0.50f, w * 0.67f, h * 0.68f)
         }
         drawPath(wave1, color = tint.copy(alpha = alpha1), style = Stroke(width = strokeW, cap = StrokeCap.Round))
 
         val wave2 = Path().apply {
-            moveTo(w * 0.79f, h * 0.22f)
-            quadraticBezierTo(w * 0.94f, h * 0.50f, w * 0.79f, h * 0.78f)
+            moveTo(w * 0.79f, h * 0.20f)
+            quadraticBezierTo(w * 0.96f, h * 0.50f, w * 0.79f, h * 0.80f)
         }
         drawPath(wave2, color = tint.copy(alpha = alpha2), style = Stroke(width = strokeW, cap = StrokeCap.Round))
     }
 }
 
 /**
- * قلم تلوين طفولي مرسوم على Canvas.
+ * قلم تلوين طفولي بارز متعدد الطبقات بلمعة زجاجية ورأس خشبي متقن مرسوم على Canvas.
  */
 @Composable
 fun PlayfulCrayonIcon(
@@ -656,65 +804,116 @@ fun PlayfulCrayonIcon(
         val w = size.width
         val h = size.height
         rotate(degrees = -32f, pivot = Offset(w * 0.5f, h * 0.5f)) {
+            // ظل سفلي ناعم
             drawRoundRect(
-                color = crayonColor,
-                topLeft = Offset(w * 0.34f, h * 0.26f),
-                size = Size(w * 0.32f, h * 0.60f),
-                cornerRadius = CornerRadius(w * 0.08f, w * 0.08f)
+                color = Color(0xFF0F172A).copy(alpha = 0.18f),
+                topLeft = Offset(w * 0.36f, h * 0.29f),
+                size = Size(w * 0.34f, h * 0.60f),
+                cornerRadius = CornerRadius(w * 0.10f, w * 0.10f)
             )
+            // جسم القلم المتدرج
+            drawRoundRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(crayonColor.copy(alpha = 0.85f), crayonColor, crayonColor.copy(alpha = 0.72f))
+                ),
+                topLeft = Offset(w * 0.33f, h * 0.26f),
+                size = Size(w * 0.34f, h * 0.60f),
+                cornerRadius = CornerRadius(w * 0.10f, w * 0.10f)
+            )
+            // شريط الورق الأبيض ذو الخطين المميزين
             drawRect(
-                color = Color.White.copy(alpha = 0.84f),
-                topLeft = Offset(w * 0.34f, h * 0.42f),
-                size = Size(w * 0.32f, h * 0.24f)
+                color = Color.White.copy(alpha = 0.90f),
+                topLeft = Offset(w * 0.33f, h * 0.43f),
+                size = Size(w * 0.34f, h * 0.23f)
             )
-            drawLine(crayonColor, Offset(w * 0.34f, h * 0.48f), Offset(w * 0.66f, h * 0.48f), h * 0.04f)
-            drawLine(crayonColor, Offset(w * 0.34f, h * 0.60f), Offset(w * 0.66f, h * 0.60f), h * 0.04f)
-            val tip = Path().apply {
-                moveTo(w * 0.36f, h * 0.26f)
+            drawLine(crayonColor, Offset(w * 0.33f, h * 0.49f), Offset(w * 0.67f, h * 0.49f), h * 0.045f)
+            drawLine(crayonColor, Offset(w * 0.33f, h * 0.60f), Offset(w * 0.67f, h * 0.60f), h * 0.045f)
+            // لمعة ضوئية طولية على جسم القلم
+            drawLine(
+                color = Color.White.copy(alpha = 0.48f),
+                start = Offset(w * 0.40f, h * 0.30f),
+                end = Offset(w * 0.40f, h * 0.80f),
+                strokeWidth = w * 0.055f,
+                cap = StrokeCap.Round
+            )
+            // رأس القلم الخشبي والسن الملوّن
+            val cone = Path().apply {
+                moveTo(w * 0.35f, h * 0.27f)
                 lineTo(w * 0.50f, h * 0.06f)
-                lineTo(w * 0.64f, h * 0.26f)
+                lineTo(w * 0.65f, h * 0.27f)
                 close()
             }
-            drawPath(tip, color = crayonColor)
+            drawPath(cone, brush = Brush.verticalGradient(listOf(Color(0xFFFEF3C7), Color(0xFFF59E0B))))
+            val nib = Path().apply {
+                moveTo(w * 0.44f, h * 0.15f)
+                lineTo(w * 0.50f, h * 0.05f)
+                lineTo(w * 0.56f, h * 0.15f)
+                close()
+            }
+            drawPath(nib, color = crayonColor)
         }
     }
 }
 
 /**
- * تاج البطل الذهبي المتوهج المرسوم على Canvas.
+ * تاج البطل الذهبي المتوهج البارز بتمايل ناعم وجواهر لامعة مرسوم على Canvas.
  */
 @Composable
 fun PlayfulCrownIcon(
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier) {
+    val inf = rememberInfiniteTransition(label = "crown_gleam")
+    val swayDeg by inf.animateFloat(
+        initialValue = -3.5f,
+        targetValue = 3.5f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "crown_sway"
+    )
+    Canvas(modifier = modifier.graphicsLayer { rotationZ = swayDeg }) {
         val w = size.width
         val h = size.height
-        val crown = Path().apply {
-            moveTo(w * 0.12f, h * 0.78f)
-            lineTo(w * 0.08f, h * 0.30f)
-            lineTo(w * 0.33f, h * 0.50f)
-            lineTo(w * 0.50f, h * 0.16f)
-            lineTo(w * 0.67f, h * 0.50f)
-            lineTo(w * 0.92f, h * 0.30f)
-            lineTo(w * 0.88f, h * 0.78f)
+        fun crownPath(dy: Float = 0f) = Path().apply {
+            moveTo(w * 0.12f, h * 0.80f + dy)
+            lineTo(w * 0.07f, h * 0.30f + dy)
+            lineTo(w * 0.33f, h * 0.50f + dy)
+            lineTo(w * 0.50f, h * 0.14f + dy)
+            lineTo(w * 0.67f, h * 0.50f + dy)
+            lineTo(w * 0.93f, h * 0.30f + dy)
+            lineTo(w * 0.88f, h * 0.80f + dy)
             close()
         }
+        // هالة توهج وظل بارز
+        drawCircle(
+            brush = Brush.radialGradient(listOf(Color(0xFFFEF08A).copy(alpha = 0.50f), Color.Transparent)),
+            radius = w * 0.54f,
+            center = Offset(w * 0.50f, h * 0.52f)
+        )
+        drawPath(crownPath(dy = h * 0.06f), color = Color(0xFF92400E).copy(alpha = 0.28f))
+        val crown = crownPath()
         drawPath(
             crown,
             brush = Brush.verticalGradient(
-                colors = listOf(Color(0xFFFFF3A1), ReadingColors.SunYellow, Color(0xFFD97706))
+                colors = listOf(Color(0xFFFFFBEB), Color(0xFFFDE047), ReadingColors.SunYellow, Color(0xFFD97706))
             )
         )
         drawPath(crown, color = Color(0xFFB45309), style = Stroke(width = w * 0.055f, join = StrokeJoin.Round))
-        drawCircle(color = ReadingColors.CoralOrange, radius = w * 0.068f, center = Offset(w * 0.50f, h * 0.62f))
-        drawCircle(color = ReadingColors.SkyBlue, radius = w * 0.052f, center = Offset(w * 0.30f, h * 0.64f))
-        drawCircle(color = ReadingColors.MeadowGreen, radius = w * 0.052f, center = Offset(w * 0.70f, h * 0.64f))
+        // ثلاث كرات ذهبية لامعة على قمم التاج
+        listOf(Offset(w * 0.09f, h * 0.28f), Offset(w * 0.50f, h * 0.13f), Offset(w * 0.91f, h * 0.28f)).forEach { topPt ->
+            drawCircle(Color(0xFFFFF7B2), w * 0.055f, topPt)
+        }
+        // جواهر بارزة بلمعة بيضاء
+        drawCircle(color = ReadingColors.CoralOrange, radius = w * 0.072f, center = Offset(w * 0.50f, h * 0.63f))
+        drawCircle(color = Color.White.copy(alpha = 0.72f), radius = w * 0.024f, center = Offset(w * 0.48f, h * 0.61f))
+        drawCircle(color = ReadingColors.SkyBlue, radius = w * 0.054f, center = Offset(w * 0.30f, h * 0.65f))
+        drawCircle(color = ReadingColors.MeadowGreen, radius = w * 0.054f, center = Offset(w * 0.70f, h * 0.65f))
     }
 }
 
 /**
- * سهم رجوع ناعم دائري متوافق مع الواجهة العربية.
+ * سهم رجوع قصصي بارز بعمق وظل ناعم ولمعة زجاجية متوافق مع الواجهة العربية.
  */
 @Composable
 fun PlayfulBackArrowIcon(
@@ -724,47 +923,104 @@ fun PlayfulBackArrowIcon(
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        val stroke = Stroke(width = w * 0.14f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        val arrow = Path().apply {
-            moveTo(w * 0.22f, h * 0.50f)
-            lineTo(w * 0.76f, h * 0.50f)
-            moveTo(w * 0.52f, h * 0.24f)
-            lineTo(w * 0.78f, h * 0.50f)
-            lineTo(w * 0.52f, h * 0.76f)
+        val arrowShape = Path().apply {
+            moveTo(w * 0.86f, h * 0.50f)
+            lineTo(w * 0.46f, h * 0.15f)
+            lineTo(w * 0.46f, h * 0.35f)
+            lineTo(w * 0.16f, h * 0.35f)
+            quadraticBezierTo(w * 0.10f, h * 0.35f, w * 0.10f, h * 0.50f)
+            quadraticBezierTo(w * 0.10f, h * 0.65f, w * 0.16f, h * 0.65f)
+            lineTo(w * 0.46f, h * 0.65f)
+            lineTo(w * 0.46f, h * 0.85f)
+            close()
         }
-        drawPath(arrow, color = tint, style = stroke)
+        val shadowShape = Path().apply {
+            moveTo(w * 0.86f, h * 0.56f)
+            lineTo(w * 0.46f, h * 0.21f)
+            lineTo(w * 0.46f, h * 0.41f)
+            lineTo(w * 0.16f, h * 0.41f)
+            quadraticBezierTo(w * 0.10f, h * 0.41f, w * 0.10f, h * 0.56f)
+            quadraticBezierTo(w * 0.10f, h * 0.71f, w * 0.16f, h * 0.71f)
+            lineTo(w * 0.46f, h * 0.71f)
+            lineTo(w * 0.46f, h * 0.91f)
+            close()
+        }
+        drawPath(shadowShape, color = Color(0xFF0F172A).copy(alpha = 0.22f))
+        drawPath(
+            arrowShape,
+            brush = Brush.verticalGradient(listOf(tint, tint.copy(alpha = 0.82f)))
+        )
+        drawLine(
+            color = Color.White.copy(alpha = 0.50f),
+            start = Offset(w * 0.20f, h * 0.43f),
+            end = Offset(w * 0.64f, h * 0.43f),
+            strokeWidth = h * 0.08f,
+            cap = StrokeCap.Round
+        )
     }
 }
 
+/**
+ * ميكروفون قصصي بارز بتدرج معدني وهالة صوتية نابضة عند الاستماع.
+ */
 @Composable
 fun PlayfulMicIcon(
     isListening: Boolean = false,
     tint: Color = Color.White,
     modifier: Modifier = Modifier
 ) {
+    val inf = rememberInfiniteTransition(label = "mic_pulse")
+    val aura by inf.animateFloat(
+        initialValue = 0.88f,
+        targetValue = 1.14f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(650, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "mic_aura"
+    )
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
         val strokeW = w * 0.095f
         if (isListening) {
-            drawCircle(color = tint.copy(alpha = 0.24f), radius = w * 0.46f, center = Offset(w * 0.5f, h * 0.45f))
+            drawCircle(
+                brush = Brush.radialGradient(listOf(ReadingColors.SunYellow.copy(alpha = 0.55f), Color.Transparent)),
+                radius = w * 0.48f * aura,
+                center = Offset(w * 0.5f, h * 0.42f)
+            )
         }
+        // ظل كبسولة الميكروفون
         drawRoundRect(
-            color = tint,
-            topLeft = Offset(w * 0.35f, h * 0.12f),
-            size = Size(w * 0.30f, h * 0.44f),
+            color = Color(0xFF0F172A).copy(alpha = 0.22f),
+            topLeft = Offset(w * 0.35f, h * 0.16f),
+            size = Size(w * 0.32f, h * 0.44f),
             cornerRadius = CornerRadius(w * 0.16f, w * 0.16f)
         )
+        // جسم الكبسولة المتدرج بلمعة
+        drawRoundRect(
+            brush = Brush.horizontalGradient(listOf(tint, tint.copy(alpha = 0.78f))),
+            topLeft = Offset(w * 0.34f, h * 0.11f),
+            size = Size(w * 0.32f, h * 0.44f),
+            cornerRadius = CornerRadius(w * 0.16f, w * 0.16f)
+        )
+        // خطوط شبكة الصوت اللامعة
+        drawLine(Color(0xFF0F172A).copy(alpha = 0.18f), Offset(w * 0.40f, h * 0.25f), Offset(w * 0.60f, h * 0.25f), h * 0.04f, StrokeCap.Round)
+        drawLine(Color(0xFF0F172A).copy(alpha = 0.18f), Offset(w * 0.40f, h * 0.35f), Offset(w * 0.60f, h * 0.35f), h * 0.04f, StrokeCap.Round)
+        drawLine(Color.White.copy(alpha = 0.55f), Offset(w * 0.41f, h * 0.18f), Offset(w * 0.41f, h * 0.44f), w * 0.045f, StrokeCap.Round)
         val holder = Path().apply {
-            moveTo(w * 0.24f, h * 0.44f)
-            cubicTo(w * 0.24f, h * 0.74f, w * 0.76f, h * 0.74f, w * 0.76f, h * 0.44f)
+            moveTo(w * 0.23f, h * 0.43f)
+            cubicTo(w * 0.23f, h * 0.75f, w * 0.77f, h * 0.75f, w * 0.77f, h * 0.43f)
         }
         drawPath(holder, color = tint, style = Stroke(width = strokeW, cap = StrokeCap.Round))
-        drawLine(tint, Offset(w * 0.50f, h * 0.68f), Offset(w * 0.50f, h * 0.86f), strokeW, cap = StrokeCap.Round)
-        drawLine(tint, Offset(w * 0.34f, h * 0.86f), Offset(w * 0.66f, h * 0.86f), strokeW, cap = StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.50f, h * 0.68f), Offset(w * 0.50f, h * 0.87f), strokeW, cap = StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.32f, h * 0.87f), Offset(w * 0.68f, h * 0.87f), strokeW, cap = StrokeCap.Round)
     }
 }
 
+/**
+ * ممحاة مدرسية بارزة ذات لونين متدرجين ولمعة زجاجية وظل ناعم.
+ */
 @Composable
 fun PlayfulEraserIcon(
     tint: Color = Color.White,
@@ -773,23 +1029,34 @@ fun PlayfulEraserIcon(
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        rotate(degrees = -28f, pivot = Offset(w * 0.5f, h * 0.5f)) {
+        rotate(degrees = -28f, pivot = Offset(w * 0.5f, h * 0.48f)) {
             drawRoundRect(
-                color = tint,
-                topLeft = Offset(w * 0.18f, h * 0.28f),
-                size = Size(w * 0.64f, h * 0.42f),
+                color = Color(0xFF0F172A).copy(alpha = 0.20f),
+                topLeft = Offset(w * 0.18f, h * 0.32f),
+                size = Size(w * 0.66f, h * 0.42f),
                 cornerRadius = CornerRadius(w * 0.12f, w * 0.12f)
             )
-            drawRect(
-                color = ReadingColors.CandyPink.copy(alpha = 0.55f),
-                topLeft = Offset(w * 0.18f, h * 0.28f),
-                size = Size(w * 0.28f, h * 0.42f)
+            drawRoundRect(
+                brush = Brush.verticalGradient(listOf(tint, Color(0xFFE2E8F0))),
+                topLeft = Offset(w * 0.16f, h * 0.26f),
+                size = Size(w * 0.66f, h * 0.42f),
+                cornerRadius = CornerRadius(w * 0.12f, w * 0.12f)
             )
+            drawRoundRect(
+                brush = Brush.verticalGradient(listOf(Color(0xFFF472B6), ReadingColors.CandyPink)),
+                topLeft = Offset(w * 0.16f, h * 0.26f),
+                size = Size(w * 0.30f, h * 0.42f),
+                cornerRadius = CornerRadius(w * 0.10f, w * 0.10f)
+            )
+            drawLine(Color.White.copy(alpha = 0.55f), Offset(w * 0.24f, h * 0.34f), Offset(w * 0.72f, h * 0.34f), h * 0.055f, StrokeCap.Round)
         }
-        drawLine(tint, Offset(w * 0.18f, h * 0.84f), Offset(w * 0.84f, h * 0.84f), h * 0.09f, cap = StrokeCap.Round)
+        drawLine(tint.copy(alpha = 0.90f), Offset(w * 0.18f, h * 0.85f), Offset(w * 0.84f, h * 0.85f), h * 0.09f, cap = StrokeCap.Round)
     }
 }
 
+/**
+ * علامة صح بارزة بعمق ولمعة علوية مرسومة بـ Canvas.
+ */
 @Composable
 fun PlayfulCheckIcon(
     tint: Color = Color.White,
@@ -798,71 +1065,213 @@ fun PlayfulCheckIcon(
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        val path = Path().apply {
-            moveTo(w * 0.18f, h * 0.54f)
-            lineTo(w * 0.42f, h * 0.76f)
-            lineTo(w * 0.84f, h * 0.26f)
+        val shadowPath = Path().apply {
+            moveTo(w * 0.17f, h * 0.59f)
+            lineTo(w * 0.42f, h * 0.82f)
+            lineTo(w * 0.85f, h * 0.31f)
         }
-        drawPath(path, color = tint, style = Stroke(width = w * 0.15f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(shadowPath, color = Color(0xFF0F172A).copy(alpha = 0.22f), style = Stroke(width = w * 0.18f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        val path = Path().apply {
+            moveTo(w * 0.17f, h * 0.53f)
+            lineTo(w * 0.42f, h * 0.76f)
+            lineTo(w * 0.85f, h * 0.25f)
+        }
+        drawPath(path, color = tint, style = Stroke(width = w * 0.17f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(path, color = Color.White.copy(alpha = 0.42f), style = Stroke(width = w * 0.055f, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 
 /**
- * أيقونات مخصصة بالكامل لتبويبات الدرس الأربعة (تعلّم، ركّب، اكتب، تحدّي).
+ * أيقونات فيكتور بارزة وملونة ذات عمق ولمعة وحركة ارتدادية لطيفة عند التحديد
+ * لتبويبات الدرس الأربعة (تعلّم، ركّب، اكتب، تحدّي).
  */
 @Composable
 fun PlayfulTabIcon(
     tab: ReadingLessonTab,
     tint: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isSelected: Boolean = false
 ) {
+    val bounceScale by animateFloatAsState(
+        targetValue = if (isSelected) 1.14f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "tab_icon_bounce_${tab.name}"
+    )
+    val liftY by animateFloatAsState(
+        targetValue = if (isSelected) -3f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "tab_icon_lift_${tab.name}"
+    )
+    val animMod = modifier.graphicsLayer {
+        scaleX = bounceScale
+        scaleY = bounceScale
+        translationY = liftY
+    }
+
     when (tab) {
         ReadingLessonTab.LEARN -> {
-            Canvas(modifier = modifier) {
+            // كتاب مفتوح بارز بغلاف ذهبي وصفحتين مشرقتين ولمعة
+            Canvas(modifier = animMod) {
                 val w = size.width
                 val h = size.height
+                // غلاف سفلي بارز
+                val cover = Path().apply {
+                    moveTo(w * 0.06f, h * 0.32f)
+                    quadraticBezierTo(w * 0.50f, h * 0.20f, w * 0.94f, h * 0.32f)
+                    lineTo(w * 0.90f, h * 0.86f)
+                    quadraticBezierTo(w * 0.50f, h * 0.76f, w * 0.10f, h * 0.86f)
+                    close()
+                }
+                drawPath(
+                    cover,
+                    brush = Brush.linearGradient(
+                        if (isSelected) listOf(Color(0xFFFEF08A), ReadingColors.SunYellow)
+                        else listOf(Color(0xFF38BDF8), Color(0xFF0284C7))
+                    )
+                )
                 val leftPage = Path().apply {
                     moveTo(w * 0.50f, h * 0.26f)
-                    quadraticBezierTo(w * 0.26f, h * 0.14f, w * 0.10f, h * 0.26f)
-                    lineTo(w * 0.10f, h * 0.78f)
-                    quadraticBezierTo(w * 0.28f, h * 0.68f, w * 0.50f, h * 0.80f)
+                    quadraticBezierTo(w * 0.28f, h * 0.14f, w * 0.12f, h * 0.27f)
+                    lineTo(w * 0.14f, h * 0.76f)
+                    quadraticBezierTo(w * 0.30f, h * 0.66f, w * 0.50f, h * 0.78f)
                     close()
                 }
                 val rightPage = Path().apply {
                     moveTo(w * 0.50f, h * 0.26f)
-                    quadraticBezierTo(w * 0.74f, h * 0.14f, w * 0.90f, h * 0.26f)
-                    lineTo(w * 0.90f, h * 0.78f)
-                    quadraticBezierTo(w * 0.72f, h * 0.68f, w * 0.50f, h * 0.80f)
+                    quadraticBezierTo(w * 0.72f, h * 0.14f, w * 0.88f, h * 0.27f)
+                    lineTo(w * 0.86f, h * 0.76f)
+                    quadraticBezierTo(w * 0.70f, h * 0.66f, w * 0.50f, h * 0.78f)
                     close()
                 }
-                drawPath(leftPage, color = tint)
-                drawPath(rightPage, color = tint.copy(alpha = 0.82f))
+                drawPath(leftPage, color = Color.White)
+                drawPath(rightPage, color = Color(0xFFFFFBEB))
+                drawLine(ReadingColors.SkyBlue, Offset(w * 0.22f, h * 0.44f), Offset(w * 0.42f, h * 0.44f), w * 0.07f, StrokeCap.Round)
+                drawLine(ReadingColors.CoralOrange, Offset(w * 0.58f, h * 0.44f), Offset(w * 0.78f, h * 0.44f), w * 0.07f, StrokeCap.Round)
+                drawLine(ReadingColors.MeadowGreen, Offset(w * 0.22f, h * 0.58f), Offset(w * 0.40f, h * 0.58f), w * 0.07f, StrokeCap.Round)
             }
         }
         ReadingLessonTab.ASSEMBLE -> {
-            Canvas(modifier = modifier) {
+            // قطعتا بازل متعشقتان بارزتان بلمعة وظل
+            Canvas(modifier = animMod) {
                 val w = size.width
                 val h = size.height
+                // قطعة يسرى خضراء/ذهبية بارزة
                 drawRoundRect(
-                    color = tint,
-                    topLeft = Offset(w * 0.10f, h * 0.34f),
-                    size = Size(w * 0.38f, h * 0.42f),
-                    cornerRadius = CornerRadius(w * 0.10f, w * 0.10f)
+                    color = Color(0xFF0F172A).copy(alpha = 0.18f),
+                    topLeft = Offset(w * 0.08f, h * 0.36f),
+                    size = Size(w * 0.42f, h * 0.46f),
+                    cornerRadius = CornerRadius(w * 0.12f, w * 0.12f)
                 )
                 drawRoundRect(
-                    color = tint.copy(alpha = 0.84f),
-                    topLeft = Offset(w * 0.54f, h * 0.24f),
-                    size = Size(w * 0.36f, h * 0.52f),
-                    cornerRadius = CornerRadius(w * 0.10f, w * 0.10f)
+                    brush = Brush.verticalGradient(
+                        if (isSelected) listOf(Color(0xFFFEF08A), ReadingColors.SunYellow)
+                        else listOf(Color(0xFF4ADE80), ReadingColors.MeadowGreen)
+                    ),
+                    topLeft = Offset(w * 0.08f, h * 0.30f),
+                    size = Size(w * 0.42f, h * 0.46f),
+                    cornerRadius = CornerRadius(w * 0.12f, w * 0.12f)
                 )
-                drawCircle(color = tint, radius = w * 0.10f, center = Offset(w * 0.51f, h * 0.52f))
+                // قطعة يمنى متعشقة بعمق ولون تبايني مبهج
+                drawRoundRect(
+                    color = Color(0xFF0F172A).copy(alpha = 0.18f),
+                    topLeft = Offset(w * 0.52f, h * 0.24f),
+                    size = Size(w * 0.40f, h * 0.58f),
+                    cornerRadius = CornerRadius(w * 0.12f, w * 0.12f)
+                )
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        if (isSelected) listOf(Color.White, Color(0xFFE0F2FE))
+                        else listOf(Color(0xFF38BDF8), Color(0xFF0284C7))
+                    ),
+                    topLeft = Offset(w * 0.52f, h * 0.18f),
+                    size = Size(w * 0.40f, h * 0.58f),
+                    cornerRadius = CornerRadius(w * 0.12f, w * 0.12f)
+                )
+                // لسان التعشيق الدائري البارز بلمعة
+                drawCircle(
+                    color = if (isSelected) ReadingColors.SunYellow else Color(0xFF4ADE80),
+                    radius = w * 0.115f,
+                    center = Offset(w * 0.51f, h * 0.52f)
+                )
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.65f),
+                    radius = w * 0.045f,
+                    center = Offset(w * 0.20f, h * 0.40f)
+                )
+            }
+        }
+        ReadingLessonTab.BEACH -> {
+            Canvas(modifier = animMod) {
+                val w = size.width
+                val h = size.height
+                // شمس دافئة في الزاوية
+                drawCircle(
+                    color = if (isSelected) ReadingColors.SunYellow else Color(0xFFF59E0B),
+                    radius = w * 0.19f,
+                    center = Offset(w * 0.28f, h * 0.28f)
+                )
+                // موجة بحر زرقاء لطيفة
+                val wavePath = Path().apply {
+                    moveTo(w * 0.08f, h * 0.60f)
+                    quadraticTo(w * 0.34f, h * 0.44f, w * 0.54f, h * 0.58f)
+                    quadraticTo(w * 0.74f, h * 0.72f, w * 0.92f, h * 0.54f)
+                    lineTo(w * 0.92f, h * 0.76f)
+                    lineTo(w * 0.08f, h * 0.76f)
+                    close()
+                }
+                drawPath(
+                    path = wavePath,
+                    color = if (isSelected) Color(0xFFBAE6FD) else Color(0xFF0EA5E9)
+                )
+                // كثيب رمل ذهبي في الأسفل
+                drawRoundRect(
+                    color = if (isSelected) Color(0xFFFDE68A) else Color(0xFFF59E0B),
+                    topLeft = Offset(w * 0.08f, h * 0.70f),
+                    size = Size(w * 0.84f, h * 0.22f),
+                    cornerRadius = CornerRadius(w * 0.11f, w * 0.11f)
+                )
+            }
+        }
+        ReadingLessonTab.MATCH -> {
+            Canvas(modifier = animMod) {
+                val w = size.width
+                val h = size.height
+                // خط توصيل منحني ناعم بين نقطتين بارزتين
+                val linkPath = Path().apply {
+                    moveTo(w * 0.24f, h * 0.30f)
+                    cubicTo(w * 0.52f, h * 0.30f, w * 0.48f, h * 0.70f, w * 0.76f, h * 0.70f)
+                }
+                drawPath(
+                    path = linkPath,
+                    color = if (isSelected) ReadingColors.SunYellow else tint,
+                    style = Stroke(width = w * 0.13f, cap = StrokeCap.Round)
+                )
+                drawCircle(
+                    color = if (isSelected) Color.White else Color(0xFF38BDF8),
+                    radius = w * 0.18f,
+                    center = Offset(w * 0.24f, h * 0.30f)
+                )
+                drawCircle(
+                    color = if (isSelected) ReadingColors.SunYellow else Color(0xFF22C55E),
+                    radius = w * 0.18f,
+                    center = Offset(w * 0.76f, h * 0.70f)
+                )
             }
         }
         ReadingLessonTab.WRITE -> {
-            PlayfulCrayonIcon(crayonColor = tint, modifier = modifier)
+            PlayfulCrayonIcon(
+                crayonColor = if (isSelected) ReadingColors.SunYellow else tint,
+                modifier = animMod
+            )
         }
         ReadingLessonTab.CHALLENGE -> {
-            PlayfulStarIcon(filled = true, modifier = modifier)
+            PlayfulStarIcon(filled = true, modifier = animMod)
         }
     }
 }
@@ -984,46 +1393,71 @@ fun LessonMiniIllustrationCanvas(
         val h = size.height
 
         when (artType) {
-            // 1) طفل مبتسم متورد الخدين بخصلة متحركة ونجوم لطيفة
+            // 1) طفل مبتسم متورد الخدين يرمش بلطف بخصلة شعر متمايلة ولمعة قصصية
             LessonArtType.DADA -> {
+                val isBlinking = phase > 0.91f
+                // ظل ناعم
+                drawOval(
+                    color = Color(0xFF0F172A).copy(alpha = 0.16f),
+                    topLeft = Offset(w * 0.18f, h * 0.84f),
+                    size = Size(w * 0.64f, h * 0.10f)
+                )
+                // أذنان لطيفان
+                drawCircle(Color(0xFFF4B68A), w * 0.09f, Offset(w * 0.15f, h * 0.55f))
+                drawCircle(Color(0xFFF4B68A), w * 0.09f, Offset(w * 0.85f, h * 0.55f))
+                // وجه الطفل الدائري البارز
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFFFFF1E0), Color(0xFFFFDAB9), Color(0xFFF4B68A)),
-                        center = Offset(w * 0.44f, h * 0.46f),
+                        colors = listOf(Color(0xFFFFF5E8), Color(0xFFFFDAB9), Color(0xFFF4B68A)),
+                        center = Offset(w * 0.43f, h * 0.44f),
                         radius = w * 0.44f
                     ),
                     radius = w * 0.36f,
                     center = Offset(w * 0.50f, h * 0.55f)
                 )
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.45f),
+                    radius = w * 0.36f,
+                    center = Offset(w * 0.50f, h * 0.55f),
+                    style = Stroke(w * 0.024f)
+                )
                 // خصلة شعر متمايلة بلطف
                 val curl = Path().apply {
                     moveTo(w * 0.47f, h * 0.21f)
                     cubicTo(
-                        w * (0.35f + sway * 0.04f), h * 0.05f,
-                        w * (0.65f + sway * 0.04f), h * 0.06f,
+                        w * (0.35f + sway * 0.045f), h * 0.04f,
+                        w * (0.65f + sway * 0.045f), h * 0.05f,
                         w * 0.54f, h * 0.21f
                     )
                 }
                 drawPath(curl, color = Color(0xFF78350F), style = Stroke(width = w * 0.075f, cap = StrokeCap.Round))
 
-                // عينان لامعتان وخدان ورديان
+                // عينان ترمشان بحيوية وخدان ورديان
                 listOf(0.38f, 0.62f).forEach { ex ->
-                    drawCircle(color = ReadingColors.InkDark, radius = w * 0.055f, center = Offset(w * ex, h * 0.49f))
-                    drawCircle(color = Color.White, radius = w * 0.02f, center = Offset(w * (ex - 0.015f), h * 0.47f))
+                    if (isBlinking) {
+                        val blinkArc = Path().apply {
+                            moveTo(w * (ex - 0.06f), h * 0.50f)
+                            quadraticBezierTo(w * ex, h * 0.44f, w * (ex + 0.06f), h * 0.50f)
+                        }
+                        drawPath(blinkArc, color = ReadingColors.InkDark, style = Stroke(w * 0.048f, cap = StrokeCap.Round))
+                    } else {
+                        drawCircle(color = ReadingColors.InkDark, radius = w * 0.058f, center = Offset(w * ex, h * 0.49f))
+                        drawCircle(color = Color.White, radius = w * 0.022f, center = Offset(w * (ex - 0.016f), h * 0.47f))
+                    }
                 }
                 drawOval(
-                    color = ReadingColors.CandyPink.copy(alpha = 0.42f),
-                    topLeft = Offset(w * 0.21f, h * 0.55f),
+                    color = ReadingColors.CandyPink.copy(alpha = 0.44f),
+                    topLeft = Offset(w * 0.20f, h * 0.55f),
                     size = Size(w * 0.14f, h * 0.09f)
                 )
                 drawOval(
-                    color = ReadingColors.CandyPink.copy(alpha = 0.42f),
-                    topLeft = Offset(w * 0.65f, h * 0.55f),
+                    color = ReadingColors.CandyPink.copy(alpha = 0.44f),
+                    topLeft = Offset(w * 0.66f, h * 0.55f),
                     size = Size(w * 0.14f, h * 0.09f)
                 )
                 val smile = Path().apply {
                     moveTo(w * 0.37f, h * 0.64f)
-                    quadraticBezierTo(w * 0.50f, h * 0.78f, w * 0.63f, h * 0.64f)
+                    quadraticBezierTo(w * 0.50f, h * 0.79f, w * 0.63f, h * 0.64f)
                 }
                 drawPath(smile, color = ReadingColors.CoralOrange, style = Stroke(width = w * 0.065f, cap = StrokeCap.Round))
             }
@@ -1327,108 +1761,24 @@ fun LessonMiniIllustrationCanvas(
                 drawPath(wing, color = Color(0xFF94A3B8).copy(alpha = 0.7f), style = Stroke(width = w * 0.05f, cap = StrokeCap.Round))
             }
 
-            // 9) كتاب مفتوح تتطاير منه نجوم ذهبية لامعة
-            LessonArtType.OPEN_BOOK_STARS -> {
-                val leftPage = Path().apply {
-                    moveTo(w * 0.50f, h * 0.50f)
-                    cubicTo(w * 0.36f, h * 0.42f, w * 0.18f, h * 0.44f, w * 0.10f, h * 0.52f)
-                    lineTo(w * 0.14f, h * 0.84f)
-                    cubicTo(w * 0.26f, h * 0.76f, w * 0.40f, h * 0.78f, w * 0.50f, h * 0.86f)
-                    close()
-                }
-                val rightPage = Path().apply {
-                    moveTo(w * 0.50f, h * 0.50f)
-                    cubicTo(w * 0.64f, h * 0.42f, w * 0.82f, h * 0.44f, w * 0.90f, h * 0.52f)
-                    lineTo(w * 0.86f, h * 0.84f)
-                    cubicTo(w * 0.74f, h * 0.76f, w * 0.60f, h * 0.78f, w * 0.50f, h * 0.86f)
-                    close()
-                }
-                drawPath(leftPage, brush = Brush.linearGradient(listOf(Color.White, Color(0xFFFEF3C7))))
-                drawPath(rightPage, brush = Brush.linearGradient(listOf(Color(0xFFFFFBEB), Color(0xFFFDE68A))))
-                drawPath(leftPage, color = ReadingColors.SunShadow, style = Stroke(width = w * 0.032f, join = StrokeJoin.Round))
-                drawPath(rightPage, color = ReadingColors.SunShadow, style = Stroke(width = w * 0.032f, join = StrokeJoin.Round))
-
-                // ثلاث نجوم تتطاير للأعلى من صفحات الكتاب
-                val s1Y = h * (0.40f - phase * 0.24f)
-                val s2Y = h * (0.36f - ((phase + 0.35f) % 1f) * 0.22f)
-                val s3Y = h * (0.42f - ((phase + 0.7f) % 1f) * 0.22f)
-                drawCurvedStar(Offset(w * 0.34f, s1Y), w * 0.09f, w * 0.045f, filled = true)
-                drawCurvedStar(Offset(w * 0.52f, s2Y), w * 0.11f, w * 0.055f, filled = true)
-                drawCurvedStar(Offset(w * 0.70f, s3Y), w * 0.08f, w * 0.04f, filled = true)
-            }
-
-            // 10) ريشة قلم مضيئة ترسم خطاً متوهجاً
-            LessonArtType.GLOWING_QUILL -> {
-                // خط كتابة مضيء أسفل الريشة
-                val inkSwirl = Path().apply {
-                    moveTo(w * 0.16f, h * 0.82f)
-                    cubicTo(w * 0.34f, h * 0.70f, w * 0.56f, h * 0.90f, w * 0.82f, h * 0.78f)
-                }
-                drawPath(
-                    inkSwirl,
-                    brush = Brush.horizontalGradient(listOf(Color(0xFFFFF3A1), ReadingColors.SunYellow, ReadingColors.CoralOrange)),
-                    style = Stroke(width = w * 0.075f, cap = StrokeCap.Round)
+            // رسوم المستوى الثاني والثالث المخصّصة لكل درس بدقة 100%
+            LessonArtType.TANWEEN_BOOK,
+            LessonArtType.SHADDA_QUILL,
+            LessonArtType.SUN_AND_MOON,
+            LessonArtType.ARABIC_TAA_BOARD,
+            LessonArtType.SENTENCE_TRAIN,
+            LessonArtType.STORY_BOOK_PALM,
+            LessonArtType.HAMZA_FOUNTAIN_PEN,
+            LessonArtType.PUNCTUATION_BOOK,
+            LessonArtType.SPEECH_WAVES_DAD_ZA,
+            LessonArtType.IRAQ_PALM_DATES,
+            LessonArtType.BAGHDAD_HERITAGE_GATE -> {
+                drawLevel2And3LessonArt(
+                    artType = artType,
+                    phase = phase,
+                    sway = sway,
+                    spin = spin
                 )
-                rotate(degrees = sway * 7f, pivot = Offset(w * 0.32f, h * 0.74f)) {
-                    val feather = Path().apply {
-                        moveTo(w * 0.30f, h * 0.74f)
-                        cubicTo(w * 0.34f, h * 0.32f, w * 0.60f, h * 0.10f, w * 0.86f, h * 0.14f)
-                        cubicTo(w * 0.84f, h * 0.44f, w * 0.58f, h * 0.64f, w * 0.30f, h * 0.74f)
-                        close()
-                    }
-                    drawPath(
-                        feather,
-                        brush = Brush.linearGradient(
-                            colors = listOf(Color(0xFFFFF3A1), Color(0xFF38BDF8), ReadingColors.BerryPurple),
-                            start = Offset(w * 0.85f, h * 0.12f),
-                            end = Offset(w * 0.28f, h * 0.74f)
-                        )
-                    )
-                    // عمود الريشة المضيء
-                    drawLine(
-                        color = Color.White,
-                        start = Offset(w * 0.28f, h * 0.76f),
-                        end = Offset(w * 0.78f, h * 0.22f),
-                        strokeWidth = w * 0.045f,
-                        cap = StrokeCap.Round
-                    )
-                }
-            }
-
-            // 11) منظار استكشاف ذهبي وأزرق مع عدسة لامعة ونجوم متلألئة
-            LessonArtType.TELESCOPE -> {
-                rotate(degrees = -26f + sway * 4f, pivot = Offset(w * 0.50f, h * 0.54f)) {
-                    // الأنبوب الخلفي
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(listOf(Color(0xFFFFF3A1), ReadingColors.SunYellow, Color(0xFFB45309))),
-                        topLeft = Offset(w * 0.12f, h * 0.44f),
-                        size = Size(w * 0.30f, h * 0.18f),
-                        cornerRadius = CornerRadius(w * 0.06f, w * 0.06f)
-                    )
-                    // الأنبوب الأوسط الملكي
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(listOf(Color(0xFF60A5FA), Color(0xFF2563EB), Color(0xFF1E3A8A))),
-                        topLeft = Offset(w * 0.36f, h * 0.40f),
-                        size = Size(w * 0.30f, h * 0.26f),
-                        cornerRadius = CornerRadius(w * 0.06f, w * 0.06f)
-                    )
-                    // الأنبوب الأمامي الذهبي الواسع
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(listOf(Color(0xFFFFF3A1), ReadingColors.SunYellow, Color(0xFFD97706))),
-                        topLeft = Offset(w * 0.62f, h * 0.35f),
-                        size = Size(w * 0.24f, h * 0.36f),
-                        cornerRadius = CornerRadius(w * 0.07f, w * 0.07f)
-                    )
-                    // العدسة الأمامية المتلألئة
-                    drawOval(
-                        brush = Brush.radialGradient(listOf(Color.White, Color(0xFFBAE6FD), Color(0xFF0284C7))),
-                        topLeft = Offset(w * 0.80f, h * 0.37f),
-                        size = Size(w * 0.11f, h * 0.32f)
-                    )
-                }
-                // نجوم استكشاف صغيرة متلألئة
-                drawCurvedStar(Offset(w * 0.80f, h * 0.20f), w * (0.08f + 0.02f * sway), w * 0.04f, filled = true)
-                drawCircle(Color.White.copy(alpha = 0.85f), w * 0.035f, Offset(w * 0.22f, h * 0.24f))
             }
         }
     }
@@ -1629,4 +1979,35 @@ fun PuzzleCelebrationBurstCanvas(
         }
     }
 }
+
+/**
+ * حاجز أمان علوي ثابت يحمي شريط الحالة ومنطقة النوتش/الكاميرا (Status Bar + Display Cutout)
+ * مع هامش علوي لطيف، ويوضع دائماً خارج الحاويات القابلة للتمرير لمنع اختفاء أي عنوان أو محتوى خلف الساعة والبطارية.
+ */
+@Composable
+fun OasisStatusBarSafeShield(
+    backgroundColor: Color,
+    extraBuffer: Dp = 6.dp
+) {
+    val safeTopInsets = WindowInsets.statusBars.union(WindowInsets.displayCutout)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(backgroundColor)
+    ) {
+        Spacer(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsTopHeight(safeTopInsets)
+        )
+        if (extraBuffer > 0.dp) {
+            Spacer(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(extraBuffer)
+            )
+        }
+    }
+}
+
 

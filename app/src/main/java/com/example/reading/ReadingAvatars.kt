@@ -565,28 +565,32 @@ private fun DrawScope.drawCatAvatar(w: Float, h: Float, phase: Float) {
 }
 
 /**
- * كأس ذهبي لامع ينبض بلطف لزر "أبطال الصف" ولوحة المنافسة.
+ * كأس ذهبي قصصي بارز ولامع ينبض بلطف لزر "أبطال الصف" ولوحة المنافسة.
  */
 @Composable
 fun PlayfulTrophyIcon(
     modifier: Modifier = Modifier,
     animated: Boolean = true
 ) {
-    val scale = if (animated) {
-        val inf = rememberInfiniteTransition(label = "trophy_pulse")
-        val v by inf.animateFloat(
-            initialValue = 0.94f,
-            targetValue = 1.08f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(1150, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "trophy_scale"
-        )
-        v
-    } else {
-        1f
-    }
+    val inf = rememberInfiniteTransition(label = "trophy_pulse")
+    val scale by inf.animateFloat(
+        initialValue = if (animated) 0.95f else 1f,
+        targetValue = if (animated) 1.07f else 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1150, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "trophy_scale"
+    )
+    val glint by inf.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "trophy_glint"
+    )
 
     Canvas(
         modifier = modifier.graphicsLayer {
@@ -598,7 +602,25 @@ fun PlayfulTrophyIcon(
         val h = size.height
         val cx = w * 0.5f
 
-        // مقبضا الكأس المنحنيان
+        // هالة ذهبية خلف الكأس
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0xFFFFF7B2).copy(alpha = 0.55f * glint), Color.Transparent),
+                center = Offset(cx, h * 0.40f),
+                radius = w * 0.48f
+            ),
+            radius = w * 0.48f,
+            center = Offset(cx, h * 0.40f)
+        )
+
+        // ظل أرضي ناعم
+        drawOval(
+            color = Color(0xFF78350F).copy(alpha = 0.24f),
+            topLeft = Offset(w * 0.20f, h * 0.86f),
+            size = Size(w * 0.60f, h * 0.10f)
+        )
+
+        // مقبضا الكأس المنحنيان بظل ولمعة
         val leftHandle = Path().apply {
             moveTo(w * 0.24f, h * 0.22f)
             cubicTo(w * 0.04f, h * 0.22f, w * 0.06f, h * 0.54f, w * 0.28f, h * 0.50f)
@@ -607,10 +629,12 @@ fun PlayfulTrophyIcon(
             moveTo(w * 0.76f, h * 0.22f)
             cubicTo(w * 0.96f, h * 0.22f, w * 0.94f, h * 0.54f, w * 0.72f, h * 0.50f)
         }
-        drawPath(leftHandle, color = Color(0xFFD97706), style = Stroke(w * 0.08f, cap = StrokeCap.Round))
-        drawPath(rightHandle, color = Color(0xFFD97706), style = Stroke(w * 0.08f, cap = StrokeCap.Round))
+        drawPath(leftHandle, color = Color(0xFF92400E), style = Stroke(w * 0.095f, cap = StrokeCap.Round))
+        drawPath(rightHandle, color = Color(0xFF92400E), style = Stroke(w * 0.095f, cap = StrokeCap.Round))
+        drawPath(leftHandle, color = Color(0xFFF59E0B), style = Stroke(w * 0.06f, cap = StrokeCap.Round))
+        drawPath(rightHandle, color = Color(0xFFF59E0B), style = Stroke(w * 0.06f, cap = StrokeCap.Round))
 
-        // جسم الكأس الذهبي
+        // جسم الكأس الذهبي المجسّم
         val cup = Path().apply {
             moveTo(w * 0.22f, h * 0.14f)
             lineTo(w * 0.78f, h * 0.14f)
@@ -620,24 +644,35 @@ fun PlayfulTrophyIcon(
         }
         drawPath(
             cup,
-            brush = Brush.linearGradient(listOf(Color(0xFFFFF7B2), ReadingColors.SunYellow, Color(0xFFD97706)))
+            brush = Brush.linearGradient(
+                colors = listOf(Color(0xFFFFFBEB), ReadingColors.SunYellow, Color(0xFFF59E0B), Color(0xFFB45309)),
+                start = Offset(w * 0.18f, h * 0.12f),
+                end = Offset(w * 0.84f, h * 0.66f)
+            )
         )
+        drawPath(cup, color = Color(0xFF92400E).copy(alpha = 0.55f), style = Stroke(w * 0.032f, join = StrokeJoin.Round))
 
-        // الساق والقاعدة
-        drawRoundRect(Color(0xFFD97706), Offset(w * 0.43f, h * 0.62f), Size(w * 0.14f, h * 0.16f), CornerRadius(4f, 4f))
+        // الساق والقاعدة البارزة
         drawRoundRect(
-            brush = Brush.horizontalGradient(listOf(Color(0xFFB45309), ReadingColors.SunYellow, Color(0xFFB45309))),
-            topLeft = Offset(w * 0.26f, h * 0.76f),
-            size = Size(w * 0.48f, h * 0.14f),
+            brush = Brush.horizontalGradient(listOf(Color(0xFFB45309), Color(0xFFFBBF24), Color(0xFFB45309))),
+            topLeft = Offset(w * 0.43f, h * 0.62f),
+            size = Size(w * 0.14f, h * 0.16f),
+            cornerRadius = CornerRadius(4f, 4f)
+        )
+        drawRoundRect(
+            brush = Brush.horizontalGradient(listOf(Color(0xFF92400E), ReadingColors.SunYellow, Color(0xFF92400E))),
+            topLeft = Offset(w * 0.24f, h * 0.75f),
+            size = Size(w * 0.52f, h * 0.15f),
             cornerRadius = CornerRadius(6f, 6f)
         )
-        // لمعة صغيرة
-        drawLine(Color.White.copy(alpha = 0.75f), Offset(w * 0.34f, h * 0.24f), Offset(w * 0.37f, h * 0.46f), w * 0.055f, StrokeCap.Round)
+        // لمعة زجاجية وبريق متلألئ على الكأس
+        drawLine(Color.White.copy(alpha = 0.82f), Offset(w * 0.34f, h * 0.22f), Offset(w * 0.37f, h * 0.45f), w * 0.055f, StrokeCap.Round)
+        drawCircle(Color.White.copy(alpha = 0.90f * glint), w * 0.045f, Offset(w * 0.64f, h * 0.24f))
     }
 }
 
 /**
- * تاج ذهبي متوهج يطفو فوق بطل المركز الأول في منصة التتويج.
+ * تاج ذهبي قصصي بارز ومتوهج يطفو فوق بطل المركز الأول في منصة التتويج.
  */
 @Composable
 fun FloatingGoldenCrownCanvas(modifier: Modifier = Modifier) {
@@ -651,9 +686,41 @@ fun FloatingGoldenCrownCanvas(modifier: Modifier = Modifier) {
         ),
         label = "crown_y"
     )
+    val jewelGlow by inf.animateFloat(
+        initialValue = 0.65f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "crown_glow"
+    )
     Canvas(modifier = modifier.graphicsLayer { translationY = floatY }) {
         val w = size.width
         val h = size.height
+
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0xFFFFF7B2).copy(alpha = 0.55f * jewelGlow), Color.Transparent),
+                center = Offset(w * 0.50f, h * 0.52f),
+                radius = w * 0.54f
+            ),
+            radius = w * 0.54f,
+            center = Offset(w * 0.50f, h * 0.52f)
+        )
+
+        val shadowCrown = Path().apply {
+            moveTo(w * 0.14f, h * 0.85f)
+            lineTo(w * 0.10f, h * 0.33f)
+            lineTo(w * 0.34f, h * 0.55f)
+            lineTo(w * 0.52f, h * 0.21f)
+            lineTo(w * 0.70f, h * 0.55f)
+            lineTo(w * 0.94f, h * 0.33f)
+            lineTo(w * 0.90f, h * 0.85f)
+            close()
+        }
+        drawPath(shadowCrown, color = Color(0xFF92400E).copy(alpha = 0.28f))
+
         val crown = Path().apply {
             moveTo(w * 0.12f, h * 0.80f)
             lineTo(w * 0.08f, h * 0.28f)
@@ -666,42 +733,93 @@ fun FloatingGoldenCrownCanvas(modifier: Modifier = Modifier) {
         }
         drawPath(
             crown,
-            brush = Brush.verticalGradient(listOf(Color(0xFFFFF7B2), ReadingColors.SunYellow, Color(0xFFD97706)))
+            brush = Brush.verticalGradient(listOf(Color(0xFFFFFBEB), ReadingColors.SunYellow, Color(0xFFD97706)))
         )
-        drawPath(crown, color = Color.White.copy(alpha = 0.85f), style = Stroke(width = 2.5f, join = StrokeJoin.Round))
-        drawCircle(Color(0xFFE11D48), w * 0.065f, Offset(w * 0.50f, h * 0.62f))
-        drawCircle(Color(0xFF0EA5E9), w * 0.05f, Offset(w * 0.28f, h * 0.64f))
-        drawCircle(Color(0xFF22C55E), w * 0.05f, Offset(w * 0.72f, h * 0.64f))
+        drawPath(crown, color = Color.White.copy(alpha = 0.88f), style = Stroke(width = 2.6f, join = StrokeJoin.Round))
+        // لآلئ قمم التاج
+        drawCircle(Color(0xFFFFF7B2), w * 0.055f, Offset(w * 0.08f, h * 0.26f))
+        drawCircle(Color(0xFFFFF7B2), w * 0.068f, Offset(w * 0.50f, h * 0.14f))
+        drawCircle(Color(0xFFFFF7B2), w * 0.055f, Offset(w * 0.92f, h * 0.26f))
+        // جواهر التاج اللامعة
+        drawCircle(Color(0xFFE11D48), w * 0.068f, Offset(w * 0.50f, h * 0.62f))
+        drawCircle(Color.White.copy(alpha = 0.85f * jewelGlow), w * 0.024f, Offset(w * 0.48f, h * 0.60f))
+        drawCircle(Color(0xFF0EA5E9), w * 0.052f, Offset(w * 0.28f, h * 0.64f))
+        drawCircle(Color.White.copy(alpha = 0.80f), w * 0.018f, Offset(w * 0.265f, h * 0.625f))
+        drawCircle(Color(0xFF22C55E), w * 0.052f, Offset(w * 0.72f, h * 0.64f))
+        drawCircle(Color.White.copy(alpha = 0.80f), w * 0.018f, Offset(w * 0.705f, h * 0.625f))
     }
 }
 
 /**
- * أيقونة تحديث دائرية مرسومة بالكامل على Canvas (بدون Icons.Default.*).
+ * أيقونة تحديث دائرية قصصية بارزة بحركة تنفس لطيفة وظل مجسّم ولمعة.
  */
 @Composable
 fun PlayfulRefreshIcon(
     tint: Color = Color.White,
     modifier: Modifier = Modifier
 ) {
+    val inf = rememberInfiniteTransition(label = "refresh_icon_anim")
+    val wiggle by inf.animateFloat(
+        initialValue = -10f,
+        targetValue = 10f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "refresh_wiggle"
+    )
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        drawArc(
-            color = tint,
-            startAngle = -55f,
-            sweepAngle = 295f,
-            useCenter = false,
-            topLeft = Offset(w * 0.16f, h * 0.16f),
-            size = Size(w * 0.68f, h * 0.68f),
-            style = Stroke(width = w * 0.12f, cap = StrokeCap.Round)
-        )
-        val head = Path().apply {
-            moveTo(w * 0.72f, h * 0.12f)
-            lineTo(w * 0.88f, h * 0.34f)
-            lineTo(w * 0.62f, h * 0.34f)
-            close()
+        val cx = w * 0.5f
+        val cy = h * 0.5f
+
+        rotate(degrees = wiggle, pivot = Offset(cx, cy)) {
+            // ظل سفلي ناعم
+            drawArc(
+                color = Color(0xFF0F172A).copy(alpha = 0.24f),
+                startAngle = -55f,
+                sweepAngle = 295f,
+                useCenter = false,
+                topLeft = Offset(w * 0.18f, h * 0.20f),
+                size = Size(w * 0.68f, h * 0.68f),
+                style = Stroke(width = w * 0.135f, cap = StrokeCap.Round)
+            )
+            // القوس الرئيسي البارز
+            drawArc(
+                color = tint,
+                startAngle = -55f,
+                sweepAngle = 295f,
+                useCenter = false,
+                topLeft = Offset(w * 0.16f, h * 0.16f),
+                size = Size(w * 0.68f, h * 0.68f),
+                style = Stroke(width = w * 0.13f, cap = StrokeCap.Round)
+            )
+            // لمعة داخلية على القوس
+            drawArc(
+                color = Color.White.copy(alpha = 0.55f),
+                startAngle = -45f,
+                sweepAngle = 140f,
+                useCenter = false,
+                topLeft = Offset(w * 0.17f, h * 0.15f),
+                size = Size(w * 0.66f, h * 0.66f),
+                style = Stroke(width = w * 0.04f, cap = StrokeCap.Round)
+            )
+            val headShadow = Path().apply {
+                moveTo(w * 0.74f, h * 0.15f)
+                lineTo(w * 0.90f, h * 0.37f)
+                lineTo(w * 0.64f, h * 0.37f)
+                close()
+            }
+            drawPath(headShadow, color = Color(0xFF0F172A).copy(alpha = 0.24f))
+            val head = Path().apply {
+                moveTo(w * 0.72f, h * 0.12f)
+                lineTo(w * 0.89f, h * 0.35f)
+                lineTo(w * 0.61f, h * 0.35f)
+                close()
+            }
+            drawPath(head, color = tint)
         }
-        drawPath(head, color = tint)
     }
 }
 

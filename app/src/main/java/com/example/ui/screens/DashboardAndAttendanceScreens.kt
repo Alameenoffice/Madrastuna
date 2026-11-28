@@ -302,14 +302,34 @@ fun DashboardScreen(
                     }
                 }
             }
-            val welcomeGreetingPrefix = when {
-                currentUser?.role == UserRole.STUDENT && myStudent != null ->
-                    if (myStudent.isFemale) "مرحباً بكِ" else "مرحباً بك"
-                else -> currentUser?.welcomeGreeting ?: "مرحباً بك"
+            val resolvedHomeUserGender = remember(
+                currentUser?.gender,
+                currentUser?.role,
+                currentUser?.specialty,
+                currentUser?.fullName,
+                myStudent?.gender,
+                myStudent?.studentName,
+                schoolConfig.schoolGenderType
+            ) {
+                val isStudentRole = currentUser?.role == UserRole.STUDENT
+                resolveUserGender(
+                    gender = if (isStudentRole) myStudent?.gender else currentUser?.gender,
+                    role = currentUser?.role,
+                    roleOrTitleText = currentUser?.specialty,
+                    fullName = if (isStudentRole) myStudent?.studentName else currentUser?.fullName,
+                    schoolGenderType = schoolConfig.schoolGenderType,
+                    isBusDriver = currentUser?.isDriverInSchoolConfig(schoolConfig) == true
+                )
             }
-            val roleGenderPillText = when {
-                currentUser?.role == UserRole.STUDENT && myStudent != null -> myStudent.studentTitleLabel
-                else -> currentUser?.roleGenderTitle ?: currentUser?.role?.arabicTitle ?: "مستخدم"
+            val isHomeUserFemale = resolvedHomeUserGender == ResolvedUserGender.FEMALE
+
+            val welcomeGreetingPrefix = if (isHomeUserFemale) "مرحباً بكِ" else "مرحباً بك"
+            val roleGenderPillText = when (currentUser?.role) {
+                UserRole.ADMIN -> if (isHomeUserFemale) "المديرة" else "المدير"
+                UserRole.TEACHER -> if (isHomeUserFemale) "المعلمة" else "المعلم"
+                UserRole.STUDENT -> if (isHomeUserFemale) "الطالبة" else "الطالب"
+                UserRole.PARENT -> "ولي الأمر"
+                null -> "مستخدم"
             }
 
             val edgeToEdgeWaveModifier = Modifier.layout { measurable, constraints ->
@@ -335,17 +355,6 @@ fun DashboardScreen(
                     placeable.place(0, -overlapPx)
                 }
             }
-
-            val visibleAdminBroadcasts = remember(developerBroadcasts, dismissedBroadcastIds) {
-                developerBroadcasts.filterNot { bc ->
-                    val key = bc.id.ifBlank { "${bc.title}_${bc.createdAt}" }
-                    bc.id in dismissedBroadcastIds || key in dismissedBroadcastIds
-                }
-            }
-            val latestAdminBroadcast = if (isAdmin) visibleAdminBroadcasts.firstOrNull() else null
-            val showOccasionBroadcast = occasionThemeConfig.isActive
-            val showAdminDirectBroadcast = latestAdminBroadcast != null &&
-                (!showOccasionBroadcast || latestAdminBroadcast.title != occasionThemeConfig.effectiveTitle)
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -484,29 +493,20 @@ fun DashboardScreen(
                             avatarSize = 86.dp
                         )
                     },
-                    modifier = edgeToEdgeWaveModifier.zIndex(4f)
+                    modifier = edgeToEdgeWaveModifier.zIndex(5f)
                 )
 
-                // 2) شريط تنبيهات إدارة المدرسة وتعميم المنصة الملتصق والمتموّج مباشرة أسفل بطاقة الترحيب الخضراء
-                val activeSchoolAlertsExcludingPlatform = remember(
+                // 2) الشريط الزمردي الداكن المدمج أسفل بطاقة الترحيب — مخصّص حصرياً لتبليغ إدارة المدرسة / تنبيه المدير فقط
+                // (بدون خلط تعميم المطور وبدون خلط تنبيه البث الصوتي أو غيره)
+                val principalOnlyAlerts = remember(
                     shouldShowUrgentAlertBanner,
                     currentUrgentSig,
                     activeUrgentAlert.message,
                     activeUrgentAlert.updatedAt,
-                    todayHolidayLabel,
-                    isDashboardUnifiedHoliday,
-                    holidaysConfig,
-                    examSchedules,
-                    scopedNotifications,
-                    myStudent?.gradeClass,
-                    isAdmin,
-                    isParentOrStudent
+                    isAdmin
                 ) {
-                    val items = mutableListOf<SchoolBannerAlertItem>()
-
-                    // 1) الأولوية القصوى (Index 0 دائماً): تنبيه/تبليغ المدير
                     if (shouldShowUrgentAlertBanner) {
-                        items.add(
+                        listOf(
                             SchoolBannerAlertItem(
                                 id = "principal_${currentUrgentSig}_${activeUrgentAlert.updatedAt}",
                                 type = SchoolBannerAlertType.PRINCIPAL_URGENT,
@@ -523,9 +523,26 @@ fun DashboardScreen(
                                 onDismissPrincipalAlert = { viewModel.dismissUrgentSchoolAlertLocally() }
                             )
                         )
+                    } else {
+                        emptyList()
                     }
+                }
 
-                    // 2) العطل الرسمية القادمة فقط (خلال 1-3 أيام): نمنع تكرار عطلة اليوم لأنها معروضة بالفعل داخل بطاقة الترحيب الخضراء
+                // تنبيهات مدرسية ثانوية (العطل الرسمية القادمة خلال 1-3 أيام أو الامتحانات القريبة) — منفصلة تماماً عن شريط تبليغ المدير
+                val secondarySchoolAlerts = remember(
+                    activeUrgentAlert.message,
+                    todayHolidayLabel,
+                    isDashboardUnifiedHoliday,
+                    holidaysConfig,
+                    examSchedules,
+                    scopedNotifications,
+                    myStudent?.gradeClass,
+                    isAdmin,
+                    isParentOrStudent
+                ) {
+                    val items = mutableListOf<SchoolBannerAlertItem>()
+
+                    // العطل الرسمية القادمة فقط (خلال 1-3 أيام): نمنع تكرار عطلة اليوم لأنها معروضة بالفعل داخل بطاقة الترحيب الخضراء
                     if (todayHolidayLabel == null && !isDashboardUnifiedHoliday) {
                         val upcomingHoliday = holidaysConfig.officialHolidays
                             .mapNotNull { hol ->
@@ -556,7 +573,7 @@ fun DashboardScreen(
                         }
                     }
 
-                    // 3) تنبيهات مهمة أخرى (الامتحانات القريبة أو الإشعارات العاجلة غير المقروءة)
+                    // الامتحانات القريبة خلال 0-3 أيام
                     val nearestUpcomingExam = examSchedules
                         .asSequence()
                         .filter { exam ->
@@ -620,114 +637,25 @@ fun DashboardScreen(
                     items.sortedBy { it.type.priorityOrder }
                 }
 
-                val hasPlatformAnnouncement = showOccasionBroadcast || (showAdminDirectBroadcast && latestAdminBroadcast != null)
-                val dismissAllAdminBroadcasts: () -> Unit = {
-                    developerBroadcasts.forEach { bc ->
-                        val key = bc.id.ifBlank { "${bc.title}_${bc.createdAt}" }
-                        viewModel.dismissDeveloperBroadcastForAdmin(key)
-                        if (bc.id.isNotBlank()) {
-                            viewModel.dismissDeveloperBroadcastForAdmin(bc.id)
-                        }
-                    }
-                }
-
-                // تضمين تعميم المنصة النشط ضمن شريط التنبيهات الدوّار أسفل بطاقة الترحيب عند وجود تنبيهات مدرسية أخرى،
-                // أو عرضه مباشرة كشريط متموّج ممتد من الحافة للحافة أسفل بطاقة الترحيب الخضراء دون أي تكرار أو فراغات.
-                val activeDynamicSchoolAlerts = remember(
-                    activeSchoolAlertsExcludingPlatform,
-                    showOccasionBroadcast,
-                    occasionThemeConfig.effectiveTitle,
-                    occasionThemeConfig.effectiveBannerText,
-                    showAdminDirectBroadcast,
-                    latestAdminBroadcast
-                ) {
-                    if (activeSchoolAlertsExcludingPlatform.isEmpty()) {
-                        emptyList()
-                    } else {
-                        val combined = activeSchoolAlertsExcludingPlatform.toMutableList()
-                        if (showOccasionBroadcast) {
-                            combined.add(
-                                SchoolBannerAlertItem(
-                                    id = "platform_occasion_${occasionThemeConfig.themeType.name}_${occasionThemeConfig.effectiveTitle.hashCode()}",
-                                    type = SchoolBannerAlertType.PLATFORM_ANNOUNCEMENT,
-                                    badgeText = "تعميم المنصة",
-                                    title = occasionThemeConfig.effectiveTitle.ifBlank { "تعميم المنصة" },
-                                    subtitle = occasionThemeConfig.effectiveBannerText,
-                                    displayDurationMs = 4500L
-                                )
-                            )
-                        }
-                        if (showAdminDirectBroadcast && latestAdminBroadcast != null) {
-                            combined.add(
-                                SchoolBannerAlertItem(
-                                    id = "platform_dev_${latestAdminBroadcast.id.ifBlank { latestAdminBroadcast.createdAt }}",
-                                    type = SchoolBannerAlertType.PLATFORM_ANNOUNCEMENT,
-                                    badgeText = "تعميم المنصة",
-                                    title = latestAdminBroadcast.title.ifBlank { "تعميم المنصة" },
-                                    subtitle = latestAdminBroadcast.message,
-                                    displayDurationMs = 4500L,
-                                    showPrincipalActions = true,
-                                    onDismissPrincipalAlert = dismissAllAdminBroadcasts
-                                )
-                            )
-                        }
-                        combined.sortedBy { it.type.priorityOrder }
-                    }
-                }
-
-                val hasDockedUpperStrip = activeDynamicSchoolAlerts.isNotEmpty() || hasPlatformAnnouncement
-
-                if (activeDynamicSchoolAlerts.isNotEmpty()) {
-                    // شريط تنبيهات إدارة المدرسة وتعميم المنصة الدوّار الملتصق والمتموّج مباشرة أسفل بطاقة الترحيب الخضراء
+                val hasPrincipalDockedStrip = principalOnlyAlerts.isNotEmpty()
+                if (hasPrincipalDockedStrip) {
                     SchoolDynamicAlertsCarouselBanner(
-                        alerts = activeDynamicSchoolAlerts,
+                        alerts = principalOnlyAlerts,
                         isAdmin = isAdmin,
                         dockedUnderHeroWave = true,
                         topWaveOverlapPadding = 22.dp,
                         modifier = Modifier
                             .seamlessWaveOverlap(24.dp)
-                            .zIndex(3f)
-                    )
-                } else if (hasPlatformAnnouncement) {
-                    // شريط تعميم المنصة الانسيابي الممتد من الحافة إلى الحافة والملتصق مباشرة أسفل موجة بطاقة الترحيب الخضراء
-                    val primaryPlatformTitle = when {
-                        showAdminDirectBroadcast && latestAdminBroadcast != null -> latestAdminBroadcast.title
-                        else -> occasionThemeConfig.effectiveTitle
-                    }
-                    val primaryPlatformSubtitle = when {
-                        showAdminDirectBroadcast && latestAdminBroadcast != null -> latestAdminBroadcast.message
-                        else -> occasionThemeConfig.effectiveBannerText
-                    }
-                    val primaryPlatformDate = if (showAdminDirectBroadcast && latestAdminBroadcast != null) {
-                        formatCleanDate(latestAdminBroadcast.createdAt)
-                    } else ""
-                    val primaryPlatformIconKey = if (showAdminDirectBroadcast && latestAdminBroadcast != null) {
-                        OccasionIconKey.fromKey(latestAdminBroadcast.iconKey)
-                    } else {
-                        occasionThemeConfig.resolvedIconKey
-                    }
-
-                    DeveloperSystemBroadcastBanner(
-                        title = primaryPlatformTitle,
-                        subtitle = primaryPlatformSubtitle,
-                        badgeText = "تعميم المنصة",
-                        dateText = primaryPlatformDate,
-                        iconKey = primaryPlatformIconKey,
-                        illustrationType = primaryPlatformIconKey.toThreeDIllustrationType(),
-                        dockedUnderHeroWave = true,
-                        topOverlapPadding = 22.dp,
-                        onDismiss = if (showAdminDirectBroadcast && latestAdminBroadcast != null) dismissAllAdminBroadcasts else null,
-                        modifier = Modifier
-                            .seamlessWaveOverlap(24.dp)
-                            .zIndex(3f)
+                            .zIndex(4f)
                     )
                 }
 
-                // 3) شريط تنبيه البث الصوتي الانسيابي الممتد بكامل عرض الشاشة (مباشر أو منتهي تلقائياً)
+                // 3) شريط وتنبيه البث الصوتي المستقل بالكامل — يعود لمكانه الأصلي مباشرة أسفل تموّج بطاقة الترحيب
+                // (شرط مستقل تماماً بدون أي if/else مع تعميم المطور أو تبليغ المدير)
                 if (homeBannerAudioRoom != null) {
                     com.example.livebroadcast.HomeLiveAudioBroadcastCard(
                         room = homeBannerAudioRoom,
-                        topOverlapPadding = if (hasDockedUpperStrip) 14.dp else 22.dp,
+                        topOverlapPadding = if (hasPrincipalDockedStrip) 14.dp else 22.dp,
                         onJoinClick = {
                             if (homeBannerAudioRoom.isLive && onJoinLiveAudioRoom != null) {
                                 onJoinLiveAudioRoom(homeBannerAudioRoom)
@@ -739,8 +667,19 @@ fun DashboardScreen(
                             showPastBroadcastsHistoryDialog = true
                         },
                         modifier = Modifier
-                            .seamlessWaveOverlap(if (hasDockedUpperStrip) 16.dp else 24.dp)
-                            .zIndex(2f)
+                            .seamlessWaveOverlap(if (hasPrincipalDockedStrip) 16.dp else 24.dp)
+                            .zIndex(3f)
+                    )
+                }
+
+                // تنبيهات العطل القادمة والامتحانات الثانوية (منفصلة أسفل شريط البث حتى لا تختلط بتبليغ المدير)
+                if (secondarySchoolAlerts.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    SchoolDynamicAlertsCarouselBanner(
+                        alerts = secondarySchoolAlerts,
+                        isAdmin = isAdmin,
+                        dockedUnderHeroWave = false,
+                        modifier = Modifier.zIndex(2f)
                     )
                 }
 
@@ -779,11 +718,12 @@ fun DashboardScreen(
 
                 // 5) Top 3 Auto-Rotating Rated Teachers Wave Spotlight
                 if (featureSettings.showTopTeacherOnHome && topRatedTeachers.isNotEmpty() && topTeacherSummary != null) {
-                    val hasDockedSchoolStrip = activeDynamicSchoolAlerts.isNotEmpty()
                     val hasAudioStrip = homeBannerAudioRoom != null
+                    val hasSecondaryStrip = secondarySchoolAlerts.isNotEmpty()
+                    val hasFlatStripAbove = hasAudioStrip || hasSecondaryStrip
                     val spotlightOverlap = when {
-                        hasAudioStrip -> 0.dp
-                        hasDockedSchoolStrip -> 12.dp
+                        hasFlatStripAbove -> 0.dp
+                        hasPrincipalDockedStrip -> 12.dp
                         else -> 24.dp
                     }
                     SeamlessWaveTeacherSpotlightSection(
@@ -793,7 +733,7 @@ fun DashboardScreen(
                         totalRatingsCount = topTeacherSummary.totalRatingsCount,
                         topTeachers = topRatedTeachers,
                         isAdmin = isAdmin,
-                        topOverlapPadding = if (hasAudioStrip) 0.dp else (spotlightOverlap - 4.dp).coerceAtLeast(0.dp),
+                        topOverlapPadding = if (hasFlatStripAbove) 0.dp else (spotlightOverlap - 4.dp).coerceAtLeast(0.dp),
                         onOpenEvaluationSection = {
                             viewModel.navigateToSection(AppSection.TEACHER_EVALUATION)
                         },
@@ -801,7 +741,7 @@ fun DashboardScreen(
                             viewModel.toggleShowTopTeacherOnHome(false)
                         },
                         modifier = Modifier
-                            .then(if (hasAudioStrip) Modifier.padding(top = 6.dp) else Modifier)
+                            .then(if (hasFlatStripAbove) Modifier.padding(top = 6.dp) else Modifier)
                             .seamlessWaveOverlap(spotlightOverlap)
                             .zIndex(1f)
                     )

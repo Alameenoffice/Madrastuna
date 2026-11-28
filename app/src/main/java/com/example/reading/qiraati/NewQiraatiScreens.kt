@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -57,8 +58,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -81,7 +84,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -115,6 +121,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
 import com.example.reading.KidsCelebrationCanvas
+import com.example.reading.OasisStatusBarSafeShield
 import com.example.reading.PlayfulBackArrowIcon
 import com.example.reading.PlayfulBouncyButton
 import com.example.reading.PlayfulCheckIcon
@@ -132,6 +139,7 @@ import com.example.reading.ReadingAvatarCanvas
 import com.example.reading.ReadingColors
 import com.example.reading.ReadingProgressState
 import com.example.reading.ReadingSoundSettings
+import com.example.reading.ReadingStarCountBadge
 import com.example.reading.ReadingTajawalFont
 import com.example.reading.StaggeredSpringEntrance
 import java.io.File
@@ -247,6 +255,8 @@ fun NewQiraatiNavHost(
                             progress = progress,
                             isSpeaking = isSpeaking,
                             engine = engine,
+                            soundSettings = soundSettings,
+                            onOpenSoundSettings = onOpenSoundSettings,
                             onBack = { navigateUp() }
                         )
                     } else {
@@ -274,6 +284,8 @@ fun NewQiraatiNavHost(
                             progress = progress,
                             isSpeaking = isSpeaking,
                             engine = engine,
+                            soundSettings = soundSettings,
+                            onOpenSoundSettings = onOpenSoundSettings,
                             onBack = { navigateUp() }
                         )
                     } else {
@@ -327,12 +339,22 @@ fun NewQiraatiUnitsScreen(
                     )
                 )
             )
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        OasisStatusBarSafeShield(
+            backgroundColor = Color(0xFFBAE6FD),
+            extraBuffer = 6.dp
+        )
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clipToBounds()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
         // شريط علوي: زر الرجوع + إعدادات الصوت + أبطال الصف + عداد النجوم
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -412,27 +434,10 @@ fun NewQiraatiUnitsScreen(
                     }
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = Color.White,
-                    shadowElevation = 5.dp,
-                    modifier = Modifier.testTag("qiraati_units_stars_badge")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        PlayfulStarIcon(filled = true, modifier = Modifier.size(20.dp))
-                        Text(
-                            text = "${progress.totalStars}",
-                            fontFamily = ReadingTajawalFont,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 14.sp,
-                            color = ReadingColors.InkDark
-                        )
-                    }
-                }
+                ReadingStarCountBadge(
+                    stars = progress.totalStars,
+                    testTagValue = "qiraati_units_stars_badge"
+                )
             }
         }
 
@@ -786,6 +791,7 @@ fun NewQiraatiUnitsScreen(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
+        }
     }
 }
 
@@ -842,85 +848,82 @@ fun NewQiraatiUnitPathScreen(
                     )
                 )
             )
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
     ) {
-        // شريط علوي
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            PlayfulBouncyButton(
-                onClick = onBack,
-                backgroundColor = unit.theme.primaryColor,
-                shadowColor = unit.theme.shadowColor,
-                cornerRadius = 18.dp,
-                lipDepth = 4.dp,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                testTagValue = "qiraati_unit_path_back_btn"
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    PlayfulBackArrowIcon(tint = Color.White, modifier = Modifier.size(20.dp))
-                    Text(
-                        text = "الوحدات",
-                        fontFamily = ReadingTajawalFont,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 14.sp,
-                        color = Color.White
-                    )
-                }
-            }
+        OasisStatusBarSafeShield(
+            backgroundColor = unit.theme.softSurfaceColor,
+            extraBuffer = 6.dp
+        )
 
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clipToBounds()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+        ) {
+            // شريط علوي
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 PlayfulBouncyButton(
-                    onClick = onOpenSoundSettings,
-                    backgroundColor = if (soundSettings.bgMusicEnabled) ReadingColors.SkyBlue else Color.White,
-                    shadowColor = if (soundSettings.bgMusicEnabled) ReadingColors.SkyBlueShadow else Color(0xFFCBD5E1),
+                    onClick = onBack,
+                    backgroundColor = unit.theme.primaryColor,
+                    shadowColor = unit.theme.shadowColor,
                     cornerRadius = 18.dp,
                     lipDepth = 4.dp,
-                    contentPadding = PaddingValues(8.dp),
-                    modifier = Modifier.size(48.dp),
-                    testTagValue = "qiraati_unit_path_sound_settings_btn"
-                ) {
-                    PlayfulSoundSettingsIcon(
-                        musicActive = soundSettings.bgMusicEnabled,
-                        tint = if (soundSettings.bgMusicEnabled) Color.White else ReadingColors.SkyBlueShadow,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = Color.White,
-                    shadowElevation = 4.dp
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    testTagValue = "qiraati_unit_path_back_btn"
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        PlayfulStarIcon(filled = true, modifier = Modifier.size(22.dp))
+                        PlayfulBackArrowIcon(tint = Color.White, modifier = Modifier.size(20.dp))
                         Text(
-                            text = "${progress.totalStars} نجمة",
+                            text = "الوحدات",
                             fontFamily = ReadingTajawalFont,
                             fontWeight = FontWeight.ExtraBold,
-                            fontSize = 14.5.sp,
-                            color = ReadingColors.InkDark
+                            fontSize = 14.sp,
+                            color = Color.White,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PlayfulBouncyButton(
+                        onClick = onOpenSoundSettings,
+                        backgroundColor = if (soundSettings.bgMusicEnabled) ReadingColors.SkyBlue else Color.White,
+                        shadowColor = if (soundSettings.bgMusicEnabled) ReadingColors.SkyBlueShadow else Color(0xFFCBD5E1),
+                        cornerRadius = 18.dp,
+                        lipDepth = 4.dp,
+                        contentPadding = PaddingValues(8.dp),
+                        modifier = Modifier.size(48.dp),
+                        testTagValue = "qiraati_unit_path_sound_settings_btn"
+                    ) {
+                        PlayfulSoundSettingsIcon(
+                            musicActive = soundSettings.bgMusicEnabled,
+                            tint = if (soundSettings.bgMusicEnabled) Color.White else ReadingColors.SkyBlueShadow,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
+                    ReadingStarCountBadge(
+                        stars = progress.totalStars,
+                        suffix = "نجمة",
+                        testTagValue = "qiraati_unit_path_stars_badge"
+                    )
+                }
             }
-        }
 
         // بطاقة عنوان الوحدة
         Surface(
@@ -1233,6 +1236,7 @@ fun NewQiraatiUnitPathScreen(
                 }
             }
         }
+        }
     }
 }
 
@@ -1246,7 +1250,9 @@ fun NewQiraatiChantScreen(
     progress: ReadingProgressState,
     isSpeaking: Boolean,
     engine: ReadingAudioAndProgressEngine,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    soundSettings: ReadingSoundSettings = ReadingSoundSettings(),
+    onOpenSoundSettings: () -> Unit = {}
 ) {
     var activeVerseIdx by remember(chant.id) { mutableIntStateOf(-1) }
     var isRecitingAll by remember(chant.id) { mutableStateOf(false) }
@@ -1282,97 +1288,132 @@ fun NewQiraatiChantScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color(0xFFECFCCB), Color(0xFFE0F2FE), Color(0xFFFFFBEB))
-                    )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color(0xFFECFCCB), Color(0xFFE0F2FE), Color(0xFFFFFBEB))
                 )
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            // شريط علوي
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                PlayfulBouncyButton(
-                    onClick = {
-                        isRecitingAll = false
-                        onBack()
-                    },
-                    backgroundColor = unit.theme.primaryColor,
-                    shadowColor = unit.theme.shadowColor,
-                    cornerRadius = 18.dp,
-                    lipDepth = 4.dp,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    testTagValue = "qiraati_chant_back_btn"
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        PlayfulBackArrowIcon(tint = Color.White, modifier = Modifier.size(18.dp))
-                        Text(
-                            text = unit.shortTitle,
-                            fontFamily = ReadingTajawalFont,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 14.sp,
-                            color = Color.White
-                        )
-                    }
-                }
+            )
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            OasisStatusBarSafeShield(
+                backgroundColor = Color(0xFFECFCCB),
+                extraBuffer = 6.dp
+            )
 
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = Color.White,
-                    shadowElevation = 4.dp
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clipToBounds()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // شريط علوي متوازن مع زر الصوت وشارة النجوم المريحة في سطر واحد
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    PlayfulBouncyButton(
+                        onClick = {
+                            isRecitingAll = false
+                            onBack()
+                        },
+                        backgroundColor = unit.theme.primaryColor,
+                        shadowColor = unit.theme.shadowColor,
+                        cornerRadius = 18.dp,
+                        lipDepth = 4.dp,
+                        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp),
+                        testTagValue = "qiraati_chant_back_btn"
                     ) {
-                        val stars = progress.starsForLesson(chant.id)
-                        for (s in 1..3) {
-                            PlayfulStarIcon(filled = s <= stars, modifier = Modifier.size(18.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            PlayfulBackArrowIcon(tint = Color.White, modifier = Modifier.size(18.dp))
+                            Text(
+                                text = unit.shortTitle,
+                                fontFamily = ReadingTajawalFont,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 13.5.sp,
+                                color = Color.White,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                     }
-                }
-            }
 
-            // بطاقة ترويسة النشيد مع النوتات الموسيقية والنجوم المتحركة
-            Surface(
-                shape = RoundedCornerShape(28.dp),
-                color = Color.White,
-                shadowElevation = 6.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(2.5.dp, ReadingColors.BerryPurple.copy(alpha = 0.55f), RoundedCornerShape(28.dp))
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (unit.mascotStyle == QiraatiMascotStyle.BLUE_PEN) {
-                        QiraatiStorySceneCanvas(
-                            artKey = QiraatiStoryArtKey.WATANI_IRAQ_MAP_AND_FLAG,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(136.dp)
-                                .clip(RoundedCornerShape(20.dp))
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            val stars = progress.starsForLesson(chant.id)
+                            for (s in 1..3) {
+                                PlayfulStarIcon(filled = s <= stars, modifier = Modifier.size(17.dp))
+                            }
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        PlayfulBouncyButton(
+                            onClick = onOpenSoundSettings,
+                            backgroundColor = if (soundSettings.bgMusicEnabled) ReadingColors.SkyBlue else Color.White,
+                            shadowColor = if (soundSettings.bgMusicEnabled) ReadingColors.SkyBlueShadow else Color(0xFFCBD5E1),
+                            cornerRadius = 16.dp,
+                            lipDepth = 3.dp,
+                            contentPadding = PaddingValues(6.dp),
+                            modifier = Modifier.size(48.dp),
+                            testTagValue = "qiraati_chant_sound_settings_btn"
+                        ) {
+                            PlayfulSoundSettingsIcon(
+                                musicActive = soundSettings.bgMusicEnabled,
+                                tint = if (soundSettings.bgMusicEnabled) Color.White else ReadingColors.SkyBlueShadow,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+
+                        ReadingStarCountBadge(
+                            stars = progress.totalStars,
+                            testTagValue = "qiraati_chant_stars_badge"
                         )
                     }
+                }
+
+                // بطاقة ترويسة النشيد مع النوتات الموسيقية والنجوم المتحركة
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = Color.White,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(2.5.dp, ReadingColors.BerryPurple.copy(alpha = 0.55f), RoundedCornerShape(28.dp))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (unit.mascotStyle == QiraatiMascotStyle.BLUE_PEN) {
+                            QiraatiStorySceneCanvas(
+                                artKey = QiraatiStoryArtKey.WATANI_IRAQ_MAP_AND_FLAG,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(176.dp)
+                                    .clip(RoundedCornerShape(22.dp))
+                            )
+                        }
                     ChantMusicalCanvas(
                         isPlaying = isRecitingAll || isSpeaking,
                         modifier = Modifier
@@ -1518,6 +1559,7 @@ fun NewQiraatiChantScreen(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
+            }
         }
 
         KidsCelebrationCanvas(visible = showCelebration)
@@ -1534,7 +1576,9 @@ fun NewQiraatiStoryScreen(
     progress: ReadingProgressState,
     isSpeaking: Boolean,
     engine: ReadingAudioAndProgressEngine,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    soundSettings: ReadingSoundSettings = ReadingSoundSettings(),
+    onOpenSoundSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var showCelebration by remember { mutableStateOf(false) }
@@ -1641,67 +1685,102 @@ fun NewQiraatiStoryScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color(0xFFFFFBEB), Color(0xFFECF8FF), Color(0xFFF0FDF4))
-                    )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color(0xFFFFFBEB), Color(0xFFECF8FF), Color(0xFFF0FDF4))
                 )
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            // شريط علوي
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            )
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            OasisStatusBarSafeShield(
+                backgroundColor = Color(0xFFFFFBEB),
+                extraBuffer = 6.dp
+            )
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clipToBounds()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                PlayfulBouncyButton(
-                    onClick = onBack,
-                    backgroundColor = unit.theme.primaryColor,
-                    shadowColor = unit.theme.shadowColor,
-                    cornerRadius = 18.dp,
-                    lipDepth = 4.dp,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    testTagValue = "qiraati_story_back_btn"
+                // شريط علوي متوازن مع زر الصوت وشارة النجوم المريحة
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    PlayfulBouncyButton(
+                        onClick = onBack,
+                        backgroundColor = unit.theme.primaryColor,
+                        shadowColor = unit.theme.shadowColor,
+                        cornerRadius = 18.dp,
+                        lipDepth = 4.dp,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        testTagValue = "qiraati_story_back_btn"
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            PlayfulBackArrowIcon(tint = Color.White, modifier = Modifier.size(18.dp))
+                            Text(
+                                text = "رجوع",
+                                fontFamily = ReadingTajawalFont,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 14.sp,
+                                color = Color.White,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            val stars = progress.starsForLesson(story.id)
+                            for (s in 1..3) {
+                                PlayfulStarIcon(filled = s <= stars, modifier = Modifier.size(17.dp))
+                            }
+                        }
+                    }
+
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        PlayfulBackArrowIcon(tint = Color.White, modifier = Modifier.size(20.dp))
-                        Text(
-                            text = "رجوع",
-                            fontFamily = ReadingTajawalFont,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 14.sp,
-                            color = Color.White
+                        PlayfulBouncyButton(
+                            onClick = onOpenSoundSettings,
+                            backgroundColor = if (soundSettings.bgMusicEnabled) ReadingColors.SkyBlue else Color.White,
+                            shadowColor = if (soundSettings.bgMusicEnabled) ReadingColors.SkyBlueShadow else Color(0xFFCBD5E1),
+                            cornerRadius = 16.dp,
+                            lipDepth = 3.dp,
+                            contentPadding = PaddingValues(6.dp),
+                            modifier = Modifier.size(48.dp),
+                            testTagValue = "qiraati_story_sound_settings_btn"
+                        ) {
+                            PlayfulSoundSettingsIcon(
+                                musicActive = soundSettings.bgMusicEnabled,
+                                tint = if (soundSettings.bgMusicEnabled) Color.White else ReadingColors.SkyBlueShadow,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+
+                        ReadingStarCountBadge(
+                            stars = progress.totalStars,
+                            testTagValue = "qiraati_story_stars_badge"
                         )
                     }
                 }
-
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = Color.White,
-                    shadowElevation = 4.dp
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        val stars = progress.starsForLesson(story.id)
-                        for (s in 1..3) {
-                            PlayfulStarIcon(filled = s <= stars, modifier = Modifier.size(20.dp))
-                        }
-                    }
-                }
-            }
 
             // عنوان درس الاستماع والمحادثة وزر استمع للقصة الكاملة
             Surface(
@@ -1964,6 +2043,7 @@ fun NewQiraatiStoryScreen(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
+            }
         }
 
         KidsCelebrationCanvas(visible = showCelebration)
@@ -1985,6 +2065,195 @@ private enum class QiraatiLessonStation(
     ANALYSIS(4, "حلّل", Color(0xFF22C55E), Color(0xFF15803D)),
     PUZZLE(5, "البازل", Color(0xFF8B5CF6), Color(0xFF6233C7)),
     READ_AND_WRITE(6, "أقرأ وأكتب", Color(0xFFF59E0B), Color(0xFFB45309))
+}
+
+/**
+ * أيقونات قصصية بارزة ومتحركة بلطف لجميع محطات درس الحرف الست
+ * (أتعرف، المدود، الساكن، حلّل، البازل، أقرأ وأكتب) بدون أي إيموجي أو أيقونات مسطحة.
+ */
+@Composable
+private fun QiraatiStationTabIcon(
+    station: QiraatiLessonStation,
+    selected: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val infinite = rememberInfiniteTransition(label = "qiraati_station_icon_${station.stepNumber}")
+    val pulse by infinite.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.07f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "station_pulse"
+    )
+    val bob by infinite.animateFloat(
+        initialValue = -0.04f,
+        targetValue = 0.04f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1750, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "station_bob"
+    )
+
+    val mainFill = if (selected) Color.White else station.accentColor
+    val deepTone = if (selected) Color(0xFFFFF7B2) else station.shadowColor
+    val accentSpark = if (selected) Color(0xFFFFF3A1) else ReadingColors.SunYellow
+
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val cx = w * 0.5f
+        val cy = h * 0.5f
+        val dy = if (selected) h * bob else 0f
+
+        // قاعدة ظل ناعمة تمنح الأيقونة بروزاً قصصياً
+        drawCircle(
+            color = if (selected) Color.White.copy(alpha = 0.22f) else station.accentColor.copy(alpha = 0.14f),
+            radius = w * 0.46f * if (selected) pulse else 1f,
+            center = Offset(cx, cy)
+        )
+
+        when (station) {
+            QiraatiLessonStation.INTRO_WORDS -> {
+                // كتاب مفتوح بارز مع نجمة ذهبية ساطعة
+                val leftPage = Path().apply {
+                    moveTo(cx, h * 0.74f + dy)
+                    lineTo(w * 0.16f, h * 0.68f + dy)
+                    lineTo(w * 0.16f, h * 0.30f + dy)
+                    quadraticBezierTo(w * 0.33f, h * 0.26f + dy, cx, h * 0.36f + dy)
+                    close()
+                }
+                val rightPage = Path().apply {
+                    moveTo(cx, h * 0.74f + dy)
+                    lineTo(w * 0.84f, h * 0.68f + dy)
+                    lineTo(w * 0.84f, h * 0.30f + dy)
+                    quadraticBezierTo(w * 0.67f, h * 0.26f + dy, cx, h * 0.36f + dy)
+                    close()
+                }
+                drawPath(leftPage, color = mainFill)
+                drawPath(rightPage, color = mainFill.copy(alpha = 0.92f))
+                drawPath(leftPage, color = deepTone.copy(alpha = 0.55f), style = Stroke(w * 0.055f, join = StrokeJoin.Round))
+                drawPath(rightPage, color = deepTone.copy(alpha = 0.55f), style = Stroke(w * 0.055f, join = StrokeJoin.Round))
+                drawCircle(accentSpark, w * 0.11f, Offset(cx, h * 0.20f + dy))
+            }
+
+            QiraatiLessonStation.VOWELS -> {
+                // بوق صوتي / موجات مدود متناغمة
+                val cone = Path().apply {
+                    moveTo(w * 0.20f, h * 0.42f + dy)
+                    lineTo(w * 0.36f, h * 0.42f + dy)
+                    lineTo(w * 0.56f, h * 0.24f + dy)
+                    lineTo(w * 0.56f, h * 0.76f + dy)
+                    lineTo(w * 0.36f, h * 0.58f + dy)
+                    lineTo(w * 0.20f, h * 0.58f + dy)
+                    close()
+                }
+                drawPath(cone, color = mainFill)
+                drawArc(
+                    color = accentSpark,
+                    startAngle = -42f,
+                    sweepAngle = 84f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.48f, h * 0.30f + dy),
+                    size = Size(w * 0.24f, h * 0.40f),
+                    style = Stroke(w * 0.08f, cap = StrokeCap.Round)
+                )
+                drawArc(
+                    color = mainFill.copy(alpha = 0.85f),
+                    startAngle = -46f,
+                    sweepAngle = 92f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.56f, h * 0.18f + dy),
+                    size = Size(w * 0.32f, h * 0.64f),
+                    style = Stroke(w * 0.075f, cap = StrokeCap.Round)
+                )
+            }
+
+            QiraatiLessonStation.SUKOON -> {
+                // حلقة السكون الذهبية اللامعة فوق قوس ناعم
+                drawCircle(
+                    color = accentSpark.copy(alpha = 0.38f),
+                    radius = w * 0.26f * pulse,
+                    center = Offset(cx, h * 0.42f + dy)
+                )
+                drawCircle(
+                    color = mainFill,
+                    radius = w * 0.22f,
+                    center = Offset(cx, h * 0.42f + dy),
+                    style = Stroke(width = w * 0.12f)
+                )
+                drawArc(
+                    color = accentSpark,
+                    startAngle = 15f,
+                    sweepAngle = 150f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.22f, h * 0.56f + dy),
+                    size = Size(w * 0.56f, h * 0.26f),
+                    style = Stroke(width = w * 0.10f, cap = StrokeCap.Round)
+                )
+            }
+
+            QiraatiLessonStation.ANALYSIS -> {
+                // بطاقتان ملونتان منفصلتان تمثلان التحليل الصوتي للمقاطع
+                drawRoundRect(
+                    color = mainFill,
+                    topLeft = Offset(w * 0.14f, h * 0.24f + dy),
+                    size = Size(w * 0.32f, h * 0.52f),
+                    cornerRadius = CornerRadius(w * 0.09f, w * 0.09f)
+                )
+                drawRoundRect(
+                    color = mainFill.copy(alpha = 0.85f),
+                    topLeft = Offset(w * 0.54f, h * 0.24f - dy),
+                    size = Size(w * 0.32f, h * 0.52f),
+                    cornerRadius = CornerRadius(w * 0.09f, w * 0.09f)
+                )
+                drawCircle(accentSpark, w * 0.075f, Offset(cx, cy))
+                drawLine(
+                    color = accentSpark,
+                    start = Offset(cx, h * 0.16f),
+                    end = Offset(cx, h * 0.84f),
+                    strokeWidth = w * 0.055f,
+                    cap = StrokeCap.Round
+                )
+            }
+
+            QiraatiLessonStation.PUZZLE -> {
+                // قطعتا بازل متشابكتان بارزتان
+                drawRoundRect(
+                    color = mainFill,
+                    topLeft = Offset(w * 0.18f, h * 0.22f + dy),
+                    size = Size(w * 0.56f, h * 0.56f),
+                    cornerRadius = CornerRadius(w * 0.11f, w * 0.11f)
+                )
+                drawCircle(mainFill, w * 0.13f, Offset(w * 0.46f, h * 0.19f + dy))
+                drawCircle(mainFill, w * 0.13f, Offset(w * 0.77f, h * 0.50f + dy))
+                drawCircle(accentSpark, w * 0.075f, Offset(w * 0.38f, h * 0.42f + dy))
+            }
+
+            QiraatiLessonStation.READ_AND_WRITE -> {
+                // قلم ملون بارز مع لمعة نجمة الكتابة
+                val pencil = Path().apply {
+                    moveTo(w * 0.22f, h * 0.78f + dy)
+                    lineTo(w * 0.34f, h * 0.52f + dy)
+                    lineTo(w * 0.66f, h * 0.20f + dy)
+                    lineTo(w * 0.80f, h * 0.34f + dy)
+                    lineTo(w * 0.48f, h * 0.66f + dy)
+                    close()
+                }
+                drawPath(pencil, color = mainFill)
+                drawCircle(accentSpark, w * 0.09f, Offset(w * 0.74f, h * 0.26f + dy))
+                drawLine(
+                    color = accentSpark,
+                    start = Offset(w * 0.20f, h * 0.82f),
+                    end = Offset(w * 0.76f, h * 0.82f),
+                    strokeWidth = w * 0.075f,
+                    cap = StrokeCap.Round
+                )
+            }
+        }
+    }
 }
 
 /**
@@ -2122,15 +2391,19 @@ fun NewQiraatiLetterScreen(
                         colors = listOf(Color(0xFFE0F2FE), Color(0xFFF8FAFC), Color(0xFFFFFBEB))
                     )
                 )
-                .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            // شريط علوي للدرس مع زر إعدادات الصوت
+            OasisStatusBarSafeShield(
+                backgroundColor = Color(0xFFE0F2FE),
+                extraBuffer = 4.dp
+            )
+
+            // شريط علوي متوازن للدرس يمنع انحصار شارة النجوم مهما طال عنوان الدرس
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 PlayfulBouncyButton(
@@ -2139,12 +2412,12 @@ fun NewQiraatiLetterScreen(
                     shadowColor = lesson.shadowColor,
                     cornerRadius = 18.dp,
                     lipDepth = 4.dp,
-                    contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                     testTagValue = "qiraati_letter_back_btn"
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         PlayfulBackArrowIcon(tint = Color.White, modifier = Modifier.size(18.dp))
                         Text(
@@ -2152,26 +2425,47 @@ fun NewQiraatiLetterScreen(
                             fontFamily = ReadingTajawalFont,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 13.sp,
-                            color = Color.White
+                            color = Color.White,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
 
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Text(
                         text = lesson.letterName,
                         fontFamily = ReadingTajawalFont,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 18.5.sp,
-                        color = ReadingColors.InkDark
+                        fontSize = 17.sp,
+                        color = ReadingColors.InkDark,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        text = "محطة $activeStepIndex من ${visibleStations.size} • ${stationLabelFor(activeStation)}",
-                        fontFamily = ReadingTajawalFont,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 11.5.sp,
-                        color = ReadingColors.InkSoft
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        val lessonStars = progress.starsForLesson(lesson.id)
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            for (s in 1..3) {
+                                PlayfulStarIcon(filled = s <= lessonStars, modifier = Modifier.size(13.dp))
+                            }
+                        }
+                        Text(
+                            text = "محطة $activeStepIndex/${visibleStations.size}",
+                            fontFamily = ReadingTajawalFont,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            color = ReadingColors.InkSoft,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
 
                 Row(
@@ -2195,21 +2489,10 @@ fun NewQiraatiLetterScreen(
                         )
                     }
 
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = Color.White,
-                        shadowElevation = 4.dp
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            val stars = progress.starsForLesson(lesson.id)
-                            for (s in 1..3) {
-                                PlayfulStarIcon(filled = s <= stars, modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    }
+                    ReadingStarCountBadge(
+                        stars = progress.totalStars,
+                        testTagValue = "qiraati_letter_stars_badge"
+                    )
                 }
             }
 
@@ -2240,21 +2523,11 @@ fun NewQiraatiLetterScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .background(if (selected) Color.White.copy(alpha = 0.25f) else station.accentColor),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "${idx + 1}",
-                                    fontFamily = ReadingTajawalFont,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 12.sp,
-                                    color = Color.White
-                                )
-                            }
+                            QiraatiStationTabIcon(
+                                station = station,
+                                selected = selected,
+                                modifier = Modifier.size(24.dp)
+                            )
                             Text(
                                 text = stationLabelFor(station),
                                 fontFamily = ReadingTajawalFont,
@@ -2274,6 +2547,7 @@ fun NewQiraatiLetterScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
+                    .clipToBounds()
             ) {
                 AnimatedContent(
                     targetState = activeStation,

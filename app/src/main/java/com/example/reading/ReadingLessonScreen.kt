@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,8 +52,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -72,6 +76,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -90,6 +95,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -174,9 +180,13 @@ fun ReadingLessonScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
+            OasisStatusBarSafeShield(
+                backgroundColor = ReadingColors.SkyTop,
+                extraBuffer = 4.dp
+            )
+
             ReadingLessonTopBar(
                 lesson = lesson,
                 totalStars = progress.totalStars,
@@ -201,6 +211,7 @@ fun ReadingLessonScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .clipToBounds()
             ) {
                 AnimatedContent(
                     targetState = activeTab,
@@ -212,6 +223,39 @@ fun ReadingLessonScreen(
                             isSpeaking = isSpeaking,
                             isCelebrating = showCelebration,
                             engine = engine
+                        )
+
+                        ReadingLessonTab.BEACH -> HarakatBeachTab(
+                            lesson = lesson,
+                            isSpeaking = isSpeaking,
+                            engine = engine,
+                            onBeachCompleted = { baseLetter ->
+                                triggerVictory(
+                                    pillarKey = "beach",
+                                    rewardKey = "beach_${lesson.id}_$baseLetter",
+                                    banner = "رائع يا بطل! استكشفت شاطئ الحركات وربحت نجمة",
+                                    repeatBanner = "أحسنت! أعدت اللعب على شاطئ الحركات بنجاح",
+                                    "رائع جداً!",
+                                    "حرف",
+                                    baseLetter
+                                )
+                            }
+                        )
+
+                        ReadingLessonTab.MATCH -> WordPictureLineMatchingTab(
+                            lesson = lesson,
+                            isSpeaking = isSpeaking,
+                            engine = engine,
+                            onMatchingWon = { matchedWord ->
+                                triggerVictory(
+                                    pillarKey = "match",
+                                    rewardKey = "match_${lesson.id}_$matchedWord",
+                                    banner = "ممتاز يا بطل! وصلت كل الكلمات برسوماتها الصحيحة",
+                                    repeatBanner = "أحسنت! أنهيت جولة التوصيل بنجاح",
+                                    "ممتاز يا بطل!",
+                                    matchedWord
+                                )
+                            }
                         )
 
                         ReadingLessonTab.ASSEMBLE -> AssembleWordTab(
@@ -317,9 +361,9 @@ private fun ReadingLessonTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         PlayfulBouncyButton(
             onClick = onBackToMap,
@@ -327,7 +371,7 @@ private fun ReadingLessonTopBar(
             shadowColor = ReadingColors.CoralShadow,
             cornerRadius = 18.dp,
             lipDepth = 4.dp,
-            contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
             testTagValue = "reading_lesson_back_btn"
         ) {
             Row(
@@ -339,7 +383,7 @@ private fun ReadingLessonTopBar(
                     text = "الخريطة",
                     fontFamily = ReadingTajawalFont,
                     fontWeight = FontWeight.ExtraBold,
-                    fontSize = 13.5.sp,
+                    fontSize = 13.sp,
                     color = Color.White,
                     maxLines = 1,
                     softWrap = false
@@ -347,13 +391,19 @@ private fun ReadingLessonTopBar(
             }
         }
 
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            modifier = Modifier.weight(1f),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             Text(
                 text = lesson.title,
                 fontFamily = ReadingTajawalFont,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 17.5.sp,
-                color = ReadingColors.InkDark
+                fontSize = 16.5.sp,
+                color = ReadingColors.InkDark,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 for (i in 1..3) {
@@ -383,26 +433,10 @@ private fun ReadingLessonTopBar(
                 )
             }
 
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = Color.White,
-                shadowElevation = 4.dp
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    PlayfulStarIcon(filled = true, modifier = Modifier.size(20.dp))
-                    Text(
-                        text = "$totalStars",
-                        fontFamily = ReadingTajawalFont,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 15.sp,
-                        color = ReadingColors.InkDark
-                    )
-                }
-            }
+            ReadingStarCountBadge(
+                stars = totalStars,
+                testTagValue = "reading_lesson_stars_badge"
+            )
         }
     }
 }
@@ -414,6 +448,8 @@ private fun ReadingLessonTabsBar(
 ) {
     val tabConfigs = listOf(
         Triple(ReadingLessonTab.LEARN, "تعلّم", ReadingColors.SkyBlue to ReadingColors.SkyBlueShadow),
+        Triple(ReadingLessonTab.BEACH, "الشاطئ", Color(0xFFF59E0B) to Color(0xFFD97706)),
+        Triple(ReadingLessonTab.MATCH, "وصّل", Color(0xFF14B8A6) to Color(0xFF0F766E)),
         Triple(ReadingLessonTab.ASSEMBLE, "ركّب", ReadingColors.MeadowGreen to ReadingColors.MeadowShadow),
         Triple(ReadingLessonTab.WRITE, "اكتب", ReadingColors.BerryPurple to ReadingColors.BerryShadow),
         Triple(ReadingLessonTab.CHALLENGE, "تحدّي", ReadingColors.CoralOrange to ReadingColors.CoralShadow)
@@ -422,6 +458,7 @@ private fun ReadingLessonTabsBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -437,10 +474,10 @@ private fun ReadingLessonTabsBar(
                 shadowColor = shadow,
                 cornerRadius = 18.dp,
                 lipDepth = if (selected) 5.dp else 4.dp,
-                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                 modifier = Modifier
-                    .weight(1f)
-                    .height(76.dp),
+                    .widthIn(min = 74.dp)
+                    .height(74.dp),
                 testTagValue = "reading_tab_${tab.name.lowercase()}"
             ) {
                 Column(
@@ -450,6 +487,7 @@ private fun ReadingLessonTabsBar(
                     PlayfulTabIcon(
                         tab = tab,
                         tint = contentTint,
+                        isSelected = selected,
                         modifier = Modifier.size(24.dp)
                     )
                     Spacer(modifier = Modifier.height(4.dp))
@@ -457,8 +495,8 @@ private fun ReadingLessonTabsBar(
                         text = label,
                         fontFamily = ReadingTajawalFont,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
+                        fontSize = 13.5.sp,
+                        lineHeight = 19.sp,
                         color = if (selected) Color.White else ReadingColors.InkDark,
                         maxLines = 1,
                         softWrap = false
@@ -1718,12 +1756,15 @@ private fun MagicWritingBoardTab(
     var boardPixelSize by remember { mutableStateOf(IntSize.Zero) }
 
     var guidanceMessage by remember(lesson.id, selectedLetterIdx) {
-        mutableStateOf("${lesson.level.writePromptPrefix} ($activeTarget)")
+        mutableStateOf("اتبع النجمة الذهبية المضيئة لتكتب ($activeTarget) بدقة!")
     }
     var isWarningFeedback by remember(lesson.id, selectedLetterIdx) { mutableStateOf(false) }
     var startDotFlashActive by remember(lesson.id, selectedLetterIdx) { mutableStateOf(false) }
     var hasCompletedCurrentStep by remember(lesson.id, selectedLetterIdx) { mutableStateOf(false) }
     var isSubmittingStep by remember(lesson.id, selectedLetterIdx) { mutableStateOf(false) }
+
+    val sparkleParticles = remember(lesson.id, selectedLetterIdx) { mutableStateListOf<TracingSparkleParticle>() }
+    var sparkleClockMs by remember { mutableStateOf(System.currentTimeMillis()) }
 
     val totalDrawnLengthPx = computeTotalStrokeLengthPx(completedStrokes, activePoints)
     val hasSufficientDrawing = (completedStrokes.isNotEmpty() || activePoints.size >= 2) && totalDrawnLengthPx >= 72f
@@ -1735,26 +1776,47 @@ private fun MagicWritingBoardTab(
         }
     }
 
-    val pulseTransition = rememberInfiniteTransition(label = "start_dot_pulse")
-    val startDotRadius by pulseTransition.animateFloat(
-        initialValue = 10f,
-        targetValue = 19f,
+    LaunchedEffect(sparkleParticles.size) {
+        while (sparkleParticles.isNotEmpty()) {
+            val now = System.currentTimeMillis()
+            sparkleClockMs = now
+            sparkleParticles.removeAll { now - it.createdAtMs > 720L }
+            delay(32L)
+        }
+    }
+
+    val pulseTransition = rememberInfiniteTransition(label = "guided_star_trace")
+    val starGuideProgress by pulseTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "star_guide_progress"
+    )
+    val starPulsePhase by pulseTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
         animationSpec = infiniteRepeatable(
             animation = tween(if (startDotFlashActive) 260 else 750, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "dot_radius"
+        label = "star_pulse_phase"
     )
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (lesson.traceLetters.size > 1) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 lesson.traceLetters.forEachIndexed { idx, target ->
                     val selected = idx == selectedLetterIdx
                     PlayfulBouncyButton(
@@ -1767,13 +1829,13 @@ private fun MagicWritingBoardTab(
                         shadowColor = if (selected) ReadingColors.BerryShadow else Color(0xFFCBD5E1),
                         cornerRadius = 16.dp,
                         lipDepth = 4.dp,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                     ) {
                         Text(
                             text = "اكتب: $target",
                             fontFamily = ReadingTajawalFont,
                             fontWeight = FontWeight.ExtraBold,
-                            fontSize = 15.sp,
+                            fontSize = 14.5.sp,
                             color = if (selected) Color.White else ReadingColors.InkDark
                         )
                     }
@@ -1781,15 +1843,22 @@ private fun MagicWritingBoardTab(
             }
         }
 
+        // بطاقة أشكال الحرف العربي (أول الكلمة، وسط الكلمة، آخر الكلمة)
+        ArabicLetterFormsCard(
+            targetText = activeTarget,
+            accentColor = selectedColor,
+            engine = engine
+        )
+
         Surface(
             shape = RoundedCornerShape(18.dp),
-            color = if (isWarningFeedback) Color(0xFFFFF1E6) else Color.White.copy(alpha = 0.92f),
+            color = if (isWarningFeedback) Color(0xFFFFF1E6) else Color.White.copy(alpha = 0.94f),
             shadowElevation = 2.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .border(
                     width = 1.8.dp,
-                    color = if (isWarningFeedback) ReadingColors.CoralOrange else ReadingColors.SkyBlue.copy(alpha = 0.35f),
+                    color = if (isWarningFeedback) ReadingColors.CoralOrange else ReadingColors.SunYellow,
                     shape = RoundedCornerShape(18.dp)
                 )
         ) {
@@ -1797,10 +1866,10 @@ private fun MagicWritingBoardTab(
                 text = guidanceMessage,
                 fontFamily = ReadingTajawalFont,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 14.sp,
+                fontSize = 13.5.sp,
                 color = if (isWarningFeedback) ReadingColors.CoralShadow else ReadingColors.InkDark,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
             )
         }
 
@@ -1819,12 +1888,44 @@ private fun MagicWritingBoardTab(
                             activePoints.clear()
                             activePoints.add(offset)
                             lastFingerOffset = offset
+                            val now = System.currentTimeMillis()
+                            sparkleParticles.add(
+                                TracingSparkleParticle(
+                                    id = now,
+                                    x = offset.x,
+                                    y = offset.y,
+                                    vx = 0.5f,
+                                    vy = -0.7f,
+                                    color = ReadingColors.SunYellow,
+                                    radius = 8.5f,
+                                    createdAtMs = now
+                                )
+                            )
                         },
                         onDrag = { change, _ ->
                             change.consume()
                             val pt = change.position
                             activePoints.add(pt)
                             lastFingerOffset = pt
+                            val now = System.currentTimeMillis()
+                            if (activePoints.size % 2 == 0) {
+                                val angle = (activePoints.size * 53 % 360) * (kotlin.math.PI / 180.0)
+                                sparkleParticles.add(
+                                    TracingSparkleParticle(
+                                        id = now + activePoints.size,
+                                        x = pt.x,
+                                        y = pt.y,
+                                        vx = kotlin.math.cos(angle).toFloat(),
+                                        vy = kotlin.math.sin(angle).toFloat(),
+                                        color = if (activePoints.size % 4 == 0) ReadingColors.SunYellow else selectedColor,
+                                        radius = 7.5f,
+                                        createdAtMs = now
+                                    )
+                                )
+                                if (sparkleParticles.size > 36) {
+                                    sparkleParticles.removeAt(0)
+                                }
+                            }
                         },
                         onDragEnd = {
                             if (activePoints.isNotEmpty()) {
@@ -1848,6 +1949,7 @@ private fun MagicWritingBoardTab(
                 val w = size.width
                 val h = size.height
 
+                // أسطر دفتر الخط العربي
                 val lineYs = listOf(0.24f, 0.44f, 0.64f, 0.82f)
                 lineYs.forEachIndexed { idx, frac ->
                     drawLine(
@@ -1858,99 +1960,23 @@ private fun MagicWritingBoardTab(
                     )
                 }
 
-                val guideLayout = computeGuideTextLayout(
+                // مسار الحرف المنقّط + النجمة الذهبية المضيئة المتحركة تلقائياً
+                drawGuidedDottedLetterAndStar(
                     targetText = activeTarget,
-                    boardWidth = w,
-                    boardHeight = h,
-                    typeface = tajawalTypeface
+                    customStart = explicitStartPoint,
+                    starProgress = starGuideProgress,
+                    pulsePhase = starPulsePhase,
+                    accentColor = selectedColor
                 )
 
-                val guidePaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-                    typeface = tajawalTypeface
-                    textSize = guideLayout.textSizePx
-                    color = AndroidColor.argb(56, 30, 41, 59)
-                    style = AndroidPaint.Style.FILL
-                    textAlign = AndroidPaint.Align.LEFT
-                }
-                drawContext.canvas.nativeCanvas.drawText(
-                    activeTarget,
-                    guideLayout.drawX,
-                    guideLayout.drawY,
-                    guidePaint
-                )
-
-                // نقطة البداية الخضراء النابضة (مخصصة للحرف أو تلقائية لبداية الكلمة العربية من اليمين)
-                val dotPos = if (explicitStartPoint != null) {
-                    Offset(w * explicitStartPoint.xFraction, h * explicitStartPoint.yFraction)
-                } else {
-                    val rightEdgeX = (guideLayout.drawX + guideLayout.bounds.right - guideLayout.bounds.width() * 0.08f)
-                        .coerceIn(w * 0.15f, w * 0.88f)
-                    Offset(rightEdgeX, h * 0.46f)
-                }
-                drawCircle(
-                    color = if (startDotFlashActive) {
-                        ReadingColors.SunYellow.copy(alpha = 0.55f)
-                    } else {
-                        ReadingColors.MeadowGreen.copy(alpha = 0.28f)
-                    },
-                    radius = if (startDotFlashActive) startDotRadius * 2.15f else startDotRadius * 1.65f,
-                    center = dotPos
-                )
-                drawCircle(
-                    color = ReadingColors.MeadowGreen,
-                    radius = if (startDotFlashActive) 15f else 12f,
-                    center = dotPos
-                )
-                drawCircle(color = Color.White, radius = 4.5f, center = dotPos)
-
-                val drawStrokeWidth = if (activeTarget.length <= 2) 28f else 20f
-                fun drawSmoothStroke(strokeColor: Color, pts: List<Offset>) {
-                    if (pts.isEmpty()) return
-                    if (pts.size == 1) {
-                        drawCircle(color = strokeColor, radius = drawStrokeWidth * 0.5f, center = pts.first())
-                        return
-                    }
-                    val path = Path().apply {
-                        moveTo(pts.first().x, pts.first().y)
-                        for (i in 1 until pts.size) {
-                            val prev = pts[i - 1]
-                            val curr = pts[i]
-                            val midX = (prev.x + curr.x) * 0.5f
-                            val midY = (prev.y + curr.y) * 0.5f
-                            quadraticBezierTo(prev.x, prev.y, midX, midY)
-                        }
-                        lineTo(pts.last().x, pts.last().y)
-                    }
-                    drawPath(
-                        path = path,
-                        color = strokeColor,
-                        style = Stroke(
-                            width = drawStrokeWidth,
-                            cap = StrokeCap.Round,
-                            join = StrokeJoin.Round
-                        )
-                    )
-                }
-
+                // خطوط الطفل بامتلاء لوني زاهٍ متدرج
                 completedStrokes.forEach { stroke ->
-                    drawSmoothStroke(stroke.color, stroke.points)
+                    drawGradientTracingStroke(stroke.points, stroke.color)
                 }
-                drawSmoothStroke(selectedColor, activePoints)
+                drawGradientTracingStroke(activePoints, selectedColor)
 
-                lastFingerOffset?.let { tip ->
-                    val offsets = listOf(
-                        Offset(tip.x - 24f, tip.y - 22f),
-                        Offset(tip.x + 26f, tip.y - 14f),
-                        Offset(tip.x - 16f, tip.y + 26f)
-                    )
-                    offsets.forEachIndexed { idx, pos ->
-                        drawCircle(
-                            color = if (idx % 2 == 0) ReadingColors.SunYellow else ReadingColors.CandyPink,
-                            radius = 6f - idx,
-                            center = pos
-                        )
-                    }
-                }
+                // شرارات البريق الناعمة أثناء تمرير الإصبع
+                drawTracingSparkles(sparkleParticles, sparkleClockMs)
             }
         }
 

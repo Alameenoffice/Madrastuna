@@ -245,41 +245,21 @@ object BackgroundAlertPollEngine {
         session: BackgroundSessionSnapshot
     ) {
         try {
-            val payload = FirebaseCloudSync.fetchGlobalCollectionPayload(
-                collectionName = FirebaseConfigConstants.COL_DEV_BROADCASTS,
-                docName = "registry"
-            ) ?: return
+            val payload = FirebaseCloudSync.fetchDeveloperBroadcastsRaw() ?: return
             if (payload.isBlank() || payload == "null") return
 
-            val arr = JSONArray(payload)
-            if (arr.length() == 0) return
+            val items = com.example.data.parseDeveloperBroadcastsPayload(payload)
+            if (items.isEmpty()) return
 
-            val isAdmin = session.userRole.equals(UserRole.ADMIN.name, ignoreCase = true)
-            for (i in 0 until minOf(arr.length(), 4)) {
-                val obj = arr.optJSONObject(i) ?: continue
-                val isActive = obj.optBoolean("isActive", true)
-                if (!isActive) continue
+            val userRole = runCatching { UserRole.valueOf(session.userRole.uppercase()) }.getOrNull()
+            items.take(4).forEach { item ->
+                if (!item.matchesAudience(session.schoolId, userRole)) return@forEach
 
-                val targetSchool = obj.optString("targetSchoolId", "ALL").trim()
-                val schoolMatches = targetSchool.equals("ALL", ignoreCase = true) ||
-                    targetSchool.isBlank() ||
-                    targetSchool.equals(session.schoolId, ignoreCase = true)
-                if (!schoolMatches) continue
+                val title = InputSanitizer.stripEmojis(item.title).trim()
+                val message = InputSanitizer.stripEmojis(item.message).trim()
+                if (title.isBlank() && message.isBlank()) return@forEach
 
-                val targetRole = obj.optString("targetRole", "ALL").trim()
-                val roleMatches = targetRole.equals("ALL", ignoreCase = true) ||
-                    targetRole.isBlank() ||
-                    targetRole.equals(session.userRole, ignoreCase = true) ||
-                    (isAdmin && targetRole.equals("ADMIN", ignoreCase = true))
-                if (!roleMatches) continue
-
-                val id = obj.optString("id", "").trim()
-                val title = InputSanitizer.stripEmojis(obj.optString("title", "")).trim()
-                val message = InputSanitizer.stripEmojis(obj.optString("message", "")).trim()
-                val createdAt = obj.optString("createdAt", "").trim()
-                if (title.isBlank() && message.isBlank()) continue
-
-                val dedupKey = "bg_dev_broadcast_${id.ifBlank { "${title.hashCode()}_$createdAt" }}"
+                val dedupKey = "bg_dev_broadcast_${item.dismissalFingerprint}"
                 SystemNotificationHelper.showAnnouncementNotificationOnce(
                     context = context,
                     dedupKey = dedupKey,

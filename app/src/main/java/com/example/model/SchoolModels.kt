@@ -2321,13 +2321,48 @@ data class DeveloperBroadcastItem(
     val imageBase64: String = "",
     val imageUrl: String = "",
     val isActive: Boolean = true,
-    val targetRole: String = "ALL"
+    val targetRole: String = "ALL",
+    val updatedAt: String = ""
 ) {
     val formattedCreatedAt: String
-        get() = ArabicTextNormalizer.formatSystemBroadcastDateTime(createdAt)
+        get() = ArabicTextNormalizer.formatSystemBroadcastDateTime(updatedAt.ifBlank { createdAt })
 
     val resolvedIconKey: OccasionIconKey
         get() = OccasionIconKey.fromKey(iconKey)
+
+    /**
+     * بصمة إغلاق فريدة تعتمد على العنوان + النص + وقت التحديث معاً،
+     * بحيث يظهر أي تنبيه جديد أو تعديل على النص الحالي فوراً لكل المستخدمين
+     * حتى لو كانوا قد أغلقوا التنبيه السابق.
+     */
+    val dismissalFingerprint: String
+        get() {
+            val cleanTitle = title.trim()
+            val cleanMsg = message.trim()
+            val cleanTs = updatedAt.ifBlank { createdAt }.trim()
+            return "devfp_${cleanTitle.hashCode()}_${cleanMsg.hashCode()}_${cleanTs.hashCode()}_${cleanTitle.length}_${cleanMsg.length}"
+        }
+
+    fun matchesAudience(schoolId: String, role: UserRole?): Boolean {
+        if (!isActive) return false
+        if (title.trim().isBlank() && message.trim().isBlank()) return false
+        val targetSchool = targetSchoolId.trim()
+        val schoolMatches = targetSchool.isBlank() ||
+            targetSchool.equals("ALL", ignoreCase = true) ||
+            targetSchool.equals(schoolId.trim(), ignoreCase = true)
+        if (!schoolMatches) return false
+
+        val targetAudience = targetRole.trim()
+        if (targetAudience.isBlank() || targetAudience.equals("ALL", ignoreCase = true)) return true
+        val userRole = role ?: return false
+        return when (targetAudience.uppercase()) {
+            "ADMIN", "PRINCIPAL" -> userRole == UserRole.ADMIN
+            "TEACHER", "STAFF" -> userRole == UserRole.TEACHER || userRole == UserRole.ADMIN
+            "STUDENT" -> userRole == UserRole.STUDENT || userRole == UserRole.PARENT
+            "PARENT" -> userRole == UserRole.PARENT
+            else -> targetAudience.equals(userRole.name, ignoreCase = true)
+        }
+    }
 
     val targetAudienceArabicLabel: String
         get() = when (targetRole.trim().uppercase()) {

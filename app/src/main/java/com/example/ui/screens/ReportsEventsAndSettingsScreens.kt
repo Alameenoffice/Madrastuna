@@ -2726,12 +2726,54 @@ fun SettingsScreen(
 
         // Category 0: الحساب والملف الشخصي
         if (selectedSettingsCategory == 0) {
-            var currentGenderSelection by remember(currentUser?.id, currentUser?.gender) {
-                mutableStateOf(currentUser?.normalizedGenderLabel ?: "ذكر")
+            val resolvedProfileGender = remember(
+                currentUser?.id,
+                currentUser?.gender,
+                currentUser?.role,
+                currentUser?.specialty,
+                currentUser?.fullName,
+                schoolConfig.schoolGenderType
+            ) {
+                resolveUserGender(
+                    user = currentUser,
+                    schoolGenderType = schoolConfig.schoolGenderType
+                )
             }
-            var currentAgeSelection by remember(currentUser?.id, currentUser?.ageYears) {
-                mutableStateOf(currentUser?.ageYears ?: 0)
+            var currentGenderSelection by remember(currentUser?.id, currentUser?.gender, resolvedProfileGender) {
+                mutableStateOf(
+                    if (resolvedProfileGender == ResolvedUserGender.FEMALE) "أنثى" else "ذكر"
+                )
             }
+            val currentAgeSelection = currentUser?.ageYears ?: 0
+            val activeProfilePersona = remember(
+                currentUser?.role,
+                currentGenderSelection,
+                schoolConfig.schoolGenderType,
+                currentUser?.fullName
+            ) {
+                resolveSmartAvatarPersona(
+                    role = currentUser?.role,
+                    gender = currentGenderSelection,
+                    schoolGenderType = schoolConfig.schoolGenderType,
+                    fullName = currentUser?.fullName,
+                    isBusDriver = currentUser?.isDriverInSchoolConfig(schoolConfig) == true
+                )
+            }
+            val malePreviewPersona = remember(currentUser?.role) {
+                resolveSmartAvatarPersona(
+                    role = currentUser?.role,
+                    gender = "ذكر",
+                    schoolGenderType = "مدرسة بنين"
+                )
+            }
+            val femalePreviewPersona = remember(currentUser?.role) {
+                resolveSmartAvatarPersona(
+                    role = currentUser?.role,
+                    gender = "أنثى",
+                    schoolGenderType = "مدرسة بنات"
+                )
+            }
+
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
@@ -2743,15 +2785,25 @@ fun SettingsScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    val profileRingBadge = remember {
+                        resolveDailyStatusBadgeSpec(
+                            isParentOrStudent = false,
+                            attendanceStatus = null,
+                            isHolidayToday = false
+                        )
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Base64AvatarImage(
-                            base64Data = currentUser?.photoBase64 ?: "",
-                            fallbackIcon = Icons.Filled.AccountCircle,
-                            contentDescription = currentUser?.fullName ?: "",
-                            size = 56.dp
+                        SmartWelcomeProfileAvatar(
+                            photoSource = currentUser?.photoBase64 ?: "",
+                            contentDescription = currentUser?.fullName ?: "صورة الحساب",
+                            persona = activeProfilePersona,
+                            statusBadge = profileRingBadge,
+                            onClick = {},
+                            avatarSize = 62.dp,
+                            showStatusBadge = false
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -2773,6 +2825,130 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary
                             )
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+                    // اختيار شخصية الحساب (الأفاتار: ذكر / أنثى) وحفظها مباشرة في الحساب
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Face,
+                                contentDescription = null,
+                                tint = DeepEmerald,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "شخصية الحساب (الأفاتار والجنس)",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Text(
+                            text = "اختر الشخصية المناسبة لتظهر تلقائياً في بطاقة الترحيب والملف الشخصي والبث الصوتي",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            val genderOptions = listOf(
+                                Triple("ذكر", "شخصية ذكر", malePreviewPersona),
+                                Triple("أنثى", "شخصية أنثى", femalePreviewPersona)
+                            )
+                            genderOptions.forEach { (genderValue, label, previewPersona) ->
+                                val isSelected = currentGenderSelection == genderValue
+                                Surface(
+                                    onClick = {
+                                        currentGenderSelection = genderValue
+                                        viewModel.updateCurrentUserGenderAndAge(
+                                            gender = genderValue,
+                                            ageYears = currentAgeSelection,
+                                            showToast = true
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = if (isSelected) {
+                                        DeepEmerald.copy(alpha = if (isDarkMode) 0.24f else 0.11f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                    },
+                                    border = BorderStroke(
+                                        width = if (isSelected) 1.6.dp else 1.dp,
+                                        color = if (isSelected) DeepEmerald else AdaptiveSoftBorder
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 56.dp)
+                                        .testTag(
+                                            if (genderValue == "ذكر") "profile_gender_male_btn" else "profile_gender_female_btn"
+                                        )
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        SmartWelcomeProfileAvatar(
+                                            photoSource = "",
+                                            contentDescription = label,
+                                            persona = previewPersona,
+                                            statusBadge = profileRingBadge,
+                                            onClick = {
+                                                currentGenderSelection = genderValue
+                                                viewModel.updateCurrentUserGenderAndAge(
+                                                    gender = genderValue,
+                                                    ageYears = currentAgeSelection,
+                                                    showToast = true
+                                                )
+                                            },
+                                            avatarSize = 38.dp,
+                                            showStatusBadge = false
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = genderValue,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = if (isSelected) DeepEmerald else MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1
+                                            )
+                                            Text(
+                                                text = if (isSelected) "مفعّلة حالياً" else "اضغط للاختيار",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontSize = 10.5.sp,
+                                                color = if (isSelected) {
+                                                    DeepEmerald.copy(alpha = 0.85f)
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Filled.CheckCircle,
+                                                contentDescription = null,
+                                                tint = DeepEmerald,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 

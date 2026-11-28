@@ -1155,10 +1155,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 }
 
-                FirebaseCloudSync.fetchGlobalCollectionPayload(
-                    collectionName = FirebaseConfigConstants.COL_DEV_BROADCASTS,
-                    docName = "registry"
-                )?.let { remoteJson ->
+                FirebaseCloudSync.fetchDeveloperBroadcastsRaw()?.let { remoteJson ->
                     if (remoteJson.isNotBlank()) {
                         val remoteBroadcasts = repo.parseDeveloperBroadcastsJson(remoteJson)
                         _developerBroadcasts.value = remoteBroadcasts
@@ -1628,6 +1625,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
             message = cleanMsg,
             senderName = "إدارة المنصة التقنية",
             createdAt = today,
+            updatedAt = System.currentTimeMillis().toString(),
             targetSchoolId = "ALL",
             iconKey = iconKey.ifBlank { OccasionIconKey.BELL.name },
             imageBase64 = imageBase64.trim(),
@@ -1683,6 +1681,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
                 item.copy(
                     title = cleanTitle,
                     message = cleanMsg,
+                    updatedAt = System.currentTimeMillis().toString(),
                     iconKey = newIconKey?.ifBlank { item.iconKey } ?: item.iconKey,
                     imageBase64 = newImageBase64 ?: item.imageBase64,
                     imageUrl = if (newImageUrl != null) InputSanitizer.sanitize(newImageUrl) else item.imageUrl
@@ -1996,10 +1995,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         // Sync developer broadcasts & school registry status check (local-only update, never overwrites cloud)
         coroutineScope {
             val broadcastsJob = async {
-                FirebaseCloudSync.fetchGlobalCollectionPayload(
-                    collectionName = FirebaseConfigConstants.COL_DEV_BROADCASTS,
-                    docName = "registry"
-                )?.let { remoteBcJson ->
+                FirebaseCloudSync.fetchDeveloperBroadcastsRaw()?.let { remoteBcJson ->
                     if (remoteBcJson.isNotBlank()) {
                         val parsedBc = repo.parseDeveloperBroadcastsJson(remoteBcJson)
                         if (parsedBc != _developerBroadcasts.value) {
@@ -5310,7 +5306,11 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         showToastAlert("تم تحديث الصف والشعبة والبيانات الشخصية للطالب بنجاح", isSuccess = true)
     }
 
-    fun updateCurrentUserGenderAndAge(gender: String, ageYears: Int) {
+    fun updateCurrentUserGenderAndAge(
+        gender: String,
+        ageYears: Int,
+        showToast: Boolean = false
+    ) {
         val curr = _currentUser.value ?: return
         val sid = _schoolConfig.value.schoolId
         val cleanGender = if (gender.trim() == "أنثى" || gender.trim() == "انثى" || gender.equals("FEMALE", ignoreCase = true)) {
@@ -5337,6 +5337,9 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
             }
             _students.value = updatedStudents
             repo.saveStudents(updatedStudents, sid)
+        }
+        if (showToast) {
+            showToastAlert("تم حفظ شخصية الحساب ($cleanGender) بنجاح", isSuccess = true)
         }
     }
 

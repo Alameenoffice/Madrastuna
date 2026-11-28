@@ -297,48 +297,110 @@ class ReadingOasisSoundEngine(context: Context) {
 
                 track.play()
 
-                // لحن طفولي هادئ ولطيف يشبه صندوق الموسيقى والزايلوفون (سلّم دو الخماسي الدافئ)
-                // كل عنصر: (تردد اللحن العلوي Hz، تردد المرافقة السفلية Hz أو 0، المدة بالثواني)
-                val melody = listOf(
-                    MusicStep(523.25, 261.63, 0.42), // C5 + C4
-                    MusicStep(659.25, 0.0, 0.42),    // E5
-                    MusicStep(783.99, 329.63, 0.42), // G5 + E4
-                    MusicStep(659.25, 0.0, 0.42),    // E5
-                    MusicStep(880.00, 349.23, 0.48), // A5 + F4
-                    MusicStep(783.99, 0.0, 0.40),    // G5
-                    MusicStep(659.25, 261.63, 0.72), // E5 + C4
-                    MusicStep(0.0, 0.0, 0.24),       // سكتة لطيفة
+                // مقطوعة موسيقية طفولية هادئة ومولّدة برمجياً (30.4 ثانية متصلة — 4 جمل لحنية متنوعة)
+                // بطابع الماريمبا الخشبية الدافئة ومرافقة هارموني خفيفة كصندوق الموسيقى،
+                // تتكرر بسلاسة تامة عبر مزج أصوات متراكبة (Polyphonic Voices) بدون أي طقطقة أو انقطاع.
+                // الجملة 1 (7.6 ث): مقدمة هادئة دافئة (C major -> Am)
+                // الجملة 2 (7.6 ث): الجملة الرئيسية المرحة واللطيفة (F -> G -> C)
+                // الجملة 3 (7.6 ث): انتقال ناعم حالم يغيّر اللون اللحني (F -> Dm -> Em -> Am -> G)
+                // الجملة 4 (7.6 ث): خاتمة متدرجة تعود بسلاسة تامة إلى البداية (C -> G -> F -> C)
+                val composition = listOf(
+                    // --- الجملة 1: مقدمة هادئة (16 خطوة × 0.475 ث = 7.60 ث) ---
+                    MusicStep(523.25, 261.63, 329.63, 0.475), // C5 + C4/E4
+                    MusicStep(659.25, 0.0, 0.0, 0.475),       // E5
+                    MusicStep(783.99, 0.0, 392.00, 0.475),    // G5 + G4
+                    MusicStep(659.25, 0.0, 0.0, 0.475),       // E5
+                    MusicStep(587.33, 293.66, 349.23, 0.475), // D5 + D4/F4
+                    MusicStep(659.25, 0.0, 0.0, 0.475),       // E5
+                    MusicStep(523.25, 261.63, 0.0, 0.950),    // C5 + C4 (استقرار ناعم)
 
-                    MusicStep(587.33, 293.66, 0.42), // D5 + D4
-                    MusicStep(659.25, 0.0, 0.42),    // E5
-                    MusicStep(783.99, 392.00, 0.42), // G5 + G4
-                    MusicStep(880.00, 0.0, 0.42),    // A5
-                    MusicStep(1046.50, 329.63, 0.54),// C6 + E4
-                    MusicStep(880.00, 0.0, 0.36),    // A5
-                    MusicStep(783.99, 392.00, 0.74), // G5 + G4
-                    MusicStep(0.0, 0.0, 0.26),       // سكتة لطيفة
+                    MusicStep(440.00, 220.00, 329.63, 0.475), // A4 + A3/E4
+                    MusicStep(523.25, 0.0, 0.0, 0.475),       // C5
+                    MusicStep(659.25, 0.0, 392.00, 0.475),    // E5 + G4
+                    MusicStep(587.33, 0.0, 0.0, 0.475),       // D5
+                    MusicStep(523.25, 261.63, 329.63, 0.475), // C5 + C4/E4
+                    MusicStep(587.33, 0.0, 0.0, 0.475),       // D5
+                    MusicStep(659.25, 196.00, 293.66, 0.950), // E5 + G3/D4
 
-                    MusicStep(659.25, 261.63, 0.42), // E5 + C4
-                    MusicStep(783.99, 0.0, 0.42),    // G5
-                    MusicStep(880.00, 349.23, 0.42), // A5 + F4
-                    MusicStep(783.99, 0.0, 0.42),    // G5
-                    MusicStep(659.25, 329.63, 0.44), // E5 + E4
-                    MusicStep(587.33, 293.66, 0.44), // D5 + D4
-                    MusicStep(523.25, 261.63, 0.84), // C5 + C4
-                    MusicStep(0.0, 0.0, 0.36)        // استراحة ناعمة قبل إعادة الدورة
+                    // --- الجملة 2: جملة رئيسية مرحة ولطيفة (7.60 ث) ---
+                    MusicStep(783.99, 261.63, 392.00, 0.475), // G5 + C4/G4
+                    MusicStep(880.00, 0.0, 0.0, 0.475),       // A5
+                    MusicStep(783.99, 0.0, 329.63, 0.475),    // G5 + E4
+                    MusicStep(659.25, 0.0, 0.0, 0.475),       // E5
+                    MusicStep(783.99, 349.23, 440.00, 0.475), // G5 + F4/A4
+                    MusicStep(880.00, 0.0, 0.0, 0.475),       // A5
+                    MusicStep(1046.50, 261.63, 523.25, 0.950),// C6 + C4/C5
+
+                    MusicStep(880.00, 349.23, 440.00, 0.475), // A5 + F4/A4
+                    MusicStep(783.99, 0.0, 0.0, 0.475),       // G5
+                    MusicStep(659.25, 329.63, 392.00, 0.475), // E5 + E4/G4
+                    MusicStep(587.33, 0.0, 0.0, 0.475),       // D5
+                    MusicStep(659.25, 293.66, 392.00, 0.475), // E5 + D4/G4
+                    MusicStep(587.33, 0.0, 0.0, 0.475),       // D5
+                    MusicStep(523.25, 261.63, 329.63, 0.950), // C5 + C4/E4
+
+                    // --- الجملة 3: انتقال ناعم حالم (7.60 ث) ---
+                    MusicStep(698.46, 349.23, 440.00, 0.475), // F5 + F4/A4
+                    MusicStep(880.00, 0.0, 0.0, 0.475),       // A5
+                    MusicStep(783.99, 0.0, 523.25, 0.475),    // G5 + C5
+                    MusicStep(698.46, 0.0, 0.0, 0.475),       // F5
+                    MusicStep(659.25, 293.66, 440.00, 0.475), // E5 + D4/A4
+                    MusicStep(587.33, 0.0, 0.0, 0.475),       // D5
+                    MusicStep(659.25, 220.00, 329.63, 0.950), // E5 + A3/E4
+
+                    MusicStep(587.33, 293.66, 349.23, 0.475), // D5 + D4/F4
+                    MusicStep(659.25, 0.0, 0.0, 0.475),       // E5
+                    MusicStep(698.46, 0.0, 440.00, 0.475),    // F5 + A4
+                    MusicStep(783.99, 0.0, 0.0, 0.475),       // G5
+                    MusicStep(880.00, 220.00, 392.00, 0.475), // A5 + A3/G4
+                    MusicStep(783.99, 0.0, 0.0, 0.475),       // G5
+                    MusicStep(587.33, 196.00, 392.00, 0.950), // D5 + G3/G4
+
+                    // --- الجملة 4: خاتمة سلسة تعود بهدوء للبداية (7.60 ث) ---
+                    MusicStep(659.25, 261.63, 392.00, 0.475), // E5 + C4/G4
+                    MusicStep(783.99, 0.0, 0.0, 0.475),       // G5
+                    MusicStep(1046.50, 329.63, 523.25, 0.475),// C6 + E4/C5
+                    MusicStep(880.00, 0.0, 0.0, 0.475),       // A5
+                    MusicStep(783.99, 349.23, 440.00, 0.475), // G5 + F4/A4
+                    MusicStep(659.25, 0.0, 0.0, 0.475),       // E5
+                    MusicStep(587.33, 196.00, 392.00, 0.950), // D5 + G3/G4
+
+                    MusicStep(659.25, 261.63, 329.63, 0.475), // E5 + C4/E4
+                    MusicStep(587.33, 0.0, 0.0, 0.475),       // D5
+                    MusicStep(523.25, 349.23, 440.00, 0.475), // C5 + F4/A4
+                    MusicStep(440.00, 0.0, 0.0, 0.475),       // A4
+                    MusicStep(587.33, 196.00, 293.66, 0.475), // D5 + G3/D4
+                    MusicStep(523.25, 261.63, 329.63, 0.950), // C5 + C4/E4 (قرار دافئ)
+                    MusicStep(0.0, 0.0, 0.0, 0.475)           // تنفّس طبيعي ناعم قبل العودة للبداية
                 )
+
+                // مزج متعدد الأصوات (Polyphonic) لكي تتلاشى النغمات بطبيعية دافئة بلا أي انقطاع أو طقطقة
+                val maxVoices = 8
+                val voices = Array(maxVoices) { ActiveVoice() }
+                var nextVoiceSlot = 0
+
+                fun triggerVoice(freqHz: Double, amp: Double, decayRate: Double, isMarimba: Boolean) {
+                    if (freqHz <= 0.0) return
+                    val v = voices[nextVoiceSlot]
+                    nextVoiceSlot = (nextVoiceSlot + 1) % maxVoices
+                    v.active = true
+                    v.freqHz = freqHz
+                    v.ageSec = 0.0
+                    v.amp = amp
+                    v.decayRate = decayRate
+                    v.isMarimba = isMarimba
+                }
 
                 val chunkSamples = 512
                 val buffer = ShortArray(chunkSamples)
+                val dt = 1.0 / SAMPLE_RATE.toDouble()
                 var stepIndex = 0
                 var sampleInStep = 0
+                var stepTriggered = false
                 var currentDuckGain = 1.0f
                 var smoothUserVolume = _settings.value.bgMusicVolume
 
                 while (isActive && !isReleased && !isLifecyclePaused && _settings.value.bgMusicEnabled) {
-                    val step = melody[stepIndex]
-                    val totalStepSamples = (step.durationSec * SAMPLE_RATE).toInt().coerceAtLeast(1)
-
                     val nowMs = System.currentTimeMillis()
                     val shouldDuck = isVoiceoverActive || nowMs < duckHoldUntilMs
                     val targetDuck = if (shouldDuck) DUCKED_GAIN else 1.0f
@@ -348,27 +410,51 @@ class ReadingOasisSoundEngine(context: Context) {
                     val duckRate = if (shouldDuck) 0.0028f else 0.00055f
 
                     for (i in 0 until chunkSamples) {
+                        val step = composition[stepIndex]
+                        val totalStepSamples = (step.durationSec * SAMPLE_RATE).toInt().coerceAtLeast(1)
+
+                        if (!stepTriggered) {
+                            stepTriggered = true
+                            // صوت الماريمبا/الزايلوفون الخشبي الدافئ للحن الرئيسي
+                            if (step.melodyHz > 0.0) {
+                                triggerVoice(step.melodyHz, amp = 0.48, decayRate = 2.9, isMarimba = true)
+                            }
+                            // مرافقة باص ناعمة دافئة
+                            if (step.bassHz > 0.0) {
+                                triggerVoice(step.bassHz, amp = 0.24, decayRate = 1.7, isMarimba = false)
+                            }
+                            // هارموني خفيف جداً شبيه بصندوق الموسيقى
+                            if (step.harmonyHz > 0.0) {
+                                triggerVoice(step.harmonyHz, amp = 0.14, decayRate = 2.2, isMarimba = false)
+                            }
+                        }
+
                         currentDuckGain += (targetDuck - currentDuckGain) * duckRate
                         smoothUserVolume += (targetUserVol - smoothUserVolume) * 0.002f
 
-                        val t = sampleInStep.toDouble() / SAMPLE_RATE.toDouble()
                         var sampleVal = 0.0
-
-                        if (step.melodyHz > 0.0) {
-                            // غلاف زايلوفون/صندوق موسيقى ناعم (دخول فائق النعومة وتلاشي دافئ)
-                            val attack = (t / 0.012).coerceIn(0.0, 1.0)
-                            val decay = exp(-t * 4.4)
-                            val env = attack * decay
-                            val fundamental = sin(2.0 * PI * step.melodyHz * t)
-                            val harmonic2 = sin(2.0 * PI * step.melodyHz * 2.0 * t) * 0.16 * exp(-t * 8.5)
-                            sampleVal += (fundamental + harmonic2) * env * 0.62
-                        }
-
-                        if (step.bassHz > 0.0) {
-                            val bassAttack = (t / 0.025).coerceIn(0.0, 1.0)
-                            val bassDecay = exp(-t * 2.6)
-                            val bassWave = sin(2.0 * PI * step.bassHz * t)
-                            sampleVal += bassWave * bassAttack * bassDecay * 0.28
+                        for (vIdx in 0 until maxVoices) {
+                            val v = voices[vIdx]
+                            if (!v.active) continue
+                            val t = v.ageSec
+                            val attack = (t / 0.011).coerceIn(0.0, 1.0)
+                            val env = attack * exp(-t * v.decayRate)
+                            if (env < 0.0006 && t > 0.05) {
+                                v.active = false
+                                continue
+                            }
+                            val phase = 2.0 * PI * v.freqHz * t
+                            val wave = if (v.isMarimba) {
+                                // طابع ماريمبا خشبية دافئة: نغمة أساسية ناعمة + هارمونيك ثانٍ خافت + نقرة خشبية قصيرة
+                                sin(phase) +
+                                    0.13 * sin(phase * 2.0) * exp(-t * 7.5) +
+                                    0.045 * sin(phase * 4.0) * exp(-t * 28.0)
+                            } else {
+                                // طابع صندوق موسيقى / هارموني دافئ جداً وخفيف
+                                sin(phase) + 0.08 * sin(phase * 2.0) * exp(-t * 5.0)
+                            }
+                            sampleVal += wave * env * v.amp
+                            v.ageSec = t + dt
                         }
 
                         // مستوى أقصى لطيف جداً لكي تظل الموسيقى مريحة وغير مزعجة
@@ -378,7 +464,8 @@ class ReadingOasisSoundEngine(context: Context) {
                         sampleInStep++
                         if (sampleInStep >= totalStepSamples) {
                             sampleInStep = 0
-                            stepIndex = (stepIndex + 1) % melody.size
+                            stepTriggered = false
+                            stepIndex = (stepIndex + 1) % composition.size
                         }
                     }
 
@@ -412,7 +499,17 @@ class ReadingOasisSoundEngine(context: Context) {
     private data class MusicStep(
         val melodyHz: Double,
         val bassHz: Double,
+        val harmonyHz: Double,
         val durationSec: Double
+    )
+
+    private class ActiveVoice(
+        var active: Boolean = false,
+        var freqHz: Double = 0.0,
+        var ageSec: Double = 0.0,
+        var amp: Double = 0.0,
+        var decayRate: Double = 2.5,
+        var isMarimba: Boolean = true
     )
 
     companion object {
@@ -551,7 +648,8 @@ class ReadingOasisSoundEngine(context: Context) {
 }
 
 /**
- * أيقونة إعدادات صوت الواحة المرسومة بـ Canvas (ترس لطيف متوهج مع نوتة موسيقية).
+ * أيقونة إعدادات صوت الواحة المرسومة بأسلوب الرسوم القصصية البارزة
+ * (ترس مجسّم متدرج بظل ناعم ولمعة زجاجية وحركة دوران هادئة ونبض زمردي عند التشغيل).
  */
 @Composable
 fun PlayfulSoundSettingsIcon(
@@ -569,13 +667,69 @@ fun PlayfulSoundSettingsIcon(
         ),
         label = "gear_spin"
     )
+    val glowPulse by infinite.animateFloat(
+        initialValue = 0.85f,
+        targetValue = 1.15f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "gear_glow_pulse"
+    )
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
         val cx = w * 0.50f
         val cy = h * 0.50f
-        val outerR = w * 0.42f
-        val innerR = w * 0.28f
+        val outerR = w * 0.41f
+        val innerR = w * 0.27f
+        val shadowShift = Offset(w * 0.03f, h * 0.05f)
+
+        // توهج ناعم عند تفعيل الموسيقى
+        if (musicActive) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFF4ADE80).copy(alpha = 0.42f), Color.Transparent),
+                    center = Offset(cx, cy),
+                    radius = w * 0.48f * glowPulse
+                ),
+                radius = w * 0.48f * glowPulse,
+                center = Offset(cx, cy)
+            )
+        }
+
+        // طبقة الظل السفلية لإبراز التجسيم
+        rotate(degrees = if (musicActive) gearAngle else 0f, pivot = Offset(cx, cy) + shadowShift) {
+            val teeth = 8
+            for (i in 0 until teeth) {
+                val angle = i * (2.0 * PI / teeth)
+                val p1 = Offset(cx + shadowShift.x + (innerR * cos(angle)).toFloat(), cy + shadowShift.y + (innerR * sin(angle)).toFloat())
+                val p2 = Offset(cx + shadowShift.x + (outerR * cos(angle)).toFloat(), cy + shadowShift.y + (outerR * sin(angle)).toFloat())
+                drawLine(
+                    color = Color(0xFF0F172A).copy(alpha = 0.24f),
+                    start = p1,
+                    end = p2,
+                    strokeWidth = w * 0.145f,
+                    cap = StrokeCap.Round
+                )
+            }
+        }
+        drawCircle(
+            color = Color(0xFF0F172A).copy(alpha = 0.22f),
+            radius = innerR,
+            center = Offset(cx, cy) + shadowShift,
+            style = Stroke(width = w * 0.12f)
+        )
+
+        val gearBrush = Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.92f).takeIf { tint == Color.White } ?: tint.copy(alpha = 0.85f),
+                tint,
+                tint.copy(alpha = 0.78f)
+            ),
+            start = Offset(0f, 0f),
+            end = Offset(w, h)
+        )
 
         rotate(degrees = if (musicActive) gearAngle else 0f, pivot = Offset(cx, cy)) {
             val teeth = 8
@@ -584,30 +738,51 @@ fun PlayfulSoundSettingsIcon(
                 val p1 = Offset(cx + (innerR * cos(angle)).toFloat(), cy + (innerR * sin(angle)).toFloat())
                 val p2 = Offset(cx + (outerR * cos(angle)).toFloat(), cy + (outerR * sin(angle)).toFloat())
                 drawLine(
-                    color = tint,
+                    brush = gearBrush,
                     start = p1,
                     end = p2,
-                    strokeWidth = w * 0.14f,
+                    strokeWidth = w * 0.145f,
                     cap = StrokeCap.Round
                 )
             }
         }
         drawCircle(
-            color = tint,
+            brush = gearBrush,
             radius = innerR,
             center = Offset(cx, cy),
-            style = Stroke(width = w * 0.11f)
+            style = Stroke(width = w * 0.12f)
+        )
+        // لمعة علوية على حلقة الترس
+        drawCircle(
+            color = Color.White.copy(alpha = 0.55f),
+            radius = innerR * 0.94f,
+            center = Offset(cx - w * 0.02f, cy - h * 0.02f),
+            style = Stroke(width = w * 0.03f)
+        )
+        // نواة وسطية لامعة بحجر زمردي نابض أو رمادي هادئ
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = if (musicActive) {
+                    listOf(Color(0xFFBBF7D0), ReadingColors.MeadowGreen, Color(0xFF15803D))
+                } else {
+                    listOf(Color(0xFFE2E8F0), tint.copy(alpha = 0.65f))
+                },
+                center = Offset(cx - w * 0.03f, cy - h * 0.03f),
+                radius = w * 0.16f
+            ),
+            radius = w * 0.125f,
+            center = Offset(cx, cy)
         )
         drawCircle(
-            color = if (musicActive) ReadingColors.MeadowGreen else tint.copy(alpha = 0.5f),
-            radius = w * 0.11f,
-            center = Offset(cx, cy)
+            color = Color.White.copy(alpha = 0.82f),
+            radius = w * 0.038f,
+            center = Offset(cx - w * 0.04f, cy - h * 0.04f)
         )
     }
 }
 
 /**
- * أيقونة نوتة موسيقية طفولية مرسومة على Canvas لنافذة إعدادات الصوت.
+ * أيقونة نوتة موسيقية قصصية بارزة ومتحركة بلطف لنافذة إعدادات الصوت.
  */
 @Composable
 fun PlayfulMusicNoteIcon(
@@ -615,25 +790,65 @@ fun PlayfulMusicNoteIcon(
     tint: Color,
     modifier: Modifier = Modifier
 ) {
+    val infinite = rememberInfiniteTransition(label = "music_note_float")
+    val bob by infinite.animateFloat(
+        initialValue = -0.04f,
+        targetValue = 0.04f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1350, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "note_bob"
+    )
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        val stroke = Stroke(width = w * 0.11f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        val stem = Path().apply {
-            moveTo(w * 0.36f, h * 0.72f)
-            lineTo(w * 0.36f, h * 0.24f)
-            lineTo(w * 0.78f, h * 0.16f)
-            lineTo(w * 0.78f, h * 0.62f)
+        val dy = if (active) h * bob else 0f
+        val stroke = Stroke(width = w * 0.115f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val noteBrush = Brush.linearGradient(
+            colors = listOf(tint.copy(alpha = 0.88f), tint, Color(0xFF0F172A).copy(alpha = 0.25f).let { tint }),
+            start = Offset(w * 0.2f, h * 0.1f),
+            end = Offset(w * 0.85f, h * 0.85f)
+        )
+
+        // ظل ناعم تحت النوتة
+        val shadowStem = Path().apply {
+            moveTo(w * 0.39f, h * 0.75f + dy)
+            lineTo(w * 0.39f, h * 0.27f + dy)
+            lineTo(w * 0.81f, h * 0.19f + dy)
+            lineTo(w * 0.81f, h * 0.65f + dy)
         }
-        drawPath(stem, color = tint, style = stroke)
-        drawCircle(color = tint, radius = w * 0.13f, center = Offset(w * 0.28f, h * 0.74f))
-        drawCircle(color = tint, radius = w * 0.13f, center = Offset(w * 0.70f, h * 0.64f))
+        drawPath(shadowStem, color = Color(0xFF0F172A).copy(alpha = 0.20f), style = stroke)
+        drawCircle(color = Color(0xFF0F172A).copy(alpha = 0.20f), radius = w * 0.135f, center = Offset(w * 0.31f, h * 0.77f + dy))
+        drawCircle(color = Color(0xFF0F172A).copy(alpha = 0.20f), radius = w * 0.135f, center = Offset(w * 0.73f, h * 0.67f + dy))
+
+        // جسم النوتة المزدوجة
+        val stem = Path().apply {
+            moveTo(w * 0.36f, h * 0.72f + dy)
+            lineTo(w * 0.36f, h * 0.24f + dy)
+            lineTo(w * 0.78f, h * 0.16f + dy)
+            lineTo(w * 0.78f, h * 0.62f + dy)
+        }
+        drawPath(stem, brush = noteBrush, style = stroke)
+        drawCircle(brush = noteBrush, radius = w * 0.135f, center = Offset(w * 0.28f, h * 0.74f + dy))
+        drawCircle(brush = noteBrush, radius = w * 0.135f, center = Offset(w * 0.70f, h * 0.64f + dy))
+        // بريق أبيض بارز على رأسي النوتة
+        drawCircle(color = Color.White.copy(alpha = 0.75f), radius = w * 0.042f, center = Offset(w * 0.24f, h * 0.70f + dy))
+        drawCircle(color = Color.White.copy(alpha = 0.75f), radius = w * 0.042f, center = Offset(w * 0.66f, h * 0.60f + dy))
+
         if (!active) {
+            drawLine(
+                color = Color(0xFF0F172A).copy(alpha = 0.22f),
+                start = Offset(w * 0.16f, h * 0.19f),
+                end = Offset(w * 0.88f, h * 0.89f),
+                strokeWidth = w * 0.12f,
+                cap = StrokeCap.Round
+            )
             drawLine(
                 color = ReadingColors.CoralOrange,
                 start = Offset(w * 0.14f, h * 0.16f),
                 end = Offset(w * 0.86f, h * 0.86f),
-                strokeWidth = w * 0.11f,
+                strokeWidth = w * 0.115f,
                 cap = StrokeCap.Round
             )
         }

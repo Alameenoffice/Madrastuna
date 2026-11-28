@@ -73,7 +73,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.model.*
 import com.example.ui.components.AdminSubscriptionAndBroadcastBanner
 import com.example.ui.components.Base64AvatarImage
+import com.example.ui.components.DeveloperSystemBroadcastBanner
 import com.example.ui.components.DigitalStudentIdDialog
+import com.example.ui.components.formatCleanDate
+import com.example.ui.components.toThreeDIllustrationType
 import com.example.ui.components.GlobalImageLightboxDialog
 import com.example.ui.components.ParentMultiChildSwitcherBar
 import com.example.ui.components.ParentStudentCanteenWalletDialog
@@ -983,14 +986,15 @@ fun AuthenticatedMainPlatform(
         }
     }
 
-    // Deduplicated external notification whenever a new Developer / Platform Announcement arrives
-    LaunchedEffect(developerBroadcasts, currentUser?.id, schoolConfig.schoolId) {
+    // Deduplicated external notification whenever a new or updated Developer / Platform Announcement arrives
+    LaunchedEffect(developerBroadcasts, currentUser?.id, currentUser?.role, schoolConfig.schoolId) {
         val user = currentUser ?: return@LaunchedEffect
-        val latest = developerBroadcasts.firstOrNull { it.isActive } ?: return@LaunchedEffect
-        val bcId = latest.id.ifBlank { "${latest.title.hashCode()}_${latest.createdAt}" }
+        val latest = developerBroadcasts.firstOrNull {
+            it.matchesAudience(schoolConfig.schoolId, user.role)
+        } ?: return@LaunchedEffect
         com.example.util.SystemNotificationHelper.showAnnouncementNotificationOnce(
             context = context,
-            dedupKey = "bg_dev_broadcast_$bcId",
+            dedupKey = "bg_dev_broadcast_${latest.dismissalFingerprint}",
             title = latest.title.ifBlank { "تعميم إدارة المنصة" },
             body = latest.message.ifBlank { latest.title },
             isUrgentAdmin = false
@@ -2336,12 +2340,70 @@ fun AuthenticatedMainPlatform(
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                // Admin 14-day Subscription Expiry Warning & Developer Broadcasts Banner (on non-Dashboard screens; on Dashboard it sits directly below the Emerald Welcome Hero Banner)
+                // 1) شريط تعميم المطور (تعميم المنصة) المستقل — أسفل الهيدر (شريط الأقسام العلوي) وأعلى قسم الترحيب وبقية الصفحات بكامل عرض الشاشة
+                val activeTopDevBroadcast = remember(
+                    developerBroadcasts,
+                    dismissedBroadcastIds,
+                    schoolConfig.schoolId,
+                    currentUser?.role
+                ) {
+                    developerBroadcasts.firstOrNull { bc ->
+                        bc.matchesAudience(schoolConfig.schoolId, currentUser?.role) &&
+                            bc.dismissalFingerprint !in dismissedBroadcastIds
+                    }
+                }
+                val occasionDismissFingerprint = remember(
+                    occasionThemeConfig.effectiveTitle,
+                    occasionThemeConfig.effectiveBannerText,
+                    occasionThemeConfig.updatedAt
+                ) {
+                    val t = occasionThemeConfig.effectiveTitle.trim()
+                    val b = occasionThemeConfig.effectiveBannerText.trim()
+                    val u = occasionThemeConfig.updatedAt.trim()
+                    "occasionfp_${t.hashCode()}_${b.hashCode()}_${u.hashCode()}_${t.length}_${b.length}"
+                }
+                val showTopOccasionBroadcast = occasionThemeConfig.isActive &&
+                    (occasionThemeConfig.effectiveTitle.isNotBlank() || occasionThemeConfig.effectiveBannerText.isNotBlank()) &&
+                    occasionDismissFingerprint !in dismissedBroadcastIds
+
+                if (activeTopDevBroadcast != null || showTopOccasionBroadcast) {
+                    val topPlatformTitle = activeTopDevBroadcast?.title?.ifBlank { "تعميم المنصة" }
+                        ?: occasionThemeConfig.effectiveTitle.ifBlank { "تعميم المنصة" }
+                    val topPlatformMessage = activeTopDevBroadcast?.message?.ifBlank { activeTopDevBroadcast.title }
+                        ?: occasionThemeConfig.effectiveBannerText.ifBlank { occasionThemeConfig.effectiveTitle }
+                    val topPlatformDate = if (activeTopDevBroadcast != null) {
+                        formatCleanDate(activeTopDevBroadcast.updatedAt.ifBlank { activeTopDevBroadcast.createdAt })
+                    } else {
+                        formatCleanDate(occasionThemeConfig.updatedAt)
+                    }
+                    val topPlatformIconKey = if (activeTopDevBroadcast != null) {
+                        OccasionIconKey.fromKey(activeTopDevBroadcast.iconKey)
+                    } else {
+                        occasionThemeConfig.resolvedIconKey
+                    }
+                    val topPlatformFingerprint = activeTopDevBroadcast?.dismissalFingerprint ?: occasionDismissFingerprint
+
+                    DeveloperSystemBroadcastBanner(
+                        title = topPlatformTitle,
+                        subtitle = topPlatformMessage,
+                        badgeText = "تعميم المنصة",
+                        dateText = topPlatformDate,
+                        iconKey = topPlatformIconKey,
+                        illustrationType = topPlatformIconKey.toThreeDIllustrationType(),
+                        dockedUnderHeroWave = false,
+                        onDismiss = {
+                            viewModel.dismissDeveloperBroadcastForAdmin(topPlatformFingerprint)
+                        }
+                    )
+                }
+
+                // Admin 14-day Subscription Expiry Warning Banner (developer broadcast is already rendered independently above)
                 if (currentUser?.role == UserRole.ADMIN && activeSection != AppSection.DASHBOARD) {
                     AdminSubscriptionAndBroadcastBanner(
                         schoolConfig = schoolConfig,
                         developerBroadcasts = developerBroadcasts,
                         dismissedBroadcastIds = dismissedBroadcastIds,
+                        showDeveloperBroadcast = false,
                         onDismissBroadcast = { bcId ->
                             viewModel.dismissDeveloperBroadcastForAdmin(bcId)
                         }

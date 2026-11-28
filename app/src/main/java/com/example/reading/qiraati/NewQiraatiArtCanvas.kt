@@ -1429,33 +1429,59 @@ fun ChantMusicalCanvas(
         val w = size.width
         val h = size.height
 
-        fun drawMusicNote(nx: Float, ny: Float, r: Float, color: Color, beamed: Boolean) {
-            // رأس النوتة المائل
-            drawOval(color = color, topLeft = Offset(nx - r, ny - r * 0.72f), size = Size(r * 2f, r * 1.45f))
-            // ساق النوتة
-            drawLine(color, Offset(nx + r * 0.85f, ny), Offset(nx + r * 0.85f, ny - r * 3.4f), r * 0.42f, StrokeCap.Round)
+        fun drawMusicNote(nx: Float, ny: Float, r: Float, topColor: Color, bottomColor: Color, beamed: Boolean) {
+            // ظل سفلي ناعم يمنح بروزاً شبه ثلاثي الأبعاد
+            drawOval(
+                color = Color(0xFF0F172A).copy(alpha = 0.18f),
+                topLeft = Offset(nx - r + 2.5f, ny - r * 0.72f + 3.5f),
+                size = Size(r * 2f, r * 1.48f)
+            )
+            // رأس النوتة المتدرج مع لمعة ضوئية بيضاء
+            drawOval(
+                brush = Brush.verticalGradient(listOf(topColor, bottomColor)),
+                topLeft = Offset(nx - r, ny - r * 0.72f),
+                size = Size(r * 2f, r * 1.48f)
+            )
+            drawCircle(Color.White.copy(alpha = 0.65f), r * 0.28f, Offset(nx - r * 0.30f, ny - r * 0.22f))
+            // ساق النوتة البارزة
+            drawLine(bottomColor, Offset(nx + r * 0.82f, ny), Offset(nx + r * 0.82f, ny - r * 3.4f), r * 0.44f, StrokeCap.Round)
             if (beamed) {
-                val nx2 = nx + r * 2.5f
-                val ny2 = ny - r * 0.45f
-                drawOval(color = color, topLeft = Offset(nx2 - r, ny2 - r * 0.72f), size = Size(r * 2f, r * 1.45f))
-                drawLine(color, Offset(nx2 + r * 0.85f, ny2), Offset(nx2 + r * 0.85f, ny2 - r * 3.4f), r * 0.42f, StrokeCap.Round)
+                val nx2 = nx + r * 2.55f
+                val ny2 = ny - r * 0.46f
+                drawOval(
+                    color = Color(0xFF0F172A).copy(alpha = 0.18f),
+                    topLeft = Offset(nx2 - r + 2.5f, ny2 - r * 0.72f + 3.5f),
+                    size = Size(r * 2f, r * 1.48f)
+                )
+                drawOval(
+                    brush = Brush.verticalGradient(listOf(topColor, bottomColor)),
+                    topLeft = Offset(nx2 - r, ny2 - r * 0.72f),
+                    size = Size(r * 2f, r * 1.48f)
+                )
+                drawCircle(Color.White.copy(alpha = 0.65f), r * 0.28f, Offset(nx2 - r * 0.30f, ny2 - r * 0.22f))
+                drawLine(bottomColor, Offset(nx2 + r * 0.82f, ny2), Offset(nx2 + r * 0.82f, ny2 - r * 3.4f), r * 0.44f, StrokeCap.Round)
                 drawLine(
-                    color,
-                    Offset(nx + r * 0.85f, ny - r * 3.2f),
-                    Offset(nx2 + r * 0.85f, ny2 - r * 3.2f),
-                    r * 0.62f,
-                    StrokeCap.Round
+                    brush = Brush.horizontalGradient(listOf(topColor, bottomColor)),
+                    start = Offset(nx + r * 0.82f, ny - r * 3.2f),
+                    end = Offset(nx2 + r * 0.82f, ny2 - r * 3.2f),
+                    strokeWidth = r * 0.66f,
+                    cap = StrokeCap.Round
                 )
             } else {
                 val flag = Path().apply {
-                    moveTo(nx + r * 0.85f, ny - r * 3.3f)
-                    cubicTo(nx + r * 2.4f, ny - r * 2.8f, nx + r * 2.3f, ny - r * 1.4f, nx + r * 1.5f, ny - r * 1.0f)
+                    moveTo(nx + r * 0.82f, ny - r * 3.3f)
+                    cubicTo(nx + r * 2.45f, ny - r * 2.8f, nx + r * 2.35f, ny - r * 1.35f, nx + r * 1.48f, ny - r * 0.95f)
                 }
-                drawPath(flag, color = color, style = Stroke(width = r * 0.48f, cap = StrokeCap.Round))
+                drawPath(flag, color = topColor, style = Stroke(width = r * 0.50f, cap = StrokeCap.Round))
             }
         }
 
         fun drawTwinkleStar(sx: Float, sy: Float, r: Float, color: Color) {
+            drawCircle(
+                brush = Brush.radialGradient(listOf(color.copy(alpha = 0.40f), Color.Transparent), Offset(sx, sy), r * 1.6f),
+                radius = r * 1.6f,
+                center = Offset(sx, sy)
+            )
             val star = Path().apply {
                 for (i in 0 until 8) {
                     val rad = if (i % 2 == 0) r else r * 0.40f
@@ -1470,27 +1496,30 @@ fun ChantMusicalCanvas(
         }
 
         val amp = if (isPlaying) h * 0.14f else h * 0.06f
-        val noteR = (minOf(w, h) * 0.085f).coerceIn(5.5f, 11f)
+        val noteR = (minOf(w, h) * 0.09f).coerceIn(6f, 11.5f)
 
         drawMusicNote(
-            nx = w * 0.16f,
+            nx = w * 0.15f,
             ny = h * 0.68f + sin(floatPhase) * amp,
             r = noteR,
-            color = Color(0xFFEC4899),
+            topColor = Color(0xFFF472B6),
+            bottomColor = Color(0xFFDB2777),
             beamed = true
         )
         drawMusicNote(
-            nx = w * 0.50f,
+            nx = w * 0.49f,
             ny = h * 0.60f + sin(floatPhase + 1.8f) * amp,
             r = noteR * 1.08f,
-            color = Color(0xFF0EA5E9),
+            topColor = Color(0xFF38BDF8),
+            bottomColor = Color(0xFF0284C7),
             beamed = false
         )
         drawMusicNote(
-            nx = w * 0.78f,
+            nx = w * 0.76f,
             ny = h * 0.70f + sin(floatPhase + 3.4f) * amp,
             r = noteR * 0.96f,
-            color = Color(0xFF22C55E),
+            topColor = Color(0xFF4ADE80),
+            bottomColor = Color(0xFF15803D),
             beamed = true
         )
 
@@ -1573,636 +1602,17 @@ fun QiraatiBookIconCanvas(modifier: Modifier = Modifier) {
 }
 
 /**
- * مشاهد قصصية كرتونية مرسومة بمنحنيات ناعمة لقسم الاستماع والمحادثة (أنا أتحدث).
+ * مشاهد قصصية طفولية متعددة الطبقات بأسلوب كتب الأطفال العالمية (Storybook Layered Vector Animation).
  */
 @Composable
 fun QiraatiStorySceneCanvas(
     artKey: QiraatiStoryArtKey,
     modifier: Modifier = Modifier
 ) {
-    val infinite = rememberInfiniteTransition(label = "story_scene_anim")
-    val sway by infinite.animateFloat(
-        initialValue = -1f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2600, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "scene_sway"
+    StorybookStorySceneCanvas(
+        artKey = artKey,
+        modifier = modifier
     )
-
-    Canvas(modifier = modifier.clip(RoundedCornerShape(22.dp))) {
-        val w = size.width
-        val h = size.height
-
-        when (artKey) {
-            QiraatiStoryArtKey.USRATY_FAMILY_HOME -> {
-                // سماء وحديقة وبيت الأسرة الجميل مع الأب والأم والولد والبنت
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(Color(0xFF7DD3FC), Color(0xFFDCFCE7), Color(0xFF86EFAC))
-                    )
-                )
-                drawCircle(ReadingColors.SunYellow, w * 0.075f, Offset(w * 0.14f, h * 0.20f))
-                // غيمة تتحرك بلطف
-                val cx = w * 0.74f + sway * 10f
-                drawCircle(Color.White.copy(alpha = 0.9f), w * 0.055f, Offset(cx, h * 0.18f))
-                drawCircle(Color.White.copy(alpha = 0.9f), w * 0.068f, Offset(cx + w * 0.06f, h * 0.16f))
-                drawCircle(Color.White.copy(alpha = 0.9f), w * 0.05f, Offset(cx + w * 0.12f, h * 0.19f))
-
-                // حديقة منحنية
-                val hill = Path().apply {
-                    moveTo(0f, h * 0.74f)
-                    cubicTo(w * 0.30f, h * 0.64f, w * 0.70f, h * 0.78f, w, h * 0.68f)
-                    lineTo(w, h)
-                    lineTo(0f, h)
-                    close()
-                }
-                drawPath(hill, brush = Brush.verticalGradient(listOf(Color(0xFF4ADE80), Color(0xFF22C55E))))
-
-                // البيت العائلي الدافئ
-                drawRoundRect(
-                    brush = Brush.verticalGradient(listOf(Color(0xFFFFFBEB), Color(0xFFFDE68A))),
-                    topLeft = Offset(w * 0.28f, h * 0.34f),
-                    size = Size(w * 0.44f, h * 0.42f),
-                    cornerRadius = CornerRadius(14f, 14f)
-                )
-                val roof = Path().apply {
-                    moveTo(w * 0.22f, h * 0.38f)
-                    quadraticBezierTo(w * 0.50f, h * 0.12f, w * 0.78f, h * 0.38f)
-                    close()
-                }
-                drawPath(roof, brush = Brush.linearGradient(listOf(Color(0xFFFF7A59), Color(0xFFD14B2B))))
-                // باب ونافذة
-                drawRoundRect(Color(0xFF92400E), Offset(w * 0.46f, h * 0.54f), Size(w * 0.09f, h * 0.22f), CornerRadius(12f, 12f))
-                drawCircle(Color(0xFF38BDF8), w * 0.036f, Offset(w * 0.36f, h * 0.49f))
-                drawCircle(Color(0xFF38BDF8), w * 0.036f, Offset(w * 0.64f, h * 0.49f))
-
-                // أفراد الأسرة الأربعة مبتسمين أمام البيت
-                drawCartoonPerson(w * 0.26f, h * 0.64f, scale = 1.05f, shirtColor = Color(0xFF0284C7))
-                drawCartoonPerson(w * 0.40f, h * 0.66f, scale = 0.98f, shirtColor = Color(0xFFEC4899))
-                drawCartoonPerson(w * 0.58f, h * 0.72f, scale = 0.76f, shirtColor = Color(0xFFF59E0B))
-                drawCartoonPerson(w * 0.72f, h * 0.73f, scale = 0.72f, shirtColor = Color(0xFF8B5CF6))
-
-                // قلب دافئ نابض فوق الأسرة
-                drawWarmHeart(Offset(w * 0.50f, h * 0.25f + sway * 2.5f), w * 0.038f, Color(0xFFE11D48))
-            }
-
-            QiraatiStoryArtKey.USRATY_KITCHEN_HELP -> {
-                // مطبخ مشرق دافئ مع طاولة وطعام وأم وأبناء يتعاونون
-                drawRect(brush = Brush.verticalGradient(listOf(Color(0xFFFFF7ED), Color(0xFFFED7AA))))
-                // نافذة المطبخ المشرقة
-                drawRoundRect(Color(0xFFBAE6FD), Offset(w * 0.36f, h * 0.12f), Size(w * 0.28f, h * 0.28f), CornerRadius(14f, 14f))
-                drawRoundRect(Color.White, Offset(w * 0.36f, h * 0.12f), Size(w * 0.28f, h * 0.28f), CornerRadius(14f, 14f), style = Stroke(4f))
-
-                // طاولة المطبخ
-                drawRoundRect(
-                    brush = Brush.linearGradient(listOf(Color(0xFFD97706), Color(0xFFB45309))),
-                    topLeft = Offset(w * 0.16f, h * 0.64f),
-                    size = Size(w * 0.68f, h * 0.24f),
-                    cornerRadius = CornerRadius(16f, 16f)
-                )
-                // وعاء فواكه وقدر ساخن ببخار متصاعد
-                drawArc(Color(0xFFEF4444), 0f, 180f, true, Offset(w * 0.28f, h * 0.50f), Size(w * 0.18f, h * 0.18f))
-                drawCircle(ReadingColors.SunYellow, w * 0.03f, Offset(w * 0.35f, h * 0.55f))
-                drawCircle(ReadingColors.MeadowGreen, w * 0.028f, Offset(w * 0.40f, h * 0.55f))
-
-                drawRoundRect(Color(0xFF0EA5E9), Offset(w * 0.54f, h * 0.52f), Size(w * 0.16f, h * 0.14f), CornerRadius(10f, 10f))
-                val steam = Path().apply {
-                    moveTo(w * 0.62f, h * 0.49f)
-                    cubicTo(w * 0.58f + sway * 5f, h * 0.42f, w * 0.66f - sway * 5f, h * 0.36f, w * 0.61f, h * 0.30f)
-                }
-                drawPath(steam, color = Color.White.copy(alpha = 0.85f), style = Stroke(4f, cap = StrokeCap.Round))
-
-                drawCartoonPerson(w * 0.24f, h * 0.48f, scale = 0.95f, shirtColor = Color(0xFFEC4899))
-                drawCartoonPerson(w * 0.78f, h * 0.54f, scale = 0.75f, shirtColor = Color(0xFF22C55E))
-            }
-
-            QiraatiStoryArtKey.USRATY_FAMILY_READING -> {
-                // غرفة جلوس دافئة مع مصباح وكتاب مفتوح وجلسة قراءة عائلية
-                drawRect(brush = Brush.verticalGradient(listOf(Color(0xFFEDE9FE), Color(0xFFDDD6FE))))
-                // أريكة مريحة
-                drawRoundRect(
-                    brush = Brush.verticalGradient(listOf(Color(0xFF38BDF8), Color(0xFF0284C7))),
-                    topLeft = Offset(w * 0.14f, h * 0.50f),
-                    size = Size(w * 0.72f, h * 0.34f),
-                    cornerRadius = CornerRadius(24f, 24f)
-                )
-                // مصباح دافئ متوهج
-                drawCircle(
-                    brush = Brush.radialGradient(listOf(Color(0xFFFFF7B2).copy(alpha = 0.75f), Color.Transparent)),
-                    radius = w * 0.18f,
-                    center = Offset(w * 0.82f, h * 0.24f)
-                )
-                drawCircle(ReadingColors.SunYellow, w * 0.06f, Offset(w * 0.82f, h * 0.24f))
-
-                // الأسرة تقرأ معاً
-                drawCartoonPerson(w * 0.30f, h * 0.46f, scale = 0.92f, shirtColor = Color(0xFF6366F1))
-                drawCartoonPerson(w * 0.50f, h * 0.52f, scale = 0.76f, shirtColor = Color(0xFFFF7A59))
-                drawCartoonPerson(w * 0.68f, h * 0.50f, scale = 0.84f, shirtColor = Color(0xFFEC4899))
-
-                // كتاب مفتوح مضيء في المنتصف
-                val bookLeft = Path().apply {
-                    moveTo(w * 0.50f, h * 0.68f)
-                    quadraticBezierTo(w * 0.40f, h * 0.62f, w * 0.34f, h * 0.69f)
-                    lineTo(w * 0.36f, h * 0.82f)
-                    quadraticBezierTo(w * 0.43f, h * 0.78f, w * 0.50f, h * 0.83f)
-                    close()
-                }
-                val bookRight = Path().apply {
-                    moveTo(w * 0.50f, h * 0.68f)
-                    quadraticBezierTo(w * 0.60f, h * 0.62f, w * 0.66f, h * 0.69f)
-                    lineTo(w * 0.64f, h * 0.82f)
-                    quadraticBezierTo(w * 0.57f, h * 0.78f, w * 0.50f, h * 0.83f)
-                    close()
-                }
-                drawPath(bookLeft, color = Color.White)
-                drawPath(bookRight, color = Color(0xFFFFFBEB))
-                drawWarmHeart(Offset(w * 0.50f, h * 0.24f + sway * 3f), w * 0.036f, Color(0xFFE11D48))
-            }
-
-            QiraatiStoryArtKey.USRATY_HELPING_GRANDMA -> {
-                // باب المنزل المقوّس والطفل يساعد جدته بحنان
-                drawRect(brush = Brush.verticalGradient(listOf(Color(0xFFFEF3C7), Color(0xFFFDE68A))))
-                // قوس باب خشبي مزخرف
-                val archDoor = Path().apply {
-                    moveTo(w * 0.24f, h * 0.88f)
-                    lineTo(w * 0.24f, h * 0.42f)
-                    cubicTo(w * 0.24f, h * 0.14f, w * 0.76f, h * 0.14f, w * 0.76f, h * 0.42f)
-                    lineTo(w * 0.76f, h * 0.88f)
-                    close()
-                }
-                drawPath(archDoor, brush = Brush.verticalGradient(listOf(Color(0xFFD97706), Color(0xFF92400E))))
-                drawCircle(ReadingColors.SunYellow, w * 0.025f, Offset(w * 0.68f, h * 0.56f))
-
-                // الجدة اللطيفة + الطفل يساعدها
-                drawCartoonPerson(w * 0.42f, h * 0.54f, scale = 0.96f, shirtColor = Color(0xFF8B5CF6), hairColor = Color(0xFFE2E8F0))
-                drawCartoonPerson(w * 0.60f, h * 0.62f, scale = 0.78f, shirtColor = Color(0xFF22C55E))
-                // سلة لطيفة يحملها الطفل
-                drawArc(Color(0xFFF59E0B), 0f, 180f, true, Offset(w * 0.64f, h * 0.64f), Size(w * 0.14f, h * 0.16f))
-                drawWarmHeart(Offset(w * 0.51f, h * 0.30f + sway * 2.5f), w * 0.038f, Color(0xFFE11D48))
-            }
-
-            QiraatiStoryArtKey.MADRASATI_SCHOOL_FLAG -> {
-                // مبنى المدرسة العراقية الجميل مع سارية وعلم العراق يرفرف وتلاميذ مبتسمون
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(Color(0xFF7DD3FC), Color(0xFFE0F2FE), Color(0xFFDCFCE7))
-                    )
-                )
-                drawCircle(ReadingColors.SunYellow, w * 0.075f, Offset(w * 0.14f, h * 0.19f))
-                // غيمة لطيفة متحركة
-                val gx = w * 0.74f + sway * 9f
-                drawCircle(Color.White.copy(alpha = 0.92f), w * 0.048f, Offset(gx, h * 0.16f))
-                drawCircle(Color.White.copy(alpha = 0.92f), w * 0.062f, Offset(gx + w * 0.055f, h * 0.14f))
-                drawCircle(Color.White.copy(alpha = 0.92f), w * 0.045f, Offset(gx + w * 0.11f, h * 0.17f))
-
-                // ساحة المدرسة الخضراء
-                val yard = Path().apply {
-                    moveTo(0f, h * 0.74f)
-                    cubicTo(w * 0.35f, h * 0.66f, w * 0.70f, h * 0.76f, w, h * 0.69f)
-                    lineTo(w, h)
-                    lineTo(0f, h)
-                    close()
-                }
-                drawPath(yard, brush = Brush.verticalGradient(listOf(Color(0xFF84CC16), Color(0xFF22C55E))))
-
-                // مبنى المدرسة المشرق
-                drawRoundRect(
-                    brush = Brush.verticalGradient(listOf(Color(0xFFFFFBEB), Color(0xFFFEF3C7))),
-                    topLeft = Offset(w * 0.18f, h * 0.34f),
-                    size = Size(w * 0.52f, h * 0.42f),
-                    cornerRadius = CornerRadius(14f, 14f)
-                )
-                drawRoundRect(
-                    brush = Brush.linearGradient(listOf(Color(0xFF22C55E), Color(0xFF15803D))),
-                    topLeft = Offset(w * 0.15f, h * 0.28f),
-                    size = Size(w * 0.58f, h * 0.10f),
-                    cornerRadius = CornerRadius(12f, 12f)
-                )
-                // نوافذ وباب المدرسة
-                drawRoundRect(Color(0xFF38BDF8), Offset(w * 0.24f, h * 0.46f), Size(w * 0.10f, h * 0.12f), CornerRadius(6f, 6f))
-                drawRoundRect(Color(0xFF38BDF8), Offset(w * 0.54f, h * 0.46f), Size(w * 0.10f, h * 0.12f), CornerRadius(6f, 6f))
-                drawRoundRect(Color(0xFFD97706), Offset(w * 0.39f, h * 0.50f), Size(w * 0.10f, h * 0.26f), CornerRadius(10f, 10f))
-
-                // سارية وعلم العراق يرفرف بوضوح
-                drawIraqiFlag(poleX = w * 0.79f, topY = h * 0.16f, bottomY = h * 0.76f, sway = sway)
-
-                // تلميذ وتلميذة يبتسمان أمام المدرسة
-                drawCartoonPerson(w * 0.28f, h * 0.68f, scale = 0.78f, shirtColor = Color(0xFF0284C7))
-                drawCartoonPerson(w * 0.60f, h * 0.68f, scale = 0.76f, shirtColor = Color(0xFFEC4899))
-            }
-
-            QiraatiStoryArtKey.MADRASATI_GATE_ARRIVAL -> {
-                // بوابة المدرسة الصباحية والأطفال يصلون بنشاط مع حقائبهم المدرسية
-                drawRect(brush = Brush.verticalGradient(listOf(Color(0xFFBAE6FD), Color(0xFFECFCCB))))
-                drawCircle(ReadingColors.SunYellow, w * 0.08f, Offset(w * 0.84f, h * 0.20f))
-                // ممر المدرسة
-                drawRoundRect(Color(0xFFFDE68A), Offset(0f, h * 0.70f), Size(w, h * 0.30f), CornerRadius(0f, 0f))
-                // قوس بوابة المدرسة
-                val gate = Path().apply {
-                    moveTo(w * 0.22f, h * 0.74f)
-                    lineTo(w * 0.22f, h * 0.34f)
-                    cubicTo(w * 0.22f, h * 0.12f, w * 0.78f, h * 0.12f, w * 0.78f, h * 0.34f)
-                    lineTo(w * 0.78f, h * 0.74f)
-                }
-                drawPath(gate, color = Color(0xFF0284C7), style = Stroke(width = 14f, cap = StrokeCap.Round))
-                // معلمة ترحب بالتلاميذ مع حقائبهم
-                drawCartoonPerson(w * 0.34f, h * 0.56f, scale = 0.96f, shirtColor = Color(0xFF16A34A))
-                drawCartoonPerson(w * 0.54f, h * 0.64f, scale = 0.76f, shirtColor = Color(0xFFFF7A59))
-                drawCartoonPerson(w * 0.68f, h * 0.65f, scale = 0.74f, shirtColor = Color(0xFF8B5CF6))
-                // حقيبة ملونة على ظهر التلميذ
-                drawRoundRect(Color(0xFFEF4444), Offset(w * 0.73f, h * 0.66f), Size(w * 0.07f, h * 0.12f), CornerRadius(6f, 6f))
-            }
-
-            QiraatiStoryArtKey.MADRASATI_YARD_LINEUP -> {
-                // ساحة المدرسة والاصطفاف الصباحي وتحيّة العلم العراقي
-                drawRect(brush = Brush.verticalGradient(listOf(Color(0xFF7DD3FC), Color(0xFFFEF9C3))))
-                drawRect(Color(0xFF86EFAC), Offset(0f, h * 0.66f), Size(w, h * 0.34f))
-                // سارية وعلم العراق في وسط الساحة
-                drawIraqiFlag(poleX = w * 0.50f, topY = h * 0.12f, bottomY = h * 0.68f, sway = sway)
-                // صفّ منتظم من التلاميذ يحيّون العلم
-                drawCartoonPerson(w * 0.22f, h * 0.64f, scale = 0.76f, shirtColor = Color(0xFF0284C7))
-                drawCartoonPerson(w * 0.36f, h * 0.66f, scale = 0.74f, shirtColor = Color(0xFFEC4899))
-                drawCartoonPerson(w * 0.64f, h * 0.66f, scale = 0.74f, shirtColor = Color(0xFF22C55E))
-                drawCartoonPerson(w * 0.78f, h * 0.64f, scale = 0.76f, shirtColor = Color(0xFFF59E0B))
-            }
-
-            QiraatiStoryArtKey.MADRASATI_CLASSROOM_LESSON -> {
-                // غرفة الصف المشرقة: سبورة خضراء، معلمة، ورحلات التلاميذ وكتب مفتوحة
-                drawRect(brush = Brush.verticalGradient(listOf(Color(0xFFFEFCE8), Color(0xFFECFCCB))))
-                // السبورة الصفية الخضراء
-                drawRoundRect(Color(0xFF15803D), Offset(w * 0.20f, h * 0.14f), Size(w * 0.60f, h * 0.38f), CornerRadius(14f, 14f))
-                drawRoundRect(Color(0xFFB45309), Offset(w * 0.20f, h * 0.14f), Size(w * 0.60f, h * 0.38f), CornerRadius(14f, 14f), style = Stroke(6f))
-                // خطوط طبشورية على السبورة
-                drawLine(Color.White, Offset(w * 0.30f, h * 0.28f), Offset(w * 0.68f, h * 0.28f), 4.5f, StrokeCap.Round)
-                drawLine(ReadingColors.SunYellow, Offset(w * 0.36f, h * 0.39f), Offset(w * 0.62f, h * 0.39f), 4.5f, StrokeCap.Round)
-                // المعلمة والتلاميذ أمام الرحلات
-                drawCartoonPerson(w * 0.16f, h * 0.46f, scale = 0.90f, shirtColor = Color(0xFF0EA5E9))
-                drawRoundRect(Color(0xFFD97706), Offset(w * 0.32f, h * 0.72f), Size(w * 0.22f, h * 0.18f), CornerRadius(10f, 10f))
-                drawRoundRect(Color(0xFFD97706), Offset(w * 0.60f, h * 0.72f), Size(w * 0.22f, h * 0.18f), CornerRadius(10f, 10f))
-                drawCartoonPerson(w * 0.43f, h * 0.60f, scale = 0.72f, shirtColor = Color(0xFFFF7A59))
-                drawCartoonPerson(w * 0.71f, h * 0.60f, scale = 0.72f, shirtColor = Color(0xFF8B5CF6))
-                // كتب مفتوحة على الرحلات
-                drawRoundRect(Color.White, Offset(w * 0.37f, h * 0.68f), Size(w * 0.12f, h * 0.06f), CornerRadius(4f, 4f))
-                drawRoundRect(Color.White, Offset(w * 0.65f, h * 0.68f), Size(w * 0.12f, h * 0.06f), CornerRadius(4f, 4f))
-            }
-
-            QiraatiStoryArtKey.WATANI_CLASSROOM_MAP_FLAG -> {
-                // المعلم والتلاميذ في الصف يشيرون إلى خريطة العراق وعلم العراق المرسوم على السبورة
-                drawRect(brush = Brush.verticalGradient(listOf(Color(0xFFE0F2FE), Color(0xFFFFFBEB))))
-                // السبورة الصفية الكبيرة
-                drawRoundRect(Color(0xFF15803D), Offset(w * 0.18f, h * 0.10f), Size(w * 0.64f, h * 0.48f), CornerRadius(16f, 16f))
-                drawRoundRect(Color(0xFFB45309), Offset(w * 0.18f, h * 0.10f), Size(w * 0.64f, h * 0.48f), CornerRadius(16f, 16f), style = Stroke(6f))
-                // خريطة العراق المضيئة وسط السبورة
-                drawIraqMapSilhouette(center = Offset(w * 0.40f, h * 0.34f), scale = size.minDimension * 0.24f, fillColor = ReadingColors.SunYellow)
-                // علم العراق المرسوم على السبورة
-                drawIraqiFlag(poleX = w * 0.56f, topY = h * 0.18f, bottomY = h * 0.50f, sway = sway * 0.7f)
-                // المعلم والتلاميذ يشيرون بفخر
-                drawCartoonPerson(w * 0.15f, h * 0.52f, scale = 0.94f, shirtColor = Color(0xFF0284C7))
-                drawCartoonPerson(w * 0.42f, h * 0.68f, scale = 0.76f, shirtColor = Color(0xFFFF7A59))
-                drawCartoonPerson(w * 0.60f, h * 0.68f, scale = 0.76f, shirtColor = Color(0xFFEC4899))
-                drawCartoonPerson(w * 0.78f, h * 0.66f, scale = 0.78f, shirtColor = Color(0xFF22C55E))
-            }
-
-            QiraatiStoryArtKey.WATANI_NATIONAL_DAY_PARTY -> {
-                // تلاميذ يحتفلون بالعيد الوطني داخل الصف بالبالونات والأعلام والصور
-                drawRect(brush = Brush.verticalGradient(listOf(Color(0xFFE0F2FE), Color(0xFFFEF3C7))))
-                // شريط زينة ملون مقوّس أعلى الصف
-                val garland = Path().apply {
-                    moveTo(0f, h * 0.16f)
-                    quadraticBezierTo(w * 0.50f, h * 0.34f, w, h * 0.16f)
-                }
-                drawPath(garland, color = Color(0xFF0284C7), style = Stroke(4f, cap = StrokeCap.Round))
-                // بالونات بألوان العلم العراقي ومبهجة تتأرجح
-                val bShift = sway * 4f
-                drawOval(Color(0xFFDC2626), Offset(w * 0.12f, h * 0.16f + bShift), Size(w * 0.11f, h * 0.20f))
-                drawOval(Color.White, Offset(w * 0.24f, h * 0.12f - bShift), Size(w * 0.11f, h * 0.20f))
-                drawOval(Color(0xFF16A34A), Offset(w * 0.74f, h * 0.14f + bShift), Size(w * 0.11f, h * 0.20f))
-                drawOval(ReadingColors.SunYellow, Offset(w * 0.85f, h * 0.20f - bShift), Size(w * 0.10f, h * 0.18f))
-                // علم العراق وسط لوحة الاحتفال
-                drawIraqiFlag(poleX = w * 0.44f, topY = h * 0.22f, bottomY = h * 0.60f, sway = sway)
-                // تلاميذ مبتسمون يحتفلون
-                drawCartoonPerson(w * 0.26f, h * 0.64f, scale = 0.84f, shirtColor = Color(0xFF0EA5E9))
-                drawCartoonPerson(w * 0.50f, h * 0.66f, scale = 0.84f, shirtColor = Color(0xFFEC4899))
-                drawCartoonPerson(w * 0.74f, h * 0.64f, scale = 0.84f, shirtColor = Color(0xFF22C55E))
-            }
-
-            QiraatiStoryArtKey.WATANI_THREE_IRAQI_PALMS -> {
-                // ثلاث نخلات عراقية باسقة تحت الشمس الذهبية بجانب النهر
-                drawRect(brush = Brush.verticalGradient(listOf(Color(0xFF7DD3FC), Color(0xFFFEF9C3), Color(0xFFBBF7D0))))
-                drawCircle(ReadingColors.SunYellow, w * 0.085f, Offset(w * 0.15f, h * 0.20f))
-                // ضفة النهر الزرقاء والخضراء
-                val river = Path().apply {
-                    moveTo(0f, h * 0.76f)
-                    cubicTo(w * 0.32f, h * 0.70f, w * 0.68f, h * 0.82f, w, h * 0.74f)
-                    lineTo(w, h)
-                    lineTo(0f, h)
-                    close()
-                }
-                drawPath(river, brush = Brush.horizontalGradient(listOf(Color(0xFF38BDF8), Color(0xFF0284C7))))
-                // النخلات العراقية الثلاث الباسقة
-                drawIraqiPalmTree(baseX = w * 0.26f, baseY = h * 0.80f, height = h * 0.52f, sway = sway)
-                drawIraqiPalmTree(baseX = w * 0.52f, baseY = h * 0.78f, height = h * 0.60f, sway = -sway)
-                drawIraqiPalmTree(baseX = w * 0.78f, baseY = h * 0.80f, height = h * 0.50f, sway = sway * 0.8f)
-            }
-
-            QiraatiStoryArtKey.WATANI_IRAQ_MAP_AND_FLAG -> {
-                // خريطة العراق يلتف حولها العلم العراقي مع هالة ذهبية مشرقة
-                drawRect(brush = Brush.verticalGradient(listOf(Color(0xFF0284C7), Color(0xFF38BDF8), Color(0xFFE0F2FE))))
-                // شريط علم العراق المتموّج يلتف خلف الخريطة
-                val wave = sway * 6f
-                fun ribbon(yBase: Float, col: Color) {
-                    val p = Path().apply {
-                        moveTo(0f, yBase)
-                        cubicTo(w * 0.30f, yBase - 18f + wave, w * 0.70f, yBase + 18f - wave, w, yBase)
-                        lineTo(w, yBase + h * 0.14f)
-                        cubicTo(w * 0.70f, yBase + h * 0.14f + 18f - wave, w * 0.30f, yBase + h * 0.14f - 18f + wave, 0f, yBase + h * 0.14f)
-                        close()
-                    }
-                    drawPath(p, color = col)
-                }
-                ribbon(h * 0.28f, Color(0xFFDC2626))
-                ribbon(h * 0.42f, Color.White)
-                ribbon(h * 0.56f, Color(0xFF0F172A))
-                // خريطة العراق الذهبية المضيئة في المنتصف
-                drawCircle(
-                    brush = Brush.radialGradient(listOf(Color(0xFFFFF7B2).copy(alpha = 0.72f), Color.Transparent)),
-                    radius = w * 0.26f,
-                    center = Offset(w * 0.50f, h * 0.48f)
-                )
-                drawIraqMapSilhouette(center = Offset(w * 0.50f, h * 0.49f), scale = size.minDimension * 0.34f, fillColor = Color(0xFF16A34A))
-                drawIraqiPalmTree(baseX = w * 0.18f, baseY = h * 0.90f, height = h * 0.38f, sway = sway)
-                drawIraqiPalmTree(baseX = w * 0.84f, baseY = h * 0.90f, height = h * 0.38f, sway = -sway)
-            }
-
-            QiraatiStoryArtKey.SIHATI_HYGIENE_TOOLS -> {
-                // حوار الأم والطفل مع أدوات النظافة الشخصية (مقص، مشط، مقراض أظافر، منشفة، فرشاة ومعجون أسنان)
-                drawRect(brush = Brush.verticalGradient(listOf(Color(0xFFCFFAFE), Color(0xFFFDF2F8))))
-                // طاولة بيضاء ناعمة لأدوات النظافة
-                drawRoundRect(
-                    color = Color.White,
-                    topLeft = Offset(w * 0.08f, h * 0.58f),
-                    size = Size(w * 0.84f, h * 0.34f),
-                    cornerRadius = CornerRadius(22f, 22f)
-                )
-                // الأم والطفل مبتسمان خلف الطاولة
-                drawCartoonPerson(w * 0.30f, h * 0.34f, scale = 1.05f, shirtColor = Color(0xFFEC4899))
-                drawCartoonPerson(w * 0.70f, h * 0.40f, scale = 0.86f, shirtColor = Color(0xFF06B6D4))
-                // منشفة وردية ناعمة مطوية
-                drawRoundRect(Color(0xFFF472B6), Offset(w * 0.13f, h * 0.66f), Size(w * 0.18f, h * 0.16f), CornerRadius(10f, 10f))
-                drawLine(Color.White.copy(alpha = 0.75f), Offset(w * 0.15f, h * 0.72f), Offset(w * 0.29f, h * 0.72f), 4f, StrokeCap.Round)
-                // فرشاة ومعجون أسنان فيروزي
-                drawLine(Color(0xFF06B6D4), Offset(w * 0.36f, h * 0.78f), Offset(w * 0.52f, h * 0.68f), 7f, StrokeCap.Round)
-                drawRoundRect(Color.White, Offset(w * 0.47f, h * 0.63f), Size(w * 0.08f, h * 0.06f), CornerRadius(4f, 4f))
-                drawRoundRect(Color(0xFF22C55E), Offset(w * 0.38f, h * 0.82f), Size(w * 0.16f, h * 0.06f), CornerRadius(6f, 6f))
-                // مشط أصفر لطيف
-                drawRoundRect(ReadingColors.SunYellow, Offset(w * 0.58f, h * 0.67f), Size(w * 0.14f, h * 0.06f), CornerRadius(5f, 5f))
-                for (t in 0..4) {
-                    val tx = w * (0.60f + t * 0.026f)
-                    drawLine(Color(0xFFD97706), Offset(tx, h * 0.73f), Offset(tx, h * 0.81f), 3.2f, StrokeCap.Round)
-                }
-                // مقص ومقراض أظافر صغيرين
-                drawCircle(Color(0xFF8B5CF6), 7f, Offset(w * 0.78f, h * 0.78f), style = Stroke(3.5f))
-                drawCircle(Color(0xFF8B5CF6), 7f, Offset(w * 0.84f, h * 0.78f), style = Stroke(3.5f))
-                drawLine(Color(0xFF64748B), Offset(w * 0.79f, h * 0.74f), Offset(w * 0.85f, h * 0.64f), 3.5f, StrokeCap.Round)
-                drawLine(Color(0xFF64748B), Offset(w * 0.83f, h * 0.74f), Offset(w * 0.77f, h * 0.64f), 3.5f, StrokeCap.Round)
-            }
-
-            QiraatiStoryArtKey.SIHATI_HAND_WASHING -> {
-                // طفل يغسل يديه بالماء والصابون مع فقاعات لامعة
-                drawRect(brush = Brush.verticalGradient(listOf(Color(0xFFE0F2FE), Color(0xFFCFFAFE))))
-                // مرآة دائرية مشرقة
-                drawCircle(Color.White, w * 0.16f, Offset(w * 0.50f, h * 0.28f))
-                drawCircle(Color(0xFF67E8F9), w * 0.16f, Offset(w * 0.50f, h * 0.28f), style = Stroke(5f))
-                drawCartoonPerson(w * 0.34f, h * 0.44f, scale = 0.98f, shirtColor = Color(0xFF06B6D4))
-                // مغسلة بيضاء وحنفية وتيار ماء لامع
-                drawRoundRect(Color.White, Offset(w * 0.46f, h * 0.62f), Size(w * 0.42f, h * 0.22f), CornerRadius(24f, 24f))
-                drawLine(Color(0xFF94A3B8), Offset(w * 0.72f, h * 0.46f), Offset(w * 0.64f, h * 0.46f), 8f, StrokeCap.Round)
-                val waterStream = Path().apply {
-                    moveTo(w * 0.64f, h * 0.48f)
-                    quadraticBezierTo(w * 0.62f + sway * 2f, h * 0.56f, w * 0.64f, h * 0.64f)
-                }
-                drawPath(waterStream, color = Color(0xFF0EA5E9), style = Stroke(8f, cap = StrokeCap.Round))
-                // قطعة صابون وردية وفقاعات صابون متطايرة
-                drawOval(Color(0xFFEC4899), Offset(w * 0.76f, h * 0.55f), Size(w * 0.11f, h * 0.07f))
-                val bubbleOff = sway * 3.5f
-                listOf(
-                    Offset(w * 0.56f, h * 0.48f - bubbleOff) to 10f,
-                    Offset(w * 0.60f, h * 0.36f + bubbleOff) to 7f,
-                    Offset(w * 0.72f, h * 0.32f - bubbleOff) to 9f,
-                    Offset(w * 0.52f, h * 0.56f + bubbleOff) to 6f
-                ).forEach { (pt, r) ->
-                    drawCircle(Color.White.copy(alpha = 0.85f), r, pt)
-                    drawCircle(Color(0xFF38BDF8), r, pt, style = Stroke(2.2f))
-                }
-            }
-
-            QiraatiStoryArtKey.SIHATI_HEALTHY_BREAKFAST -> {
-                // أسرة تتناول وجبة إفطار صحية معاً
-                drawRect(brush = Brush.verticalGradient(listOf(Color(0xFFFFFBEB), Color(0xFFFDF2F8))))
-                drawCircle(ReadingColors.SunYellow.copy(alpha = 0.35f), w * 0.16f, Offset(w * 0.86f, h * 0.18f))
-                drawCartoonPerson(w * 0.24f, h * 0.38f, scale = 0.96f, shirtColor = Color(0xFF0284C7))
-                drawCartoonPerson(w * 0.50f, h * 0.42f, scale = 0.82f, shirtColor = Color(0xFF10B981))
-                drawCartoonPerson(w * 0.76f, h * 0.38f, scale = 0.96f, shirtColor = Color(0xFFEC4899))
-                // مائدة الإفطار الصحية
-                drawRoundRect(Color(0xFFF59E0B), Offset(w * 0.08f, h * 0.62f), Size(w * 0.84f, h * 0.26f), CornerRadius(20f, 20f))
-                // كوب حليب، طبق زيتون وجبن، وتفاحة حمراء وبرتقالة
-                drawRoundRect(Color.White, Offset(w * 0.22f, h * 0.52f), Size(w * 0.09f, h * 0.14f), CornerRadius(6f, 6f))
-                drawOval(Color.White, Offset(w * 0.40f, h * 0.58f), Size(w * 0.20f, h * 0.11f))
-                drawCircle(Color(0xFF16A34A), 5.5f, Offset(w * 0.46f, h * 0.63f))
-                drawCircle(Color(0xFF15803D), 5.5f, Offset(w * 0.51f, h * 0.62f))
-                drawCircle(ReadingColors.SunYellow, 6f, Offset(w * 0.55f, h * 0.63f))
-                drawCircle(Color(0xFFEF4444), 9f, Offset(w * 0.70f, h * 0.60f))
-                drawCircle(ReadingColors.CoralOrange, 9f, Offset(w * 0.77f, h * 0.61f))
-            }
-
-            QiraatiStoryArtKey.SIHATI_PARK_PLAY_KITE_BIKE -> {
-                // أفراد الأسرة يمرحون في الحديقة بالدراجة والطائرة الورقية
-                drawRect(brush = Brush.verticalGradient(listOf(Color(0xFF7DD3FC), Color(0xFFE0F2FE))))
-                drawCircle(ReadingColors.SunYellow, w * 0.09f, Offset(w * 0.86f, h * 0.20f))
-                // تلة حديقة خضراء ناعمة
-                val parkHill = Path().apply {
-                    moveTo(0f, h * 0.64f)
-                    quadraticBezierTo(w * 0.50f, h * 0.50f, w, h * 0.64f)
-                    lineTo(w, h)
-                    lineTo(0f, h)
-                    close()
-                }
-                drawPath(parkHill, brush = Brush.verticalGradient(listOf(Color(0xFF4ADE80), Color(0xFF16A34A))))
-                // شجرة خضراء ظليلة على اليسار
-                drawRoundRect(Color(0xFF92400E), Offset(w * 0.10f, h * 0.48f), Size(w * 0.05f, h * 0.22f), CornerRadius(4f, 4f))
-                drawCircle(Color(0xFF15803D), w * 0.10f, Offset(w * 0.125f, h * 0.42f))
-                // طائرة ورقية ملونة تحلّق بخيط متموّج
-                val kiteCenter = Offset(w * 0.64f + sway * 5f, h * 0.24f - sway * 2f)
-                val kite = Path().apply {
-                    moveTo(kiteCenter.x, kiteCenter.y - 22f)
-                    lineTo(kiteCenter.x + 18f, kiteCenter.y)
-                    lineTo(kiteCenter.x, kiteCenter.y + 24f)
-                    lineTo(kiteCenter.x - 18f, kiteCenter.y)
-                    close()
-                }
-                drawPath(kite, brush = Brush.linearGradient(listOf(Color(0xFFEC4899), ReadingColors.SunYellow)))
-                val kiteString = Path().apply {
-                    moveTo(kiteCenter.x, kiteCenter.y + 24f)
-                    quadraticBezierTo(w * 0.56f, h * 0.50f, w * 0.50f, h * 0.68f)
-                }
-                drawPath(kiteString, color = Color.White, style = Stroke(3f, cap = StrokeCap.Round))
-                // دراجة هوائية ملونة وطفل سعيد
-                drawCircle(ReadingColors.InkDark, 14f, Offset(w * 0.28f, h * 0.78f), style = Stroke(5f))
-                drawCircle(ReadingColors.InkDark, 14f, Offset(w * 0.44f, h * 0.78f), style = Stroke(5f))
-                drawLine(Color(0xFFEC4899), Offset(w * 0.28f, h * 0.78f), Offset(w * 0.36f, h * 0.64f), 5f, StrokeCap.Round)
-                drawLine(Color(0xFFEC4899), Offset(w * 0.36f, h * 0.64f), Offset(w * 0.44f, h * 0.78f), 5f, StrokeCap.Round)
-                drawCartoonPerson(w * 0.52f, h * 0.60f, scale = 0.78f, shirtColor = Color(0xFF06B6D4))
-                drawCartoonPerson(w * 0.78f, h * 0.58f, scale = 0.86f, shirtColor = Color(0xFFEC4899))
-            }
-
-            else -> {
-                // غلاف مشوّق للوحدات القادمة
-                drawRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(Color(0xFF38BDF8), Color(0xFF8B5CF6))
-                    )
-                )
-                drawCircle(Color.White.copy(alpha = 0.18f), w * 0.26f, Offset(w * 0.22f, h * 0.28f))
-                drawCircle(ReadingColors.SunYellow.copy(alpha = 0.30f), w * 0.20f, Offset(w * 0.80f, h * 0.72f))
-            }
-        }
-    }
-}
-
-private fun DrawScope.drawIraqiPalmTree(baseX: Float, baseY: Float, height: Float, sway: Float) {
-    val topX = baseX + sway * 5f
-    val topY = baseY - height
-    // جذع النخلة المقوّس
-    val trunk = Path().apply {
-        moveTo(baseX - 7f, baseY)
-        quadraticBezierTo(baseX - 2f + sway * 2f, baseY - height * 0.55f, topX - 4f, topY)
-        lineTo(topX + 4f, topY)
-        quadraticBezierTo(baseX + 4f + sway * 2f, baseY - height * 0.55f, baseX + 7f, baseY)
-        close()
-    }
-    drawPath(trunk, brush = Brush.verticalGradient(listOf(Color(0xFFD97706), Color(0xFF92400E))))
-    // عذوق التمر الذهبية
-    drawCircle(ReadingColors.SunYellow, 5.5f, Offset(topX - 6f, topY + 8f))
-    drawCircle(Color(0xFFF59E0B), 5.5f, Offset(topX + 6f, topY + 8f))
-    // سعف النخيل الأخضر المنحني
-    val angles = listOf(-155.0, -120.0, -75.0, -35.0, 5.0, 200.0)
-    val frondLen = height * 0.44f
-    angles.forEach { deg ->
-        val rad = deg * PI / 180.0
-        val endX = topX + (frondLen * cos(rad)).toFloat() + sway * 3f
-        val endY = topY + (frondLen * sin(rad)).toFloat() + frondLen * 0.22f
-        val ctrlX = topX + (frondLen * 0.55f * cos(rad)).toFloat()
-        val ctrlY = topY + (frondLen * 0.55f * sin(rad)).toFloat() - 10f
-        val frond = Path().apply {
-            moveTo(topX, topY)
-            quadraticBezierTo(ctrlX, ctrlY, endX, endY)
-        }
-        drawPath(frond, color = Color(0xFF16A34A), style = Stroke(width = 7.5f, cap = StrokeCap.Round))
-    }
-}
-
-private fun DrawScope.drawIraqMapSilhouette(center: Offset, scale: Float, fillColor: Color) {
-    // شكل مبسّط أنيق ومحبّب لخريطة العراق بمنحنيات ناعمة
-    val mapPath = Path().apply {
-        moveTo(center.x - scale * 0.35f, center.y - scale * 0.78f)
-        cubicTo(center.x + scale * 0.05f, center.y - scale * 0.92f, center.x + scale * 0.42f, center.y - scale * 0.65f, center.x + scale * 0.40f, center.y - scale * 0.25f)
-        cubicTo(center.x + scale * 0.62f, center.y + scale * 0.08f, center.x + scale * 0.74f, center.y + scale * 0.52f, center.x + scale * 0.52f, center.y + scale * 0.80f)
-        cubicTo(center.x + scale * 0.16f, center.y + scale * 0.88f, center.x - scale * 0.28f, center.y + scale * 0.58f, center.x - scale * 0.64f, center.y + scale * 0.18f)
-        cubicTo(center.x - scale * 0.80f, center.y - scale * 0.10f, center.x - scale * 0.60f, center.y - scale * 0.55f, center.x - scale * 0.35f, center.y - scale * 0.78f)
-        close()
-    }
-    drawPath(mapPath, color = fillColor)
-    drawPath(mapPath, color = Color.White, style = Stroke(width = 3.5f, join = StrokeJoin.Round))
-    // نهر دجلة والفرات كخطين سماويين لطيفين داخل الخريطة
-    val tigris = Path().apply {
-        moveTo(center.x - scale * 0.08f, center.y - scale * 0.65f)
-        quadraticBezierTo(center.x + scale * 0.14f, center.y, center.x + scale * 0.42f, center.y + scale * 0.66f)
-    }
-    val euphrates = Path().apply {
-        moveTo(center.x - scale * 0.40f, center.y - scale * 0.24f)
-        quadraticBezierTo(center.x - scale * 0.06f, center.y + scale * 0.25f, center.x + scale * 0.40f, center.y + scale * 0.66f)
-    }
-    drawPath(tigris, color = Color(0xFF7DD3FC), style = Stroke(width = 3f, cap = StrokeCap.Round))
-    drawPath(euphrates, color = Color(0xFF7DD3FC), style = Stroke(width = 3f, cap = StrokeCap.Round))
-}
-
-private fun DrawScope.drawIraqiFlag(poleX: Float, topY: Float, bottomY: Float, sway: Float) {
-    // السارية الذهبية
-    drawLine(Color(0xFF64748B), Offset(poleX, topY), Offset(poleX, bottomY), 5.5f, StrokeCap.Round)
-    drawCircle(ReadingColors.SunYellow, 6.5f, Offset(poleX, topY))
-
-    val fw = size.width * 0.22f
-    val fh = size.height * 0.26f
-    val stripeH = fh / 3f
-    val wave = sway * 5.5f
-
-    fun stripePath(y0: Float): Path = Path().apply {
-        moveTo(poleX, y0)
-        cubicTo(poleX + fw * 0.35f, y0 - wave, poleX + fw * 0.68f, y0 + wave, poleX + fw, y0 - wave * 0.5f)
-        lineTo(poleX + fw, y0 + stripeH - wave * 0.5f)
-        cubicTo(poleX + fw * 0.68f, y0 + stripeH + wave, poleX + fw * 0.35f, y0 + stripeH - wave, poleX, y0 + stripeH)
-        close()
-    }
-
-    // الأشرطة الثلاثة: أحمر، أبيض، أسود + شارة خضراء وسط الأبيض
-    drawPath(stripePath(topY + 4f), color = Color(0xFFDC2626))
-    drawPath(stripePath(topY + 4f + stripeH), color = Color.White)
-    drawPath(stripePath(topY + 4f + stripeH * 2f), color = Color(0xFF0F172A))
-    drawLine(
-        color = Color(0xFF15803D),
-        start = Offset(poleX + fw * 0.26f, topY + 4f + stripeH * 1.5f - wave * 0.2f),
-        end = Offset(poleX + fw * 0.74f, topY + 4f + stripeH * 1.5f + wave * 0.2f),
-        strokeWidth = 4.5f,
-        cap = StrokeCap.Round
-    )
-}
-
-private fun DrawScope.drawCartoonPerson(
-    cx: Float,
-    cy: Float,
-    scale: Float,
-    shirtColor: Color,
-    hairColor: Color = Color(0xFF334155)
-) {
-    val headR = size.minDimension * 0.105f * scale
-    // جسم القميص
-    val torso = Path().apply {
-        moveTo(cx - headR * 1.1f, cy + headR * 2.2f)
-        cubicTo(cx - headR * 1.1f, cy + headR * 0.7f, cx + headR * 1.1f, cy + headR * 0.7f, cx + headR * 1.1f, cy + headR * 2.2f)
-        close()
-    }
-    drawPath(torso, color = shirtColor)
-    // الرأس
-    drawCircle(color = Color(0xFFFDE2C4), radius = headR, center = Offset(cx, cy))
-    // الشعر
-    drawArc(
-        color = hairColor,
-        startAngle = 180f,
-        sweepAngle = 180f,
-        useCenter = true,
-        topLeft = Offset(cx - headR, cy - headR * 1.04f),
-        size = Size(headR * 2f, headR * 1.3f)
-    )
-    // عينان مبتسمتان
-    drawCircle(ReadingColors.InkDark, headR * 0.13f, Offset(cx - headR * 0.32f, cy + headR * 0.04f))
-    drawCircle(ReadingColors.InkDark, headR * 0.13f, Offset(cx + headR * 0.32f, cy + headR * 0.04f))
-    val smile = Path().apply {
-        moveTo(cx - headR * 0.30f, cy + headR * 0.36f)
-        quadraticBezierTo(cx, cy + headR * 0.62f, cx + headR * 0.30f, cy + headR * 0.36f)
-    }
-    drawPath(smile, color = Color(0xFFE11D48), style = Stroke(width = 2.5f, cap = StrokeCap.Round))
-}
-
-private fun DrawScope.drawWarmHeart(center: Offset, r: Float, color: Color) {
-    val heart = Path().apply {
-        moveTo(center.x, center.y + r * 0.9f)
-        cubicTo(center.x - r * 1.4f, center.y, center.x - r * 0.8f, center.y - r * 1.1f, center.x, center.y - r * 0.3f)
-        cubicTo(center.x + r * 0.8f, center.y - r * 1.1f, center.x + r * 1.4f, center.y, center.x, center.y + r * 0.9f)
-        close()
-    }
-    drawPath(heart, color = color)
 }
 
 /**
@@ -2214,11 +1624,42 @@ fun QiraatiWordArtCanvas(
     artKey: QiraatiWordArtKey,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier) {
+    val infinite = rememberInfiniteTransition(label = "qiraati_word_art_anim")
+    val bobY by infinite.animateFloat(
+        initialValue = -2.2f,
+        targetValue = 2.2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "word_art_bob"
+    )
+    val flagPhase by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1900, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "word_art_flag_wave"
+    )
+
+    Canvas(
+        modifier = modifier.graphicsLayer {
+            translationY = bobY
+        }
+    ) {
         val w = size.width
         val h = size.height
         val cx = w * 0.5f
         val cy = h * 0.5f
+
+        // ظل أرضي ناعم يمنح كل رسم قصصي بروزاً لطيفاً ومتناسقاً
+        drawOval(
+            color = Color(0xFF0F172A).copy(alpha = 0.09f),
+            topLeft = Offset(w * 0.16f, h * 0.84f),
+            size = Size(w * 0.68f, h * 0.11f)
+        )
 
         when (artKey) {
             QiraatiWordArtKey.COW -> {
@@ -2398,8 +1839,17 @@ fun QiraatiWordArtCanvas(
             }
 
             QiraatiWordArtKey.MAMA -> {
-                drawWarmHeart(Offset(cx, cy), w * 0.32f, Color(0xFFEC4899))
-                drawWarmHeart(Offset(cx, cy), w * 0.18f, Color(0xFFFCE7F3))
+                drawStorybookCharacter(
+                    cx = cx,
+                    baseY = h * 0.92f,
+                    height = h * 0.78f,
+                    kind = StorybookCharacterKind.MOTHER,
+                    shirtTop = Color(0xFFF472B6),
+                    shirtBottom = Color(0xFFBE185D),
+                    isBlinking = false,
+                    waveAngle = 12f
+                )
+                drawGlossyHeart(Offset(w * 0.80f, h * 0.26f), w * 0.11f)
             }
 
             QiraatiWordArtKey.BANANA -> {
@@ -2786,7 +2236,16 @@ fun QiraatiWordArtCanvas(
             }
 
             QiraatiWordArtKey.CHILD -> {
-                drawCartoonPerson(cx, h * 0.38f, scale = 1.25f, shirtColor = ReadingColors.SkyBlue)
+                drawStorybookCharacter(
+                    cx = cx,
+                    baseY = h * 0.92f,
+                    height = h * 0.78f,
+                    kind = StorybookCharacterKind.BOY,
+                    shirtTop = Color(0xFF38BDF8),
+                    shirtBottom = Color(0xFF0284C7),
+                    isBlinking = false,
+                    waveAngle = 18f
+                )
             }
 
             // ================================================================
@@ -3106,8 +2565,25 @@ fun QiraatiWordArtCanvas(
             }
 
             QiraatiWordArtKey.SOLDIERS -> {
-                drawCartoonPerson(w * 0.34f, h * 0.42f, scale = 0.86f, shirtColor = Color(0xFF15803D))
-                drawCartoonPerson(w * 0.66f, h * 0.42f, scale = 0.86f, shirtColor = Color(0xFF16A34A))
+                drawStorybookCharacter(
+                    cx = w * 0.33f,
+                    baseY = h * 0.92f,
+                    height = h * 0.72f,
+                    kind = StorybookCharacterKind.FATHER,
+                    shirtTop = Color(0xFF22C55E),
+                    shirtBottom = Color(0xFF15803D),
+                    isBlinking = false
+                )
+                drawStorybookCharacter(
+                    cx = w * 0.67f,
+                    baseY = h * 0.92f,
+                    height = h * 0.72f,
+                    kind = StorybookCharacterKind.FATHER,
+                    shirtTop = Color(0xFF16A34A),
+                    shirtBottom = Color(0xFF166534),
+                    isBlinking = false,
+                    waveAngle = 14f
+                )
             }
 
             QiraatiWordArtKey.TIGERS -> {
@@ -3122,9 +2598,18 @@ fun QiraatiWordArtCanvas(
             }
 
             QiraatiWordArtKey.GIRL, QiraatiWordArtKey.SCHOOLGIRL -> {
-                drawCartoonPerson(cx, h * 0.40f, scale = 1.15f, shirtColor = Color(0xFFEC4899))
-                drawCircle(ReadingColors.SunYellow, w * 0.08f, Offset(w * 0.30f, h * 0.28f))
-                drawCircle(ReadingColors.SunYellow, w * 0.08f, Offset(w * 0.70f, h * 0.28f))
+                drawStorybookCharacter(
+                    cx = cx,
+                    baseY = h * 0.92f,
+                    height = h * 0.78f,
+                    kind = StorybookCharacterKind.GIRL,
+                    shirtTop = Color(0xFFF472B6),
+                    shirtBottom = Color(0xFFDB2777),
+                    isBlinking = false,
+                    waveAngle = 16f,
+                    hasBackpack = artKey == QiraatiWordArtKey.SCHOOLGIRL,
+                    backpackColor = Color(0xFFF59E0B)
+                )
             }
 
             QiraatiWordArtKey.HAZELNUT -> {
@@ -3283,13 +2768,22 @@ fun QiraatiWordArtCanvas(
             }
 
             QiraatiWordArtKey.KNIGHT -> {
-                drawCartoonPerson(cx, h * 0.42f, scale = 1.05f, shirtColor = Color(0xFF0284C7))
+                drawStorybookCharacter(
+                    cx = cx,
+                    baseY = h * 0.94f,
+                    height = h * 0.74f,
+                    kind = StorybookCharacterKind.FATHER,
+                    shirtTop = Color(0xFF38BDF8),
+                    shirtBottom = Color(0xFF0369A1),
+                    isBlinking = false,
+                    waveAngle = 18f
+                )
                 val helmet = Path().apply {
-                    moveTo(w * 0.32f, h * 0.32f)
-                    quadraticBezierTo(cx, h * 0.10f, w * 0.68f, h * 0.32f)
+                    moveTo(w * 0.34f, h * 0.32f)
+                    quadraticBezierTo(cx, h * 0.08f, w * 0.66f, h * 0.32f)
                     close()
                 }
-                drawPath(helmet, color = ReadingColors.SunYellow)
+                drawPath(helmet, brush = Brush.verticalGradient(listOf(Color(0xFFFEF08A), Color(0xFFF59E0B))))
             }
 
             QiraatiWordArtKey.FISH -> {
@@ -3629,19 +3123,28 @@ fun QiraatiWordArtCanvas(
             }
 
             QiraatiWordArtKey.PLAYER, QiraatiWordArtKey.SCIENTIST, QiraatiWordArtKey.DOCTOR, QiraatiWordArtKey.TAILOR, QiraatiWordArtKey.CAPTAIN -> {
-                val shirtCol = when (artKey) {
-                    QiraatiWordArtKey.DOCTOR -> Color(0xFFE0F2FE)
-                    QiraatiWordArtKey.CAPTAIN -> Color(0xFF0369A1)
-                    QiraatiWordArtKey.PLAYER -> Color(0xFF16A34A)
-                    QiraatiWordArtKey.TAILOR -> Color(0xFFEC4899)
-                    else -> Color(0xFF8B5CF6)
+                val (shirtTop, shirtBottom, charKind) = when (artKey) {
+                    QiraatiWordArtKey.DOCTOR -> Triple(Color(0xFFE0F2FE), Color(0xFF7DD3FC), StorybookCharacterKind.TEACHER)
+                    QiraatiWordArtKey.CAPTAIN -> Triple(Color(0xFF0EA5E9), Color(0xFF0369A1), StorybookCharacterKind.FATHER)
+                    QiraatiWordArtKey.PLAYER -> Triple(Color(0xFF4ADE80), Color(0xFF15803D), StorybookCharacterKind.BOY)
+                    QiraatiWordArtKey.TAILOR -> Triple(Color(0xFFF472B6), Color(0xFFBE185D), StorybookCharacterKind.MOTHER)
+                    else -> Triple(Color(0xFFA78BFA), Color(0xFF6D28D9), StorybookCharacterKind.TEACHER)
                 }
-                drawCartoonPerson(cx, h * 0.40f, scale = 1.15f, shirtColor = shirtCol)
+                drawStorybookCharacter(
+                    cx = cx,
+                    baseY = h * 0.92f,
+                    height = h * 0.78f,
+                    kind = charKind,
+                    shirtTop = shirtTop,
+                    shirtBottom = shirtBottom,
+                    isBlinking = false,
+                    waveAngle = 14f
+                )
             }
 
             QiraatiWordArtKey.HEARTS -> {
-                drawWarmHeart(Offset(w * 0.36f, h * 0.46f), w * 0.20f, Color(0xFFE11D48))
-                drawWarmHeart(Offset(w * 0.66f, h * 0.58f), w * 0.18f, Color(0xFFEC4899))
+                drawGlossyHeart(Offset(w * 0.36f, h * 0.44f), w * 0.22f)
+                drawGlossyHeart(Offset(w * 0.66f, h * 0.58f), w * 0.19f)
             }
 
             QiraatiWordArtKey.THREE -> {
@@ -3692,11 +3195,14 @@ fun QiraatiWordArtCanvas(
             }
 
             QiraatiWordArtKey.IRAQ_FLAG -> {
-                drawLine(Color(0xFF64748B), Offset(w * 0.20f, h * 0.16f), Offset(w * 0.20f, h * 0.86f), 6f, StrokeCap.Round)
-                drawRect(Color(0xFFDC2626), Offset(w * 0.22f, h * 0.20f), Size(w * 0.62f, h * 0.14f))
-                drawRect(Color.White, Offset(w * 0.22f, h * 0.34f), Size(w * 0.62f, h * 0.14f))
-                drawRect(Color(0xFF0F172A), Offset(w * 0.22f, h * 0.48f), Size(w * 0.62f, h * 0.14f))
-                drawLine(Color(0xFF15803D), Offset(w * 0.38f, h * 0.41f), Offset(w * 0.68f, h * 0.41f), 5f, StrokeCap.Round)
+                drawAccurateWavingIraqiFlag(
+                    poleX = w * 0.22f,
+                    topY = h * 0.14f,
+                    bottomY = h * 0.88f,
+                    flagWidth = w * 0.62f,
+                    flagHeight = h * 0.44f,
+                    phase = flagPhase
+                )
             }
 
             QiraatiWordArtKey.BONES -> {

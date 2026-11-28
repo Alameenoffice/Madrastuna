@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -6039,7 +6040,7 @@ fun DeveloperSystemBroadcastBanner(
     dockedUnderHeroWave: Boolean = false,
     onDismiss: (() -> Unit)? = null
 ) {
-    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val cleanDate = remember(dateText) { formatCleanDate(dateText) }
     val resolvedBadge = remember(badgeText) {
         val cleaned = badgeText
@@ -6090,27 +6091,27 @@ fun DeveloperSystemBroadcastBanner(
             colors = listOf(Color(0xFF064E3E), Color(0xFF094245), Color(0xFF0D334C))
         )
         !isDark -> Brush.horizontalGradient(
-            colors = listOf(Color(0xFFE9FBF3), Color(0xFFF6FDF9), Color(0xFFFEF9E7))
+            colors = listOf(Color(0xFFE4F8EF), Color(0xFFF3FCF8), Color(0xFFEAF7F1))
         )
         else -> Brush.horizontalGradient(
-            colors = listOf(Color(0xFF0E2922), Color(0xFF132D27), Color(0xFF1E2920))
+            colors = listOf(Color(0xFF0B2B23), Color(0xFF10372E), Color(0xFF0C2A23))
         )
     }
 
     val badgeBg = when {
         dockedUnderHeroWave -> Color(0xFFF3D58D).copy(alpha = 0.22f)
-        !isDark -> Color(0xFFFEF3C7)
-        else -> Color(0xFFD9A441).copy(alpha = 0.24f)
+        !isDark -> Color(0xFF059669).copy(alpha = 0.12f)
+        else -> Color(0xFF34D399).copy(alpha = 0.18f)
     }
     val badgeBorder = when {
         dockedUnderHeroWave -> Color(0xFFF3D58D).copy(alpha = 0.52f)
-        !isDark -> Color(0xFFF59E0B).copy(alpha = 0.45f)
-        else -> Color(0xFFF59E0B).copy(alpha = 0.42f)
+        !isDark -> Color(0xFF059669).copy(alpha = 0.34f)
+        else -> Color(0xFF34D399).copy(alpha = 0.40f)
     }
     val badgeTextCol = when {
         dockedUnderHeroWave -> Color(0xFFFEF3C7)
-        !isDark -> Color(0xFF92400E)
-        else -> Color(0xFFFDE68A)
+        !isDark -> Color(0xFF065F46)
+        else -> Color(0xFFA7F3D0)
     }
     val textCol = when {
         dockedUnderHeroWave -> Color.White
@@ -6226,12 +6227,13 @@ fun DeveloperSystemBroadcastBanner(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Lightweight transparent-background animated vector emblem (no opaque circle box)
+                // Lightweight transparent-background animated vector emblem (no opaque circle/box)
                 Box(
-                    modifier = Modifier.size(25.dp),
+                    modifier = Modifier.size(26.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     PlatformAnnouncementEmblemCanvas(
+                        onDarkSurface = dockedUnderHeroWave || isDark,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -6465,111 +6467,112 @@ fun DeveloperSystemBroadcastBanner(
 }
 
 /**
- * أيقونة متجهة هندسية لبطاقة «تعميم إدارة المنصة» مرسومة بـ Compose Canvas
- * تعرض شارة منصة زمردية-ذهبية مصقولة مع نبض هالة ذهبية هادئة جداً عبر rememberInfiniteTransition.
+ * أيقونة فيكتور متحركة شفافة الخلفية لشريط «تعميم المنصة» مرسومة بـ Compose Canvas:
+ * موجات إعلان متوسعة ناعمة وجرس/بوق منصة زمردي-ذهبي يندمج مباشرة فوق الخلفية بدون أي صندوق معتم.
  */
 @Composable
 private fun PlatformAnnouncementEmblemCanvas(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onDarkSurface: Boolean = false
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "platform_emblem_halo")
-    val haloScale by infiniteTransition.animateFloat(
-        initialValue = 0.86f,
-        targetValue = 1.12f,
+    val infiniteTransition = rememberInfiniteTransition(label = "platform_emblem_transparent_anim")
+    val ringProgress by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "platform_ring_progress"
+    )
+    val bellSway by infiniteTransition.animateFloat(
+        initialValue = -7f,
+        targetValue = 7f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "halo_scale"
+        label = "platform_bell_sway"
     )
-    val haloAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.14f,
-        targetValue = 0.34f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "halo_alpha"
-    )
+
+    val primaryColor = if (onDarkSurface) Color(0xFFA7F3D0) else Color(0xFF047857)
+    val goldAccent = if (onDarkSurface) Color(0xFFFDE68A) else Color(0xFFD97706)
+    val waveTint = if (onDarkSurface) Color(0xFF6EE7B7) else Color(0xFF059669)
 
     Canvas(modifier = modifier) {
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        val baseR = size.minDimension * 0.42f
+        val cx = size.width * 0.5f
+        val cy = size.height * 0.5f
+        val r = size.minDimension * 0.44f
 
-        // نبض هالة ذهبية خفيفة جداً في الخلفية
+        // موجتان دائريتان شفافتان تتوسعان بنعومة (بدون أي دائرة معتمة في الخلفية)
+        val waveRadius1 = r * (0.58f + 0.52f * ringProgress)
+        val waveAlpha1 = (1f - ringProgress).coerceIn(0f, 1f) * 0.45f
         drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    Color(0xFFF59E0B).copy(alpha = haloAlpha),
-                    Color(0xFFFDE68A).copy(alpha = haloAlpha * 0.45f),
-                    Color.Transparent
+            color = waveTint.copy(alpha = waveAlpha1),
+            radius = waveRadius1,
+            center = Offset(cx, cy),
+            style = Stroke(width = 1.25.dp.toPx())
+        )
+        val p2 = (ringProgress + 0.5f) % 1f
+        val waveRadius2 = r * (0.58f + 0.52f * p2)
+        val waveAlpha2 = (1f - p2).coerceIn(0f, 1f) * 0.34f
+        drawCircle(
+            color = goldAccent.copy(alpha = waveAlpha2),
+            radius = waveRadius2,
+            center = Offset(cx, cy),
+            style = Stroke(width = 1.05.dp.toPx())
+        )
+
+        // جرس منصة هندسي أنيق يتحرك بتأرجح لطيف على خلفية شفافة تماماً
+        rotate(degrees = bellSway, pivot = Offset(cx, cy - r * 0.46f)) {
+            val bellTopY = cy - r * 0.46f
+            val bellBotY = cy + r * 0.28f
+            val bellHalfW = r * 0.48f
+            val bellPath = Path().apply {
+                moveTo(cx, bellTopY)
+                cubicTo(
+                    cx + bellHalfW * 0.80f, bellTopY,
+                    cx + bellHalfW * 0.86f, cy + r * 0.08f,
+                    cx + bellHalfW, bellBotY
+                )
+                lineTo(cx - bellHalfW, bellBotY)
+                cubicTo(
+                    cx - bellHalfW * 0.86f, cy + r * 0.08f,
+                    cx - bellHalfW * 0.80f, bellTopY,
+                    cx, bellTopY
+                )
+                close()
+            }
+            drawPath(
+                path = bellPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        primaryColor.copy(alpha = 0.24f),
+                        goldAccent.copy(alpha = 0.16f)
+                    )
+                )
+            )
+            drawPath(
+                path = bellPath,
+                brush = Brush.linearGradient(
+                    colors = listOf(primaryColor, goldAccent),
+                    start = Offset(cx - bellHalfW, bellTopY),
+                    end = Offset(cx + bellHalfW, bellBotY)
                 ),
-                center = Offset(cx, cy),
-                radius = baseR * 1.45f * haloScale
-            ),
-            radius = baseR * 1.45f * haloScale,
-            center = Offset(cx, cy)
-        )
-
-        // إطار ثماني هندسي رسمي (منصة معتمدة)
-        val octPath = Path()
-        for (i in 0 until 8) {
-            val angle = (22.5 + i * 45.0) * kotlin.math.PI / 180.0
-            val px = cx + (baseR * cos(angle)).toFloat()
-            val py = cy + (baseR * sin(angle)).toFloat()
-            if (i == 0) octPath.moveTo(px, py) else octPath.lineTo(px, py)
+                style = Stroke(width = 1.65.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+            // تاج الجرس العلوي واللسان الذهبي السفلي
+            drawCircle(
+                color = goldAccent,
+                radius = 1.4.dp.toPx(),
+                center = Offset(cx, bellTopY - 1.5.dp.toPx())
+            )
+            drawCircle(
+                color = goldAccent,
+                radius = 1.9.dp.toPx(),
+                center = Offset(cx, cy + r * 0.46f)
+            )
         }
-        octPath.close()
-
-        drawPath(
-            path = octPath,
-            brush = Brush.linearGradient(
-                colors = listOf(Color(0xFF065F46), Color(0xFF047857)),
-                start = Offset(cx - baseR, cy - baseR),
-                end = Offset(cx + baseR, cy + baseR)
-            )
-        )
-        drawPath(
-            path = octPath,
-            brush = Brush.linearGradient(
-                colors = listOf(Color(0xFFFDE68A), Color(0xFFD97706)),
-                start = Offset(cx - baseR, cy - baseR),
-                end = Offset(cx + baseR, cy + baseR)
-            ),
-            style = Stroke(width = 1.5.dp.toPx(), join = StrokeJoin.Round)
-        )
-
-        // رمز جرس/إشعار هندسي نقي داخل الشارة باللون الذهبي
-        val bellTopY = cy - baseR * 0.40f
-        val bellBotY = cy + baseR * 0.24f
-        val bellHalfW = baseR * 0.40f
-        val bellPath = Path().apply {
-            moveTo(cx, bellTopY)
-            cubicTo(
-                cx + bellHalfW * 0.78f, bellTopY,
-                cx + bellHalfW * 0.84f, cy + baseR * 0.06f,
-                cx + bellHalfW, bellBotY
-            )
-            lineTo(cx - bellHalfW, bellBotY)
-            cubicTo(
-                cx - bellHalfW * 0.84f, cy + baseR * 0.06f,
-                cx - bellHalfW * 0.78f, bellTopY,
-                cx, bellTopY
-            )
-            close()
-        }
-        drawPath(
-            path = bellPath,
-            color = Color(0xFFFDE68A),
-            style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-        // نقطة الجرس السفلية الذهبية
-        drawCircle(
-            color = Color(0xFFFBBF24),
-            radius = 1.9.dp.toPx(),
-            center = Offset(cx, cy + baseR * 0.42f)
-        )
     }
 }
 
@@ -7323,7 +7326,7 @@ fun SchoolDynamicAlertsCarouselBanner(
     }
     if (sortedAlerts.isEmpty()) return
 
-    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val haptic = LocalHapticFeedback.current
     var currentIndex by remember { mutableIntStateOf(0) }
     var slideDirection by remember { mutableIntStateOf(1) }

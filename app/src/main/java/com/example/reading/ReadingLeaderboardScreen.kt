@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -174,11 +175,20 @@ fun ReadingLeaderboardScreen(
                     )
                 )
         ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 128.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                OasisStatusBarSafeShield(
+                    backgroundColor = Color(0xFF0284C7),
+                    extraBuffer = 4.dp
+                )
+
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .clipToBounds(),
+                    contentPadding = PaddingValues(bottom = 128.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                 // 1) الترويسة الاحتفالية الطفولية + زر شخصيتي (للطلبة) + زر التحديث
                 item(key = "leaderboard_header") {
                     LeaderboardHeroHeader(
@@ -331,6 +341,7 @@ fun ReadingLeaderboardScreen(
                         }
                     }
                 }
+                }
             }
 
             // 4) شريط "موقعي في الصف" للطلبة أو شريط المتابعة الإشرافية للمدير والكادر
@@ -413,7 +424,6 @@ private fun LeaderboardHeroHeader(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {

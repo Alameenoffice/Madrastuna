@@ -115,9 +115,11 @@ enum class ResolvedUserGender {
 /**
  * دالة موحّدة ودقيقة لتحديد الجنس تُستخدم في جميع الصور الافتراضية بالمنصة
  * (بطاقة الترحيب، الملف الشخصي، القوائم، والبث الصوتي المباشر) بالترتيب الصارم التالي:
- * 1) حقل الجنس الصريح (gender: female / أنثى / انثى / f مقابل male / ذكر / m).
- * 2) الصفة أو اللقب أو الاسم إن حمل تذكيراً أو تأنيثاً صريحاً.
- * 3) نوع المدرسة كمرجع احتياطي للطلبة فقط عند غياب حقل الجنس (مدرسة بنات -> أنثى، مدرسة بنين -> ذكر).
+ * 1) حقل الجنس الصريح في بيانات الحساب (`gender`: ذكر/male مقابل أنثى/female) إن وُجد.
+ * 2) فحص الكلمة الأولى أو اللقب الوظيفي بدقة دون الاعتماد إطلاقاً على التاء المربوطة في نهاية
+ *    الألقاب المؤسسية مثل "مدير المدرسة" أو "إدارة المدرسة" أو "معاون المدرسة":
+ *    ("مدير"، "أستاذ"، "معلم"، "معاون"، "طالب" = ذكر؛ و"مديرة"، "أستاذة"، "معلمة"، "معاونة"، "طالبة" = أنثى).
+ * 3) عند عدم الوضوح، الاستعانة بنوع المدرسة المسجل ("مدرسة بنين" للذكور و"مدرسة بنات" للإناث).
  */
 fun resolveUserGender(
     gender: String?,
@@ -131,11 +133,8 @@ fun resolveUserGender(
 
     val g = gender.orEmpty().trim()
     val gLower = g.lowercase()
-    val titleText = roleOrTitleText.orEmpty().trim()
-    val name = fullName.orEmpty().trim()
-    val combinedTitleAndName = "$titleText $name".trim()
 
-    // 1) Explicit gender field (highest priority)
+    // 1) حقل الجنس الصريح (الأولوية القصوى)
     val isExplicitFemale = g == "أنثى" || g == "انثى" || g == "أنثي" || g == "انثي" ||
         gLower == "female" || gLower == "f" || g.contains("أنثى") || g.contains("انثى")
     val isExplicitMale = g == "ذكر" || gLower == "male" || gLower == "m" || g.contains("ذكر")
@@ -143,42 +142,91 @@ fun resolveUserGender(
     if (isExplicitFemale) return ResolvedUserGender.FEMALE
     if (isExplicitMale) return ResolvedUserGender.MALE
 
-    // 2) Feminine / Masculine role, title, or name markers
-    val femaleRoleMarkers = listOf(
-        "مديرة", "المديرة", "معلمة", "المعلمة", "مدرسة", "المدرسة",
-        "طالبة", "الطالبة", "ولية أمر", "ولية امر", "ولية", "والدة",
-        "أستاذة", "استاذة", "الأستاذة", "الدكتورة", "دكتورة", "السيدة", "سيدة"
+    // تنظيف التشكيل وعلامات الترقيم وتفكيك النص إلى كلمات مستقلة بدون فحص الحرف الأخير من الألقاب المؤسسية
+    fun normalizeArabicToken(raw: String): String {
+        val stripped = raw
+            .replace(Regex("[\u064B-\u065F\u0670\u0640]"), "") // إزالة التشكيل والتطويل
+            .replace('أ', 'ا')
+            .replace('إ', 'ا')
+            .replace('آ', 'ا')
+            .trim()
+        return stripped
+    }
+
+    fun tokenize(text: String): List<String> {
+        return text
+            .replace(Regex("[\\p{Punct}،؛؟/\\\\|\\-–—()\\[\\]«»:]"), " ")
+            .split(Regex("\\s+"))
+            .map { normalizeArabicToken(it) }
+            .filter { it.isNotBlank() }
+    }
+
+    val nameTokens = tokenize(fullName.orEmpty())
+    val titleTokens = tokenize(roleOrTitleText.orEmpty())
+
+    // ألقاب ذكورية صريحة (الكلمة الأولى أو اللقب الوظيفي الدقيق)
+    val explicitMaleTitles = setOf(
+        "مدير", "المدير",
+        "استاذ", "الاستاذ",
+        "معلم", "المعلم",
+        "معاون", "المعاون",
+        "طالب", "الطالب",
+        "مدرس", "المدرس",
+        "سائق", "السائق",
+        "مشرف", "المشرف",
+        "مرشد", "المرشد",
+        "دكتور", "الدكتور",
+        "سيد", "السيد",
+        "مهندس", "المهندس",
+        "اب", "ابو", "والد", "ولي"
     )
-    val isFemaleByTitleOrName = femaleRoleMarkers.any { marker ->
-        combinedTitleAndName.contains(marker)
-    } || name.startsWith("الست ") || name.startsWith("ست ") ||
-        name.startsWith("أم ") || name.startsWith("ام ") ||
-        titleText == "أم" || titleText == "ام"
 
-    if (isFemaleByTitleOrName) return ResolvedUserGender.FEMALE
-
-    val maleRoleMarkers = listOf(
-        "مدير ", "المدير", "معلم ", "المعلم", "مدرس ", "المدرس",
-        "طالب ", "الطالب", "ولي أمر", "ولي امر", "والد ", "سائق", "السائق",
-        "أستاذ ", "استاذ ", "الأستاذ", "الدكتور ", "السيد "
+    // ألقاب أنثوية صريحة (تستثني تماماً كلمة "المدرسة"/"مدرسة" لأنها اسم مؤسسة في "مدير المدرسة" و"إدارة المدرسة")
+    val explicitFemaleTitles = setOf(
+        "مديرة", "المديرة",
+        "استاذة", "الاستاذة",
+        "معلمة", "المعلمة",
+        "معاونة", "المعاونة",
+        "طالبة", "الطالبة",
+        "مشرفة", "المشرفة",
+        "مرشدة", "المرشدة",
+        "دكتورة", "الدكتورة",
+        "سيدة", "السيدة",
+        "مهندسة", "المهندسة",
+        "انسة", "الانسة",
+        "ست", "الست",
+        "ام", "والدة", "ولية"
     )
-    val isMaleByTitleOrName = maleRoleMarkers.any { marker ->
-        combinedTitleAndName.contains(marker)
-    } || name.startsWith("أب ") || name.startsWith("اب ") ||
-        name.startsWith("أبو ") || name.startsWith("ابو ") ||
-        titleText == "أب" || titleText == "اب"
 
-    if (isMaleByTitleOrName) return ResolvedUserGender.MALE
+    // 2) فحص الكلمة الأولى أولاً ثم بقية الألقاب الوظيفية الصريحة في الاسم والصفة
+    val firstWordName = nameTokens.firstOrNull().orEmpty()
+    val firstWordTitle = titleTokens.firstOrNull().orEmpty()
 
-    // 3) School gender type fallback ONLY for students when gender is omitted
-    if (role == UserRole.STUDENT) {
-        val schoolG = schoolGenderType.orEmpty().trim()
-        if (schoolG.contains("بنات") || schoolG.contains("للبنات")) {
-            return ResolvedUserGender.FEMALE
+    if (firstWordName in explicitMaleTitles) return ResolvedUserGender.MALE
+    if (firstWordName in explicitFemaleTitles) return ResolvedUserGender.FEMALE
+    if (firstWordTitle in explicitMaleTitles) return ResolvedUserGender.MALE
+    if (firstWordTitle in explicitFemaleTitles) return ResolvedUserGender.FEMALE
+
+    // فحص وجود لقب وظيفي صريح ضمن الكلمات (مع تجاهل كلمات مثل "إدارة" و"المدرسة" و"مدرسة")
+    val allTokens = nameTokens + titleTokens
+    val firstExplicitMatch = allTokens.firstOrNull { token ->
+        token in explicitMaleTitles || token in explicitFemaleTitles
+    }
+    if (firstExplicitMatch != null) {
+        return if (firstExplicitMatch in explicitFemaleTitles) {
+            ResolvedUserGender.FEMALE
+        } else {
+            ResolvedUserGender.MALE
         }
-        if (schoolG.contains("بنين") || schoolG.contains("للبنين")) {
-            return ResolvedUserGender.MALE
-        }
+    }
+
+    // 3) عند عدم الوضوح (مثل "إدارة المدرسة" أو اسم بدون لقب/جنس محدد): الاستعانة بنوع المدرسة المسجل
+    val schoolG = normalizeArabicToken(schoolGenderType.orEmpty())
+    if (schoolG.contains("بنات") || schoolG.contains("للبنات") || schoolG.contains("اناث")) {
+        return ResolvedUserGender.FEMALE
+    }
+    if (schoolG.contains("بنين") || schoolG.contains("للبنين") || schoolG.contains("ذكور")) {
+        return ResolvedUserGender.MALE
     }
 
     return ResolvedUserGender.MALE

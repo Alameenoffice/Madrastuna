@@ -866,6 +866,10 @@ class ReadingAudioAndProgressEngine(
 
     fun resumeBackgroundAudio() = soundEngine.resumeForLifecycle()
 
+    fun setExternalAudioDucking(active: Boolean) {
+        soundEngine.setVoiceoverSpeaking(active)
+    }
+
     fun playTapPop() {
         soundEngine.playSoftTap()
     }

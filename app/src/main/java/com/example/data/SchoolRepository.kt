@@ -2597,31 +2597,7 @@ class SchoolRepository(context: Context) {
     }
 
     fun parseDeveloperBroadcastsJson(raw: String): List<DeveloperBroadcastItem> {
-        return try {
-            val arr = JSONArray(raw)
-            val list = mutableListOf<DeveloperBroadcastItem>()
-            for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i)
-                list.add(
-                    DeveloperBroadcastItem(
-                        id = o.optString("id"),
-                        title = o.optString("title"),
-                        message = o.optString("message"),
-                        senderName = o.optString("senderName", "إدارة المنصة التقنية").replace("المطور أحمد أبو رسلان", "إدارة المنصة التقنية").replace("أبو رسلان", "").trim().ifBlank { "إدارة المنصة التقنية" },
-                        createdAt = o.optString("createdAt"),
-                        targetSchoolId = o.optString("targetSchoolId", "ALL"),
-                        iconKey = o.optString("iconKey", "BELL").ifBlank { "BELL" },
-                        imageBase64 = o.optString("imageBase64", ""),
-                        imageUrl = o.optString("imageUrl", ""),
-                        isActive = o.optBoolean("isActive", true),
-                        targetRole = o.optString("targetRole", "ALL").ifBlank { "ALL" }
-                    )
-                )
-            }
-            list
-        } catch (_: Exception) {
-            emptyList()
-        }
+        return parseDeveloperBroadcastsPayload(raw)
     }
 
     fun saveDeveloperBroadcasts(items: List<DeveloperBroadcastItem>) {
@@ -2648,6 +2624,7 @@ class SchoolRepository(context: Context) {
                 put("message", InputSanitizer.sanitize(b.message))
                 put("senderName", InputSanitizer.sanitize(b.senderName))
                 put("createdAt", InputSanitizer.sanitize(b.createdAt))
+                put("updatedAt", InputSanitizer.sanitize(b.updatedAt))
                 put("targetSchoolId", b.targetSchoolId)
                 put("iconKey", b.iconKey.ifBlank { "BELL" })
                 put("imageBase64", b.imageBase64)
@@ -4532,6 +4509,222 @@ class SchoolRepository(context: Context) {
         }
     }
 }
+
+/**
+ * محلّل شامل ومرن لجميع صيغ تنبيهات/تعاميم المطور القادمة من `developer_broadcasts_registry`
+ * في Firebase Realtime Database أو Firestore:
+ * - يدعم العنصر الواحد المباشر أو القائمة (JSONArray) أو خريطة السجلات (Map by push key) أو تغليف `payloadJson`.
+ * - يقرأ جميع مسميات الحقول المحتملة:
+ *   النص (`message` / `text` / `content` / `body` / `announcement`)،
+ *   العنوان (`title` / `subject` / `header`)،
+ *   التفعيل (`active` / `isActive` / `enabled` / `isEnabled` / `visible`)،
+ *   الوقت (`updatedAt` / `updated_at` / `timestamp` / `createdAt` / `created_at` / `date`).
+ * - يرتّب السجلات تنازلياً من الأحدث إلى الأقدم لضمان عرض أحدث تعميم نشط فوراً.
+ */
+fun parseDeveloperBroadcastsPayload(raw: String): List<DeveloperBroadcastItem> {
+    val trimmed = raw.trim()
+    if (trimmed.isBlank() || trimmed == "null") return emptyList()
+
+    fun readStringAlias(obj: JSONObject, vararg keys: String): String {
+        for (k in keys) {
+            if (!obj.has(k) || obj.isNull(k)) continue
+            val value = obj.opt(k) ?: continue
+            val str = when (value) {
+                is String -> value.trim()
+                is Number -> value.toString().trim()
+                else -> ""
+            }
+            if (str.isNotBlank() && !str.equals("null", ignoreCase = true)) {
+                return str
+            }
+        }
+        return ""
+    }
+
+    fun readActiveAlias(obj: JSONObject): Boolean {
+        val activeKeys = listOf("active", "isActive", "enabled", "isEnabled", "visible")
+        for (k in activeKeys) {
+            if (!obj.has(k) || obj.isNull(k)) continue
+            return when (val v = obj.opt(k)) {
+                is Boolean -> v
+                is Number -> v.toInt() != 0
+                is String -> {
+                    val s = v.trim().lowercase()
+                    when (s) {
+                        "false", "0", "no", "off", "disabled", "inactive" -> false
+                        else -> true
+                    }
+                }
+                else -> true
+            }
+        }
+        return true
+    }
+
+    fun readSortTimestampMs(obj: JSONObject): Long {
+        val tsKeys = listOf("updatedAt", "updated_at", "modifiedAt", "timestamp", "createdAt", "created_at", "sentAt", "date")
+        for (k in tsKeys) {
+            if (!obj.has(k) || obj.isNull(k)) continue
+            val v = obj.opt(k)
+            when (v) {
+                is Number -> {
+                    val n = v.toLong()
+                    if (n > 0L) return if (n < 10_000_000_000L) n * 1000L else n
+                }
+                is String -> {
+                    val s = v.trim()
+                    val asLong = s.toLongOrNull()
+                    if (asLong != null && asLong > 0L) {
+                        return if (asLong < 10_000_000_000L) asLong * 1000L else asLong
+                    }
+                }
+            }
+        }
+        return 0L
+    }
+
+    fun hasBroadcastContentKeys(obj: JSONObject): Boolean {
+        return obj.has("message") || obj.has("text") || obj.has("content") ||
+            obj.has("body") || obj.has("announcement") || obj.has("title") || obj.has("subject")
+    }
+
+    fun parseSingleObject(o: JSONObject, fallbackId: String = ""): Pair<DeveloperBroadcastItem, Long>? {
+        val rawMessage = readStringAlias(o, "message", "text", "content", "body", "announcement", "description")
+        val rawTitle = readStringAlias(o, "title", "subject", "header", "heading")
+        if (rawTitle.isBlank() && rawMessage.isBlank()) return null
+
+        val isActive = readActiveAlias(o)
+        val createdAtRaw = readStringAlias(o, "createdAt", "created_at", "date", "sentAt", "timestamp")
+        val updatedAtRaw = readStringAlias(o, "updatedAt", "updated_at", "modifiedAt", "timestamp")
+        val effectiveCreatedAt = createdAtRaw.ifBlank { updatedAtRaw }
+        val effectiveUpdatedAt = updatedAtRaw.ifBlank { createdAtRaw }
+
+        val idVal = readStringAlias(o, "id", "broadcastId", "key").ifBlank {
+            fallbackId.ifBlank { "dev_${rawTitle.hashCode()}_${rawMessage.hashCode()}" }
+        }
+        val sender = readStringAlias(o, "senderName", "sender", "author")
+            .replace("المطور أحمد أبو رسلان", "إدارة المنصة التقنية")
+            .replace("أبو رسلان", "")
+            .trim()
+            .ifBlank { "إدارة المنصة التقنية" }
+
+        val targetSchool = readStringAlias(o, "targetSchoolId", "schoolId", "targetSchool").ifBlank { "ALL" }
+        val targetRole = readStringAlias(o, "targetRole", "role", "audience").ifBlank { "ALL" }
+        val iconKey = readStringAlias(o, "iconKey", "icon").ifBlank { "BELL" }
+        val imageBase64 = readStringAlias(o, "imageBase64", "image")
+        val imageUrl = readStringAlias(o, "imageUrl", "photoUrl")
+
+        val item = DeveloperBroadcastItem(
+            id = idVal,
+            title = rawTitle.ifBlank { "تعميم المنصة" },
+            message = rawMessage.ifBlank { rawTitle },
+            senderName = sender,
+            createdAt = effectiveCreatedAt,
+            targetSchoolId = targetSchool,
+            iconKey = iconKey,
+            imageBase64 = imageBase64,
+            imageUrl = imageUrl,
+            isActive = isActive,
+            targetRole = targetRole,
+            updatedAt = effectiveUpdatedAt
+        )
+        return item to readSortTimestampMs(o)
+    }
+
+    val collected = mutableListOf<Pair<DeveloperBroadcastItem, Long>>()
+
+    fun parseJsonArray(arr: JSONArray) {
+        for (i in 0 until arr.length()) {
+            val child = arr.optJSONObject(i) ?: continue
+            parseSingleObject(child, fallbackId = "dev_idx_$i")?.let { collected.add(it) }
+        }
+    }
+
+    fun parseJsonObject(obj: JSONObject, depth: Int = 0) {
+        if (depth > 3) return
+        // 1) Wrapper with payloadJson (string, array, or nested object)
+        if (obj.has("payloadJson") && !obj.isNull("payloadJson") && !hasBroadcastContentKeys(obj)) {
+            when (val payload = obj.opt("payloadJson")) {
+                is String -> {
+                    val pTrim = payload.trim()
+                    if (pTrim.startsWith("[")) {
+                        runCatching { parseJsonArray(JSONArray(pTrim)) }
+                    } else if (pTrim.startsWith("{")) {
+                        runCatching { parseJsonObject(JSONObject(pTrim), depth + 1) }
+                    }
+                    if (collected.isNotEmpty()) return
+                }
+                is JSONArray -> {
+                    parseJsonArray(payload)
+                    if (collected.isNotEmpty()) return
+                }
+                is JSONObject -> {
+                    parseJsonObject(payload, depth + 1)
+                    if (collected.isNotEmpty()) return
+                }
+            }
+        }
+
+        // 2) Wrapper with known list container keys (items / broadcasts / records / data / list)
+        val containerKeys = listOf("items", "broadcasts", "records", "data", "list", "announcements")
+        for (ck in containerKeys) {
+            if (!obj.has(ck) || obj.isNull(ck)) continue
+            when (val nested = obj.opt(ck)) {
+                is JSONArray -> parseJsonArray(nested)
+                is JSONObject -> parseJsonObject(nested, depth + 1)
+            }
+        }
+        if (collected.isNotEmpty()) return
+
+        // 3) Direct single broadcast object
+        if (hasBroadcastContentKeys(obj)) {
+            parseSingleObject(obj, fallbackId = "dev_direct")?.let { collected.add(it) }
+            return
+        }
+
+        // 4) Firebase RTDB map/dictionary of records keyed by push IDs
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val child = obj.optJSONObject(key) ?: continue
+            if (hasBroadcastContentKeys(child)) {
+                parseSingleObject(child, fallbackId = key)?.let { collected.add(it) }
+            } else {
+                parseJsonObject(child, depth + 1)
+            }
+        }
+    }
+
+    return try {
+        when {
+            trimmed.startsWith("[") -> parseJsonArray(JSONArray(trimmed))
+            trimmed.startsWith("{") -> parseJsonObject(JSONObject(trimmed))
+            trimmed.startsWith("\"") -> {
+                // Handle double-encoded JSON string if present
+                val unquoted = JSONArray("[$trimmed]").optString(0, "").trim()
+                if (unquoted.startsWith("[") || unquoted.startsWith("{")) {
+                    return parseDeveloperBroadcastsPayload(unquoted)
+                }
+            }
+        }
+        val hasSortableTs = collected.any { it.second > 0L }
+        val hasDateStrings = collected.any { it.first.updatedAt.isNotBlank() || it.first.createdAt.isNotBlank() }
+        val ordered = when {
+            hasSortableTs -> collected.sortedWith(
+                compareByDescending<Pair<DeveloperBroadcastItem, Long>> { it.second }
+                    .thenByDescending { it.first.updatedAt.ifBlank { it.first.createdAt } }
+            )
+            hasDateStrings -> collected.sortedByDescending {
+                it.first.updatedAt.ifBlank { it.first.createdAt }
+            }
+            else -> collected.reversed()
+        }
+        ordered.map { it.first }
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+
 
 
 

@@ -83,6 +83,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -595,7 +596,7 @@ fun HomeLiveAudioBroadcastCard(
     onOpenHistoryClick: () -> Unit = onJoinClick,
     topOverlapPadding: Dp = 0.dp
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val isLive = room.isLive
     val scope = rememberCoroutineScope()
 

@@ -49,6 +49,8 @@ import com.example.reading.qiraati.NewQiraatiNavHost
 private sealed interface OasisViewMode {
     data object Map : OasisViewMode
     data object NewQiraatiBook : OasisViewMode
+    data object VocabLibrary : OasisViewMode
+    data object ColoringStudio : OasisViewMode
     data object Leaderboard : OasisViewMode
     data class Lesson(val lesson: ReadingLesson) : OasisViewMode
 }
@@ -143,6 +145,8 @@ fun ReadingOasisScreen(
             showAvatarPicker -> showAvatarPicker = false
             viewMode is OasisViewMode.Leaderboard -> viewMode = modeBeforeLeaderboard
             viewMode is OasisViewMode.Lesson -> viewMode = OasisViewMode.Map
+            viewMode is OasisViewMode.VocabLibrary -> viewMode = OasisViewMode.Map
+            viewMode is OasisViewMode.ColoringStudio -> viewMode = OasisViewMode.Map
             viewMode is OasisViewMode.Map -> onClose()
             viewMode is OasisViewMode.NewQiraatiBook -> viewMode = OasisViewMode.Map
         }
@@ -194,6 +198,16 @@ fun ReadingOasisScreen(
                                 engine.playTapPop()
                                 engine.speak("أهلاً بك في كتاب قراءتي الجديدة للصف الأول الابتدائي")
                                 viewMode = OasisViewMode.NewQiraatiBook
+                            },
+                            onOpenVocabLibrary = {
+                                engine.playTapPop()
+                                engine.speak("أهلاً بك في مكتبة المفردات والأصوات!")
+                                viewMode = OasisViewMode.VocabLibrary
+                            },
+                            onOpenColoringStudio = {
+                                engine.playTapPop()
+                                engine.speak("أهلاً بك في مرسم الواحة الإبداعي!")
+                                viewMode = OasisViewMode.ColoringStudio
                             },
                             onOpenAvatarPicker = {
                                 if (isStudentParticipant) {
@@ -253,6 +267,23 @@ fun ReadingOasisScreen(
                                 engine.playTapPop()
                                 viewMode = modeBeforeLeaderboard
                             }
+                        )
+
+                        OasisViewMode.VocabLibrary -> ReadingVocabLibraryScreen(
+                            progress = progress,
+                            isSpeaking = isSpeaking,
+                            engine = engine,
+                            soundSettings = soundSettings,
+                            onOpenSoundSettings = { openSoundSettingsDialog() },
+                            onBackToMap = { viewMode = OasisViewMode.Map }
+                        )
+
+                        OasisViewMode.ColoringStudio -> ReadingColoringStudioScreen(
+                            progress = progress,
+                            engine = engine,
+                            soundSettings = soundSettings,
+                            onOpenSoundSettings = { openSoundSettingsDialog() },
+                            onBackToMap = { viewMode = OasisViewMode.Map }
                         )
 
                         is OasisViewMode.Lesson -> ReadingLessonScreen(

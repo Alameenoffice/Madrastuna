@@ -40,7 +40,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -78,6 +80,8 @@ fun ReadingMapScreen(
     onGreetTap: () -> Unit,
     onBack: () -> Unit,
     onOpenNewQiraati: () -> Unit = {},
+    onOpenVocabLibrary: () -> Unit = {},
+    onOpenColoringStudio: () -> Unit = {},
     onOpenAvatarPicker: () -> Unit = {},
     onOpenLeaderboard: () -> Unit = {},
     soundSettings: ReadingSoundSettings = ReadingSoundSettings(),
@@ -103,17 +107,16 @@ fun ReadingMapScreen(
                 )
             )
     ) {
-        Spacer(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Color(0xFF7DD3FC))
-                .windowInsetsTopHeight(WindowInsets.statusBars)
+        OasisStatusBarSafeShield(
+            backgroundColor = Color(0xFF7DD3FC),
+            extraBuffer = 6.dp
         )
 
         Column(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .clipToBounds()
                 .verticalScroll(scrollState)
                 .navigationBarsPadding()
         ) {
@@ -142,6 +145,14 @@ fun ReadingMapScreen(
                 isGradeOnePriority = defaultStudentLevel == ReadingLevel.LEVEL_1,
                 onOpenNewQiraati = onOpenNewQiraati,
                 onBirdTap = onBirdTap
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // بطاقتا الألعاب الإبداعية: مكتبة المفردات والأصوات + مرسم الواحة الإبداعي
+            OasisPlayfulExtrasRow(
+                onOpenVocabLibrary = onOpenVocabLibrary,
+                onOpenColoringStudio = onOpenColoringStudio
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -316,6 +327,133 @@ private fun NewQiraatiMapEntryBanner(
                             softWrap = false
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OasisPlayfulExtrasRow(
+    onOpenVocabLibrary: () -> Unit,
+    onOpenColoringStudio: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // بطاقة مكتبة المفردات والأصوات + لعبة الشكل وظلّه
+        PlayfulBouncyButton(
+            onClick = onOpenVocabLibrary,
+            backgroundColor = Color(0xFF0EA5E9),
+            shadowColor = Color(0xFF0284C7),
+            cornerRadius = 22.dp,
+            lipDepth = 5.dp,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+            modifier = Modifier.weight(1f),
+            testTagValue = "reading_map_vocab_library_card"
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color.White.copy(alpha = 0.24f),
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        VocabVectorArtCanvas(
+                            itemId = "lion",
+                            isSilhouette = false,
+                            modifier = Modifier.size(40.dp)
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "مكتبة المفردات",
+                        fontFamily = ReadingTajawalFont,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 14.sp,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "أصوات والشكل وظلّه",
+                        fontFamily = ReadingTajawalFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        color = Color.White.copy(alpha = 0.92f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        // بطاقة مرسم الواحة الإبداعي (التلوين وحفظ الإبداع)
+        PlayfulBouncyButton(
+            onClick = onOpenColoringStudio,
+            backgroundColor = Color(0xFFA855F7),
+            shadowColor = Color(0xFF7E22CE),
+            cornerRadius = 22.dp,
+            lipDepth = 5.dp,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+            modifier = Modifier.weight(1f),
+            testTagValue = "reading_map_coloring_studio_card"
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color.White.copy(alpha = 0.24f),
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Canvas(modifier = Modifier.size(38.dp)) {
+                            val w = size.width
+                            val h = size.height
+                            // لوحة ألوان فنية بارزة
+                            drawOval(
+                                color = Color(0xFFFEF3C7),
+                                topLeft = Offset(w * 0.08f, h * 0.16f),
+                                size = Size(w * 0.84f, h * 0.70f)
+                            )
+                            drawCircle(Color(0xFFEF4444), w * 0.10f, Offset(w * 0.30f, h * 0.38f))
+                            drawCircle(Color(0xFFFACC15), w * 0.10f, Offset(w * 0.54f, h * 0.32f))
+                            drawCircle(Color(0xFF22C55E), w * 0.10f, Offset(w * 0.72f, h * 0.46f))
+                            drawCircle(Color(0xFF38BDF8), w * 0.10f, Offset(w * 0.36f, h * 0.62f))
+                            drawCircle(Color(0xFFA855F7), w * 0.09f, Offset(w * 0.64f, h * 0.66f))
+                        }
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "مرسم الواحة",
+                        fontFamily = ReadingTajawalFont,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 14.sp,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "لوّن واربح نجوماً",
+                        fontFamily = ReadingTajawalFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        color = Color.White.copy(alpha = 0.92f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -713,27 +851,10 @@ private fun ReadingMapHeroHeader(
                         }
                     }
 
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = Color.White,
-                        shadowElevation = 6.dp,
-                        modifier = Modifier.testTag("reading_map_stars_badge")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            PlayfulStarIcon(filled = true, modifier = Modifier.size(20.dp))
-                            Text(
-                                text = "$totalStars",
-                                fontFamily = ReadingTajawalFont,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 14.5.sp,
-                                color = ReadingColors.InkDark
-                            )
-                        }
-                    }
+                    ReadingStarCountBadge(
+                        stars = totalStars,
+                        testTagValue = "reading_map_stars_badge"
+                    )
                 }
             }
 

@@ -828,6 +828,10 @@ object FirebaseCloudSync {
         val cleanDoc = InputSanitizer.sanitizeSchoolId(docName)
         if (cleanCollection.isBlank() || cleanDoc.isBlank()) return@withContext null
 
+        if (cleanCollection == FirebaseConfigConstants.COL_DEV_BROADCASTS && cleanDoc == "registry") {
+            return@withContext fetchDeveloperBroadcastsRaw()
+        }
+
         try {
             val firestoreUrl =
                 "https://firestore.googleapis.com/v1/projects/${FirebaseConfigConstants.PROJECT_ID}/databases/(default)/documents/$cleanCollection/$cleanDoc?key=${FirebaseConfigConstants.API_KEY}"
@@ -846,14 +850,179 @@ object FirebaseCloudSync {
                 "${FirebaseConfigConstants.DATABASE_URL}/${cleanCollection}_$cleanDoc.json"
             val response = executeHttpGet(rtdbUrl)
             if (!response.isNullOrBlank() && response != "null") {
-                val root = JSONObject(response)
-                val payload = root.optString("payloadJson", "")
-                if (payload.isNotBlank()) return@withContext payload
+                val trimmed = response.trim()
+                if (trimmed.startsWith("{")) {
+                    val root = JSONObject(trimmed)
+                    val payload = root.optString("payloadJson", "")
+                    if (payload.isNotBlank()) return@withContext payload
+                }
+                return@withContext trimmed
             }
         } catch (_: Exception) {
         }
 
         null
+    }
+
+    /**
+     * Reads `developer_broadcasts_registry` directly from Firebase Realtime Database AND
+     * `developer_broadcasts/registry` from Firestore in parallel, handling every possible schema:
+     * - Wrapper object with `payloadJson` (string, array, or object)
+     * - Direct single broadcast object (`message`/`text`/`content`/`body`, `title`, `active`/`isActive`/`enabled`)
+     * - Firebase push-key map of multiple records or direct JSON array
+     * Selects the freshest valid payload by timestamp, with priority to non-empty RTDB registry data.
+     */
+    suspend fun fetchDeveloperBroadcastsRaw(): String? = withContext(Dispatchers.IO) {
+        data class BroadcastFetchResult(val rawJson: String?, val updatedAtMs: Long, val hasRealContent: Boolean)
+
+        fun extractTimestampFromJson(raw: String): Long {
+            return try {
+                val trimmed = raw.trim()
+                if (trimmed.startsWith("{")) {
+                    val obj = JSONObject(trimmed)
+                    val directTs = obj.optLong("updatedAt", 0L)
+                        .takeIf { it > 0L }
+                        ?: obj.optLong("updated_at", 0L).takeIf { it > 0L }
+                        ?: obj.optLong("timestamp", 0L).takeIf { it > 0L }
+                        ?: obj.optLong("createdAt", 0L).takeIf { it > 0L }
+                        ?: 0L
+                    if (directTs > 0L) return directTs
+                    // Inspect child records if this is a map of broadcasts
+                    var maxChildTs = 0L
+                    val keys = obj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        val child = obj.optJSONObject(k) ?: continue
+                        val cTs = child.optLong("updatedAt", 0L)
+                            .takeIf { it > 0L }
+                            ?: child.optLong("updated_at", 0L).takeIf { it > 0L }
+                            ?: child.optLong("timestamp", 0L).takeIf { it > 0L }
+                            ?: 0L
+                        if (cTs > maxChildTs) maxChildTs = cTs
+                    }
+                    maxChildTs
+                } else 0L
+            } catch (_: Exception) {
+                0L
+            }
+        }
+
+        fun hasNonEmptyBroadcastContent(raw: String?): Boolean {
+            val t = raw?.trim().orEmpty()
+            return t.isNotBlank() && t != "null" && t != "[]" && t != "{}"
+        }
+
+        coroutineScope {
+            val rtdbDeferred = async {
+                try {
+                    val rtdbUrl =
+                        "${FirebaseConfigConstants.DATABASE_URL}/${FirebaseConfigConstants.COL_DEV_BROADCASTS}_registry.json"
+                    val response = executeHttpGet(rtdbUrl)?.trim()
+                    if (!response.isNullOrBlank() && response != "null") {
+                        val wrapperTs = extractTimestampFromJson(response)
+                        // Check if it's a wrapper containing ONLY payloadJson vs direct fields/map
+                        if (response.startsWith("{")) {
+                            val root = JSONObject(response)
+                            val hasDirectBroadcastKeys = root.has("message") || root.has("text") ||
+                                root.has("content") || root.has("body") || root.has("title")
+                            val payloadVal = root.opt("payloadJson")
+                            val payloadStr = when (payloadVal) {
+                                is String -> payloadVal.trim()
+                                is JSONObject -> payloadVal.toString()
+                                is org.json.JSONArray -> payloadVal.toString()
+                                else -> ""
+                            }
+                            if (!hasDirectBroadcastKeys && payloadStr.isNotBlank()) {
+                                BroadcastFetchResult(
+                                    rawJson = payloadStr,
+                                    updatedAtMs = wrapperTs,
+                                    hasRealContent = hasNonEmptyBroadcastContent(payloadStr)
+                                )
+                            } else {
+                                BroadcastFetchResult(
+                                    rawJson = response,
+                                    updatedAtMs = wrapperTs,
+                                    hasRealContent = hasNonEmptyBroadcastContent(response)
+                                )
+                            }
+                        } else {
+                            BroadcastFetchResult(
+                                rawJson = response,
+                                updatedAtMs = wrapperTs,
+                                hasRealContent = hasNonEmptyBroadcastContent(response)
+                            )
+                        }
+                    } else {
+                        BroadcastFetchResult(null, 0L, false)
+                    }
+                } catch (_: Exception) {
+                    BroadcastFetchResult(null, 0L, false)
+                }
+            }
+
+            val firestoreDeferred = async {
+                try {
+                    val firestoreUrl =
+                        "https://firestore.googleapis.com/v1/projects/${FirebaseConfigConstants.PROJECT_ID}/databases/(default)/documents/${FirebaseConfigConstants.COL_DEV_BROADCASTS}/registry?key=${FirebaseConfigConstants.API_KEY}"
+                    val response = executeHttpGet(firestoreUrl)?.trim()
+                    if (!response.isNullOrBlank() && response != "null") {
+                        val root = JSONObject(response)
+                        val fields = root.optJSONObject("fields")
+                        val payload = fields?.optJSONObject("payloadJson")?.optString("stringValue", "")?.trim().orEmpty()
+                        val ts = fields?.optJSONObject("updatedAt")?.optString("integerValue", "0")?.toLongOrNull() ?: 0L
+                        if (payload.isNotBlank()) {
+                            BroadcastFetchResult(
+                                rawJson = payload,
+                                updatedAtMs = ts,
+                                hasRealContent = hasNonEmptyBroadcastContent(payload)
+                            )
+                        } else {
+                            // Also handle direct Firestore fields if developer app wrote direct document fields
+                            val directObj = JSONObject()
+                            fields?.keys()?.forEach { k ->
+                                val fObj = fields.optJSONObject(k)
+                                val v: Any? = when {
+                                    fObj?.has("stringValue") == true -> fObj.optString("stringValue")
+                                    fObj?.has("booleanValue") == true -> fObj.optBoolean("booleanValue")
+                                    fObj?.has("integerValue") == true -> fObj.optString("integerValue").toLongOrNull() ?: fObj.optString("integerValue")
+                                    fObj?.has("doubleValue") == true -> fObj.optDouble("doubleValue")
+                                    else -> null
+                                }
+                                if (v != null) directObj.put(k, v)
+                            }
+                            val directStr = directObj.toString()
+                            if (directObj.length() > 0) {
+                                BroadcastFetchResult(
+                                    rawJson = directStr,
+                                    updatedAtMs = ts,
+                                    hasRealContent = hasNonEmptyBroadcastContent(directStr)
+                                )
+                            } else {
+                                BroadcastFetchResult(null, 0L, false)
+                            }
+                        }
+                    } else {
+                        BroadcastFetchResult(null, 0L, false)
+                    }
+                } catch (_: Exception) {
+                    BroadcastFetchResult(null, 0L, false)
+                }
+            }
+
+            val rtdbRes = rtdbDeferred.await()
+            val fsRes = firestoreDeferred.await()
+
+            when {
+                rtdbRes.hasRealContent && !fsRes.hasRealContent -> rtdbRes.rawJson
+                fsRes.hasRealContent && !rtdbRes.hasRealContent -> fsRes.rawJson
+                rtdbRes.hasRealContent && fsRes.hasRealContent -> {
+                    if (fsRes.updatedAtMs > rtdbRes.updatedAtMs) fsRes.rawJson else rtdbRes.rawJson
+                }
+                !rtdbRes.rawJson.isNullOrBlank() -> rtdbRes.rawJson
+                !fsRes.rawJson.isNullOrBlank() -> fsRes.rawJson
+                else -> null
+            }
+        }
     }
 
     /**
