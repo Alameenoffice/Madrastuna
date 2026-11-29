@@ -2,6 +2,9 @@ package com.example.reading
 
 import android.graphics.DashPathEffect
 import android.graphics.Paint
+import android.graphics.Path as AndroidPath
+import android.graphics.PathMeasure as AndroidPathMeasure
+import android.graphics.Rect
 import android.graphics.Typeface
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -58,6 +61,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -76,6 +80,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.min
 import kotlin.math.sin
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -139,268 +144,160 @@ data class TracingSparkleParticle(
 )
 
 /**
- * مسار إرشادي موحّد (إحداثيات نسبية 0f..1f) تتحرك عليه النجمة الذهبية المضيئة
- * من نقطة البداية الصحيحة باتجاه الكتابة العربية الصحيح (من اليمين إلى اليسار).
- */
-fun guidedStarWaypointsForTarget(
-    targetText: String,
-    customStart: TraceStartPoint?
-): List<Offset> {
-    val trimmed = targetText.trim()
-    val base = extractPrimaryArabicLetter(trimmed)
-
-    // للكلمات أو المقاطع الطويلة: مسار موجي سلس من اليمين إلى اليسار يغطي الحروف بالترتيب
-    if (trimmed.length >= 2) {
-        val sx = (customStart?.xFraction ?: 0.78f).coerceIn(0.62f, 0.86f)
-        val sy = (customStart?.yFraction ?: 0.50f).coerceIn(0.32f, 0.64f)
-        return listOf(
-            Offset(sx, sy),
-            Offset(sx - 0.14f, sy - 0.08f),
-            Offset(sx - 0.28f, sy + 0.05f),
-            Offset(sx - 0.42f, sy - 0.06f),
-            Offset((sx - 0.56f).coerceAtLeast(0.16f), sy + 0.04f)
-        )
-    }
-
-    return when (base) {
-        'ا', 'أ', 'إ', 'آ' -> listOf(
-            Offset(0.50f, 0.22f),
-            Offset(0.50f, 0.40f),
-            Offset(0.50f, 0.60f),
-            Offset(0.50f, 0.78f)
-        )
-        'ب', 'ت', 'ث' -> listOf(
-            Offset(0.73f, 0.45f),
-            Offset(0.72f, 0.62f),
-            Offset(0.50f, 0.65f),
-            Offset(0.28f, 0.62f),
-            Offset(0.27f, 0.45f)
-        )
-        'ج', 'ح', 'خ' -> listOf(
-            Offset(0.36f, 0.34f),
-            Offset(0.58f, 0.34f),
-            Offset(0.66f, 0.42f),
-            Offset(0.42f, 0.56f),
-            Offset(0.46f, 0.74f),
-            Offset(0.66f, 0.76f)
-        )
-        'د', 'ذ' -> listOf(
-            Offset(0.56f, 0.32f),
-            Offset(0.66f, 0.48f),
-            Offset(0.58f, 0.64f),
-            Offset(0.36f, 0.64f)
-        )
-        'ر', 'ز' -> listOf(
-            Offset(0.60f, 0.38f),
-            Offset(0.58f, 0.56f),
-            Offset(0.46f, 0.72f),
-            Offset(0.32f, 0.76f)
-        )
-        'س', 'ش' -> listOf(
-            Offset(0.76f, 0.44f),
-            Offset(0.66f, 0.54f),
-            Offset(0.56f, 0.44f),
-            Offset(0.46f, 0.56f),
-            Offset(0.36f, 0.74f),
-            Offset(0.24f, 0.58f)
-        )
-        'ص', 'ض', 'ط', 'ظ' -> listOf(
-            Offset(0.60f, 0.54f),
-            Offset(0.74f, 0.40f),
-            Offset(0.76f, 0.58f),
-            Offset(0.54f, 0.60f),
-            Offset(0.34f, 0.64f),
-            Offset(0.26f, 0.50f)
-        )
-        'ع', 'غ' -> listOf(
-            Offset(0.60f, 0.32f),
-            Offset(0.44f, 0.38f),
-            Offset(0.56f, 0.50f),
-            Offset(0.38f, 0.64f),
-            Offset(0.50f, 0.78f),
-            Offset(0.66f, 0.74f)
-        )
-        'ف', 'ق', 'و', 'م' -> listOf(
-            Offset(0.60f, 0.36f),
-            Offset(0.70f, 0.44f),
-            Offset(0.62f, 0.54f),
-            Offset(0.44f, 0.64f),
-            Offset(0.28f, 0.60f)
-        )
-        'ك', 'ل' -> listOf(
-            Offset(0.62f, 0.24f),
-            Offset(0.62f, 0.56f),
-            Offset(0.52f, 0.72f),
-            Offset(0.34f, 0.66f),
-            Offset(0.30f, 0.54f)
-        )
-        'ن' -> listOf(
-            Offset(0.68f, 0.44f),
-            Offset(0.64f, 0.68f),
-            Offset(0.48f, 0.74f),
-            Offset(0.32f, 0.64f),
-            Offset(0.32f, 0.44f)
-        )
-        'ه', 'ة' -> listOf(
-            Offset(0.50f, 0.34f),
-            Offset(0.64f, 0.48f),
-            Offset(0.50f, 0.66f),
-            Offset(0.36f, 0.48f),
-            Offset(0.50f, 0.34f)
-        )
-        'ي', 'ى' -> listOf(
-            Offset(0.62f, 0.38f),
-            Offset(0.46f, 0.44f),
-            Offset(0.62f, 0.56f),
-            Offset(0.50f, 0.74f),
-            Offset(0.30f, 0.66f)
-        )
-        else -> {
-            val sx = customStart?.xFraction ?: 0.64f
-            val sy = customStart?.yFraction ?: 0.38f
-            listOf(
-                Offset(sx, sy),
-                Offset(0.50f, 0.56f),
-                Offset(0.32f, 0.60f)
-            )
-        }
-    }
-}
-
-fun samplePointAlongPolyline(points: List<Offset>, t: Float): Offset {
-    if (points.isEmpty()) return Offset(0.5f, 0.5f)
-    if (points.size == 1) return points.first()
-    val clamped = t.coerceIn(0f, 1f)
-    val segLengths = FloatArray(points.size - 1) { i ->
-        hypot(points[i + 1].x - points[i].x, points[i + 1].y - points[i].y)
-    }
-    val totalLen = segLengths.sum().coerceAtLeast(0.0001f)
-    var targetDist = clamped * totalLen
-    for (i in segLengths.indices) {
-        val len = segLengths[i]
-        if (targetDist <= len || i == segLengths.lastIndex) {
-            val localT = if (len > 0.0001f) (targetDist / len).coerceIn(0f, 1f) else 0f
-            return Offset(
-                x = points[i].x + (points[i + 1].x - points[i].x) * localT,
-                y = points[i].y + (points[i + 1].y - points[i].y) * localT
-            )
-        }
-        targetDist -= len
-    }
-    return points.last()
-}
-
-/**
- * يرسم الحرف/الكلمة بمسار منقّط واضح + مسار إرشادي متقطع + نجمة ذهبية مضيئة تتحرك تلقائياً
- * لتُرشد الطفل إلى نقطة البداية واتجاه الكتابة الصحيح.
+ * يرسم الحرف أو الكلمة بمسار منقّط واضح + مسار إرشادي متقطع + نجمة ذهبية مضيئة تتحرك تلقائياً
+ * عبر PathMeasure في منتصف جسم الحرف تماماً:
+ * - للحروف العربية المفردة (جميع الـ 28 حرفاً + أ، إ، آ، ة، ى): يستخدم محرّك ArabicLetterStrokeGuide
+ *   الموحّد (Single Source of Truth) ليرسم القالب المفرّغ المنقّط والتلوين التدريجي خلف الإصبع
+ *   والنقطة الخضراء للبداية مع رقم الخطوة ومسار النجمة من نفس الهندسة 100%.
+ * - للكلمات متعددة الحروف (المستوى الثاني والثالث): يقيس حدود الكلمة بدقة بخط Tajawal ويرسم مسار
+ *   النجمة من اليمين لليسار عبر PathMeasure داخل حدود الكلمة المقاسة فقط دون أي أقواس عشوائية.
  */
 fun DrawScope.drawGuidedDottedLetterAndStar(
     targetText: String,
-    customStart: TraceStartPoint?,
     starProgress: Float,
     pulsePhase: Float,
-    accentColor: Color
+    accentColor: Color,
+    userDrawnPoints: List<Offset> = emptyList(),
+    wordTypeface: Typeface = Typeface.DEFAULT_BOLD
 ) {
-    val fontSizePx = when {
-        targetText.length <= 1 -> size.minDimension * 0.64f
-        targetText.length == 2 -> size.minDimension * 0.46f
-        targetText.length <= 4 -> size.minDimension * 0.33f
-        else -> size.minDimension * 0.25f
+    // 1. الحروف المفردة: محرّك مسارات الحروف العربية الموحّد (تطابق هندسي 100% بلا أي انحراف)
+    val blueprint = ArabicLetterStrokeGuide.blueprintFor(targetText)
+    if (blueprint != null) {
+        with(ArabicLetterStrokeGuide) {
+            drawBlueprintLetterAndAnimatedStar(
+                blueprint = blueprint,
+                starProgress = starProgress,
+                pulsePhase = pulsePhase,
+                accentColor = accentColor,
+                userDrawnPoints = userDrawnPoints
+            )
+        }
+        return
     }
 
-    // 1. رسم الحرف المنقّط (طبقة تعبئة خفيفة جداً + حدود منقّطة واضحة للطفل)
+    // 2. الكلمات متعددة الحروف (المستوى 2 و 3): حساب التخطيط الدقيق بنفس معادلة التقييم
+    val minBoardDim = min(size.width, size.height)
+    var candidateSize = minBoardDim * if (targetText.length <= 2) 0.62f else 0.38f
+    val measurePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = wordTypeface
+        textSize = candidateSize
+        textAlign = Paint.Align.LEFT
+    }
+    val bounds = Rect()
+    measurePaint.getTextBounds(targetText, 0, targetText.length, bounds)
+
+    val maxAllowedW = size.width * 0.82f
+    val maxAllowedH = size.height * 0.72f
+    if (bounds.width() > maxAllowedW && bounds.width() > 0) {
+        candidateSize *= (maxAllowedW / bounds.width().toFloat())
+    }
+    if (bounds.height() > maxAllowedH && bounds.height() > 0) {
+        candidateSize *= (maxAllowedH / bounds.height().toFloat())
+    }
+    measurePaint.textSize = candidateSize
+    measurePaint.getTextBounds(targetText, 0, targetText.length, bounds)
+
+    val drawX = size.width * 0.5f - bounds.exactCenterX()
+    val drawY = size.height * 0.5f - bounds.exactCenterY()
+
+    // رسم الكلمة المنقّطة (تعبئة خفيفة + إطار منقّط واضح مطابق لحدود التقييم)
     drawIntoCanvas { canvas ->
-        val fillPaint = Paint().apply {
-            isAntiAlias = true
-            textAlign = Paint.Align.CENTER
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            color = accentColor.copy(alpha = 0.08f).toArgb()
-            textSize = fontSizePx
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.LEFT
+            typeface = wordTypeface
+            color = accentColor.copy(alpha = 0.09f).toArgb()
+            textSize = candidateSize
             style = Paint.Style.FILL
         }
-        val dottedOutlinePaint = Paint().apply {
-            isAntiAlias = true
-            textAlign = Paint.Align.CENTER
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            color = Color(0xFF64748B).copy(alpha = 0.56f).toArgb()
-            textSize = fontSizePx
+        val dottedOutlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.LEFT
+            typeface = wordTypeface
+            color = Color(0xFF475569).copy(alpha = 0.60f).toArgb()
+            textSize = candidateSize
             style = Paint.Style.STROKE
-            strokeWidth = (fontSizePx * 0.032f).coerceIn(3.5f, 7.5f)
+            strokeWidth = (candidateSize * 0.032f).coerceIn(3.5f, 7f)
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
-            pathEffect = DashPathEffect(floatArrayOf(12f, 11f), 0f)
+            pathEffect = DashPathEffect(floatArrayOf(12f, 10f), 0f)
         }
-        val fm = fillPaint.fontMetrics
-        val baseline = (size.height / 2f) - ((fm.ascent + fm.descent) / 2f)
-        canvas.nativeCanvas.drawText(targetText, size.width / 2f, baseline, fillPaint)
-        canvas.nativeCanvas.drawText(targetText, size.width / 2f, baseline, dottedOutlinePaint)
+        canvas.nativeCanvas.drawText(targetText, drawX, drawY, fillPaint)
+        canvas.nativeCanvas.drawText(targetText, drawX, drawY, dottedOutlinePaint)
     }
 
-    // 2. مسار النجمة الذهبية الإرشادي المتقطع من البداية للنهاية
-    val normWaypoints = guidedStarWaypointsForTarget(targetText, customStart)
-    val pxWaypoints = normWaypoints.map { Offset(it.x * size.width, it.y * size.height) }
+    // مسار PathMeasure إرشادي منضبط تماماً داخل حدود الكلمة المقاسة (من اليمين لليسار)
+    val wordLeft = (drawX + bounds.left).coerceIn(size.width * 0.08f, size.width * 0.86f)
+    val wordRight = (drawX + bounds.right).coerceIn(wordLeft + 24f, size.width * 0.92f)
+    val wordCenterY = (drawY + bounds.exactCenterY()).coerceIn(size.height * 0.25f, size.height * 0.75f)
+    val startX = wordRight - (wordRight - wordLeft) * 0.06f
+    val endX = wordLeft + (wordRight - wordLeft) * 0.06f
+    val ampY = (bounds.height() * 0.12f).coerceAtMost(size.height * 0.05f)
+    val spanX = (startX - endX).coerceAtLeast(16f)
 
-    if (pxWaypoints.size >= 2) {
-        val guidePath = Path().apply {
-            moveTo(pxWaypoints.first().x, pxWaypoints.first().y)
-            for (i in 1 until pxWaypoints.size) {
-                val prev = pxWaypoints[i - 1]
-                val curr = pxWaypoints[i]
-                val mid = Offset((prev.x + curr.x) / 2f, (prev.y + curr.y) / 2f)
-                quadraticTo(prev.x, prev.y, mid.x, mid.y)
-            }
-            lineTo(pxWaypoints.last().x, pxWaypoints.last().y)
-        }
-
-        drawPath(
-            path = guidePath,
-            color = ReadingColors.SunShadow.copy(alpha = 0.28f),
-            style = Stroke(
-                width = 5f,
-                cap = StrokeCap.Round,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 14f), 0f)
-            )
+    val wordAndroidPath = AndroidPath().apply {
+        moveTo(startX, wordCenterY)
+        cubicTo(
+            startX - spanX * 0.25f, wordCenterY - ampY,
+            startX - spanX * 0.50f, wordCenterY + ampY,
+            startX - spanX * 0.66f, wordCenterY
+        )
+        quadTo(
+            startX - spanX * 0.84f, wordCenterY - ampY * 0.65f,
+            endX, wordCenterY
         )
     }
+    val wordComposePath = wordAndroidPath.asComposePath()
 
-    // 3. نقطة البداية المتوهجة
-    val startPx = pxWaypoints.first()
-    val startGlowRadius = 15f + pulsePhase * 7f
+    drawPath(
+        path = wordComposePath,
+        color = ReadingColors.SunShadow.copy(alpha = 0.34f),
+        style = Stroke(
+            width = 4.5f,
+            cap = StrokeCap.Round,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 14f), 0f)
+        )
+    )
+
+    // نقطة البداية الخضراء على الحافة اليمنى للكلمة
+    val startPx = Offset(startX, wordCenterY)
     drawCircle(
         color = ReadingColors.MeadowGreen.copy(alpha = 0.24f),
-        radius = startGlowRadius,
+        radius = 15f + pulsePhase * 7f,
         center = startPx
     )
     drawCircle(
         color = ReadingColors.MeadowGreen,
-        radius = 8.5f,
+        radius = 9f,
         center = startPx
     )
     drawCircle(
         color = Color.White,
-        radius = 3.5f,
+        radius = 3.6f,
         center = startPx
     )
 
-    // 4. أثر الغبار الذهبي خلف النجمة المضيئة
+    // حساب موقع النجمة والغبار الذهبي عبر PathMeasure
+    val pm = AndroidPathMeasure(wordAndroidPath, false)
+    val totalLen = pm.length.coerceAtLeast(1f)
+    val pos = FloatArray(2)
+    val clampedT = starProgress.coerceIn(0f, 1f)
+
     val trailSteps = 6
     for (s in 1..trailSteps) {
-        val trailT = (starProgress - s * 0.045f).coerceAtLeast(0f)
-        if (starProgress > s * 0.045f) {
-            val pt = samplePointAlongPolyline(pxWaypoints, trailT)
-            val alpha = (1f - s.toFloat() / (trailSteps + 1)) * 0.55f
+        val trailT = (clampedT - s * 0.042f)
+        if (trailT > 0f) {
+            pm.getPosTan(trailT * totalLen, pos, null)
+            val alpha = (1f - s.toFloat() / (trailSteps + 1)) * 0.56f
             drawCircle(
                 color = ReadingColors.SunYellow.copy(alpha = alpha),
                 radius = (8f - s * 0.9f).coerceAtLeast(2.5f),
-                center = pt
+                center = Offset(pos[0], pos[1])
             )
         }
     }
 
-    // 5. النجمة الذهبية المضيئة المتحركة
-    val starCenter = samplePointAlongPolyline(pxWaypoints, starProgress)
+    pm.getPosTan(clampedT * totalLen, pos, null)
     drawGlowingGoldenGuideStar(
-        center = starCenter,
+        center = Offset(pos[0], pos[1]),
         outerRadius = 18f + pulsePhase * 3.5f
     )
 }

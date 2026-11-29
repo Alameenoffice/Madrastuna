@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -1021,11 +1022,11 @@ private fun AdventureIslandsPath(
     progress: ReadingProgressState,
     onSelectLesson: (ReadingLesson) -> Unit
 ) {
-    val xFractions = listOf(0.50f, 0.24f, 0.74f, 0.25f, 0.75f, 0.24f, 0.74f, 0.50f)
-    val rowSpacingDp = 176.dp
+    val xFractions = listOf(0.50f, 0.25f, 0.75f, 0.25f, 0.75f, 0.25f, 0.75f, 0.50f)
+    val rowSpacingDp = 196.dp
     val islandDiameterDp = 128.dp
     val topPaddingDp = 24.dp
-    val totalHeightDp = topPaddingDp + rowSpacingDp * lessons.size + 36.dp
+    val totalHeightDp = topPaddingDp + rowSpacingDp * lessons.size + 46.dp
 
     val currentActiveIndex = lessons.indexOfFirst { progress.starsForLesson(it.id) == 0 }
         .let { if (it >= 0) it else 0 }
@@ -1131,7 +1132,7 @@ private fun AdventureIslandsPath(
 
         lessons.forEachIndexed { index, lesson ->
             val frac = xFractions[index % xFractions.size]
-            val cardWidth = 170.dp
+            val cardWidth = 186.dp
             val xOffset = (mapWidth * frac - cardWidth / 2f).coerceIn(0.dp, (mapWidth - cardWidth).coerceAtLeast(0.dp))
             val yOffset = topPaddingDp + rowSpacingDp * index
             val starsEarned = progress.starsForLesson(lesson.id)
@@ -1233,7 +1234,7 @@ private fun AdventureIslandsPath(
                                 LessonMiniIllustrationCanvas(
                                     artType = lesson.artType,
                                     modifier = Modifier
-                                        .size(44.dp)
+                                        .size(50.dp)
                                         .graphicsLayer {
                                             translationY = if (index % 2 == 0) iconBob else -iconBob
                                         }
@@ -1243,12 +1244,12 @@ private fun AdventureIslandsPath(
                                     fontFamily = ReadingTajawalFont,
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = when {
-                                        lesson.letter.length >= 4 -> 18.sp
-                                        lesson.letter.length > 2 -> 22.sp
-                                        else -> 32.sp
+                                        lesson.letter.length >= 4 -> 17.sp
+                                        lesson.letter.length > 2 -> 20.sp
+                                        else -> 30.sp
                                     },
                                     color = Color.White,
-                                    lineHeight = 34.sp,
+                                    lineHeight = 32.sp,
                                     maxLines = 1,
                                     softWrap = false
                                 )
@@ -1284,29 +1285,33 @@ private fun AdventureIslandsPath(
                     shape = RoundedCornerShape(18.dp),
                     color = Color.White,
                     shadowElevation = if (isCurrentIsland) 7.dp else 5.dp,
-                    modifier = Modifier.border(
-                        width = if (isCurrentIsland) 2.2.dp else 1.5.dp,
-                        color = if (isCurrentIsland) ReadingColors.SunYellow else lesson.islandColor.copy(alpha = 0.35f),
-                        shape = RoundedCornerShape(18.dp)
-                    )
+                    modifier = Modifier
+                        .widthIn(min = 124.dp, max = 184.dp)
+                        .border(
+                            width = if (isCurrentIsland) 2.2.dp else 1.5.dp,
+                            color = if (isCurrentIsland) ReadingColors.SunYellow else lesson.islandColor.copy(alpha = 0.35f),
+                            shape = RoundedCornerShape(18.dp)
+                        )
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Text(
                             text = "${lesson.number}. ${lesson.title}",
                             fontFamily = ReadingTajawalFont,
                             fontWeight = FontWeight.ExtraBold,
-                            fontSize = 14.sp,
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp,
                             color = ReadingColors.InkDark,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Visible
                         )
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(3.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(top = 2.dp)
+                            modifier = Modifier.padding(top = 3.dp)
                         ) {
                             for (starIdx in 1..3) {
                                 PlayfulStarIcon(

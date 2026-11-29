@@ -19,6 +19,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -102,7 +103,8 @@ enum class VocabCategory(
 
 private enum class VocabScreenMode(val titleAr: String) {
     EXPLORE("تصفّح وتعلّم"),
-    DISCRIMINATE("لعبة التمييز"),
+    DISCRIMINATE("تمييز الأصوات"),
+    NAME_QUIZ("اختبار الأسماء"),
     SHADOW_DROP("الشكل وظلّه")
 }
 
@@ -110,50 +112,55 @@ data class VocabLibraryItem(
     val id: String,
     val arabicWord: String,
     val spokenWord: String,
-    val soundKey: String,
+    val soundKey: String?,
     val soundLabelAr: String,
+    val questionPrompt: String,
     val category: VocabCategory,
     val cardColor: Color
 )
 
 /**
- * العناصر الـ 20 مربوطة بالأسماء الموحّدة الدقيقة لملفات الأصوات الحقيقية داخل res/raw.
+ * العناصر الـ 20 الكاملة:
+ * - 13 عنصراً ذا صوت طبيعي مميز مربوطة بملفات res/raw عبر soundKey.
+ * - 7 عناصر صامتة (الأرنب، الزرافة، و5 فواكه وخضار) بـ soundKey = null ووسم "استمع للاسم".
+ * - جميع أسئلة questionPrompt نصوص عربية مشكّلة ثابتة بدون أي متغيرات ($) لتوليد ملفات MP3 أوفلاين تلقائياً.
  */
 val oasisVocabLibraryItems: List<VocabLibraryItem> = listOf(
-    // الحيوانات
-    VocabLibraryItem("lion", "أَسَد", "أَسَد", "snd_lion", "صوت الأسد", VocabCategory.ANIMALS, Color(0xFFFFF7ED)),
-    VocabLibraryItem("elephant", "فِيل", "فِيل", "snd_elephant", "صوت الفيل", VocabCategory.ANIMALS, Color(0xFFF3E8FF)),
-    VocabLibraryItem("cat", "قِطَّة", "قِطَّة", "snd_cat", "صوت القطة", VocabCategory.ANIMALS, Color(0xFFFFF1F2)),
-    VocabLibraryItem("rabbit", "أَرْنَب", "أَرْنَب", "snd_rabbit", "صوت الأرنب", VocabCategory.ANIMALS, Color(0xFFFDF2F8)),
-    VocabLibraryItem("giraffe", "زَرَافَة", "زَرَافَة", "snd_giraffe", "صوت الزرافة", VocabCategory.ANIMALS, Color(0xFFFEFCE8)),
-    // الطيور
-    VocabLibraryItem("bird", "عُصْفُور", "عُصْفُور", "snd_bird", "زقزقة العصفور", VocabCategory.BIRDS, Color(0xFFE0F2FE)),
-    VocabLibraryItem("duck", "بَطَّة", "بَطَّة", "snd_duck", "صوت البطة", VocabCategory.BIRDS, Color(0xFFFEF9C3)),
-    VocabLibraryItem("rooster", "دِيك", "دِيك", "snd_rooster", "صياح الديك", VocabCategory.BIRDS, Color(0xFFFFEDD5)),
-    VocabLibraryItem("owl", "بُومَة", "بُومَة", "snd_owl", "صوت البومة", VocabCategory.BIRDS, Color(0xFFF3E8FF)),
-    VocabLibraryItem("parrot", "بَبَّغَاء", "بَبَّغَاء", "snd_parrot", "صوت الببغاء", VocabCategory.BIRDS, Color(0xFFDCFCE7)),
-    // فواكه وخضار
-    VocabLibraryItem("apple", "تُفَّاحَة", "تُفَّاحَة", "snd_apple", "قرمشة التفاحة", VocabCategory.PRODUCE, Color(0xFFFFE4E6)),
-    VocabLibraryItem("banana", "مَوْز", "مَوْز", "snd_banana", "اسمع الكلمة", VocabCategory.PRODUCE, Color(0xFFFEF9C3)),
-    VocabLibraryItem("orange", "بُرْتُقَال", "بُرْتُقَال", "snd_orange", "اسمع الكلمة", VocabCategory.PRODUCE, Color(0xFFFFEDD5)),
-    VocabLibraryItem("carrot", "جَزَر", "جَزَر", "snd_carrot", "قرمشة الجزر", VocabCategory.PRODUCE, Color(0xFFFFF7ED)),
-    VocabLibraryItem("tomato", "طَمَاطِم", "طَمَاطِم", "snd_tomato", "اسمع الكلمة", VocabCategory.PRODUCE, Color(0xFFFEE2E2)),
-    // المواصلات
-    VocabLibraryItem("car", "سَيَّارَة", "سَيَّارَة", "snd_car", "صوت السيارة", VocabCategory.TRANSPORT, Color(0xFFE0F2FE)),
-    VocabLibraryItem("train", "قِطَار", "قِطَار", "snd_train", "صوت القطار", VocabCategory.TRANSPORT, Color(0xFFDCFCE7)),
-    VocabLibraryItem("plane", "طَائِرَة", "طَائِرَة", "snd_plane", "صوت الطائرة", VocabCategory.TRANSPORT, Color(0xFFF3E8FF)),
-    VocabLibraryItem("ship", "سَفِينَة", "سَفِينَة", "snd_ship", "صوت السفينة", VocabCategory.TRANSPORT, Color(0xFFCCFBF1)),
-    VocabLibraryItem("bicycle", "دَرَّاجَة", "دَرَّاجَة", "snd_bicycle", "جرس الدراجة", VocabCategory.TRANSPORT, Color(0xFFFEF3C7))
+    // الحيوانات (3 بصوت واقعي + 2 صامتان)
+    VocabLibraryItem("lion", "أَسَد", "أَسَد", "snd_lion", "صوت الأسد", "أَيْنَ الأَسَد؟", VocabCategory.ANIMALS, Color(0xFFFFF7ED)),
+    VocabLibraryItem("elephant", "فِيل", "فِيل", "snd_elephant", "صوت الفيل", "أَيْنَ الفِيل؟", VocabCategory.ANIMALS, Color(0xFFF3E8FF)),
+    VocabLibraryItem("cat", "قِطَّة", "قِطَّة", "snd_cat", "صوت القطة", "أَيْنَ القِطَّة؟", VocabCategory.ANIMALS, Color(0xFFFFF1F2)),
+    VocabLibraryItem("rabbit", "أَرْنَب", "أَرْنَب", null, "استمع للاسم", "أَيْنَ الأَرْنَب؟", VocabCategory.ANIMALS, Color(0xFFFDF2F8)),
+    VocabLibraryItem("giraffe", "زَرَافَة", "زَرَافَة", null, "استمع للاسم", "أَيْنَ الزَّرَافَة؟", VocabCategory.ANIMALS, Color(0xFFFEFCE8)),
+    // الطيور (5 بصوت واقعي)
+    VocabLibraryItem("bird", "عُصْفُور", "عُصْفُور", "snd_bird", "زقزقة العصفور", "أَيْنَ العُصْفُور؟", VocabCategory.BIRDS, Color(0xFFE0F2FE)),
+    VocabLibraryItem("duck", "بَطَّة", "بَطَّة", "snd_duck", "صوت البطة", "أَيْنَ البَطَّة؟", VocabCategory.BIRDS, Color(0xFFFEF9C3)),
+    VocabLibraryItem("rooster", "دِيك", "دِيك", "snd_rooster", "صياح الديك", "أَيْنَ الدِّيك؟", VocabCategory.BIRDS, Color(0xFFFFEDD5)),
+    VocabLibraryItem("owl", "بُومَة", "بُومَة", "snd_owl", "صوت البومة", "أَيْنَ البُومَة؟", VocabCategory.BIRDS, Color(0xFFF3E8FF)),
+    VocabLibraryItem("parrot", "بَبَّغَاء", "بَبَّغَاء", "snd_parrot", "صوت الببغاء", "أَيْنَ البَبَّغَاء؟", VocabCategory.BIRDS, Color(0xFFDCFCE7)),
+    // فواكه وخضار (5 صامتة — نطق الاسم فقط بصوت آنسة الصف الأوفلاين)
+    VocabLibraryItem("apple", "تُفَّاحَة", "تُفَّاحَة", null, "استمع للاسم", "أَيْنَ التُّفَّاحَة؟", VocabCategory.PRODUCE, Color(0xFFFFE4E6)),
+    VocabLibraryItem("banana", "مَوْز", "مَوْز", null, "استمع للاسم", "أَيْنَ المَوْز؟", VocabCategory.PRODUCE, Color(0xFFFEF9C3)),
+    VocabLibraryItem("orange", "بُرْتُقَال", "بُرْتُقَال", null, "استمع للاسم", "أَيْنَ البُرْتُقَال؟", VocabCategory.PRODUCE, Color(0xFFFFEDD5)),
+    VocabLibraryItem("carrot", "جَزَر", "جَزَر", null, "استمع للاسم", "أَيْنَ الجَزَر؟", VocabCategory.PRODUCE, Color(0xFFFFF7ED)),
+    VocabLibraryItem("tomato", "طَمَاطِم", "طَمَاطِم", null, "استمع للاسم", "أَيْنَ الطَّمَاطِم؟", VocabCategory.PRODUCE, Color(0xFFFEE2E2)),
+    // المواصلات (5 بصوت واقعي)
+    VocabLibraryItem("car", "سَيَّارَة", "سَيَّارَة", "snd_car", "صوت السيارة", "أَيْنَ السَّيَّارَة؟", VocabCategory.TRANSPORT, Color(0xFFE0F2FE)),
+    VocabLibraryItem("train", "قِطَار", "قِطَار", "snd_train", "صوت القطار", "أَيْنَ القِطَار؟", VocabCategory.TRANSPORT, Color(0xFFDCFCE7)),
+    VocabLibraryItem("plane", "طَائِرَة", "طَائِرَة", "snd_plane", "صوت الطائرة", "أَيْنَ الطَّائِرَة؟", VocabCategory.TRANSPORT, Color(0xFFF3E8FF)),
+    VocabLibraryItem("ship", "سَفِينَة", "سَفِينَة", "snd_ship", "صوت السفينة", "أَيْنَ السَّفِينَة؟", VocabCategory.TRANSPORT, Color(0xFFCCFBF1)),
+    VocabLibraryItem("bicycle", "دَرَّاجَة", "دَرَّاجَة", "snd_bicycle", "جرس الدراجة", "أَيْنَ الدَّرَّاجَة؟", VocabCategory.TRANSPORT, Color(0xFFFEF3C7))
 )
 
+/** العناصر الـ 13 ذات الأصوات الطبيعية الحقيقية فقط (مخصصة للعبة تمييز الأصوات). */
+val soundBearingVocabItems: List<VocabLibraryItem> = oasisVocabLibraryItems.filter { it.soundKey != null }
+
 /**
- * مشغّل الأصوات الحقيقية الموحّد (MediaPlayer) لمكتبة المفردات ولعبة التمييز والشكل وظلّه:
- * - يبحث ديناميكياً عن ملف MP3 حقيقي داخل res/raw عبر getIdentifier(soundKey, "raw", packageName)
- *   بدون مراجع ثابتة R.raw.* لضمان نجاح البناء دائماً.
- * - يطبّق Audio Ducking تلقائياً للموسيقى الخلفية ويوقف أي صوت سابق فوراً.
- * - في حال توفر ملف MP3 حقيقي: يشغّله أولاً ثم ينطق الكلمة العربية بوضوح.
- * - في حال عدم وجود الملف بعد: ينطق الكلمة العربية فقط بوضوح (أولوية للتسجيل البشري إن وجد ثم نطق عربي نقي)
- *   بدون أي موجات اصطناعية أو صفير مزيف إطلاقاً.
+ * مشغّل الأصوات الموحّد لمكتبة المفردات:
+ * - يشغّل المؤثرات الصوتية الطبيعية الحقيقية من res/raw عبر MediaPlayer للعناصر الـ 13 فقط.
+ * - يعطي الأولوية المطلقة لصوت آنسة الصف الأوفلاين (filesDir/reading_audio أو assets/reading_audio/{md5_12}.mp3)
+ *   عبر ReadingAudioAndProgressEngine لنطق جميع الكلمات والأسئلة وعبارات التشجيع.
+ * - يستخدم Android TextToSpeech كبديل احتياطي فقط في حال لم يتوفر ملف الـ MP3 بعد، بدون أي موجات اصطناعية إطلاقاً.
  */
 class RealVocabularySoundPlayer(
     context: Context,
@@ -163,7 +170,8 @@ class RealVocabularySoundPlayer(
     private var mediaPlayer: MediaPlayer? = null
     private var arabicTts: TextToSpeech? = null
     private var isTtsReady = false
-    private var pendingWordToSpeak: String? = null
+    private var pendingTtsParts: List<String>? = null
+    private var lastQueuedUtteranceId: String? = null
     private var isReleased = false
 
     private val _isPlayingAudio = MutableStateFlow(false)
@@ -190,7 +198,7 @@ class RealVocabularySoundPlayer(
                         }
 
                         override fun onDone(utteranceId: String?) {
-                            if (mediaPlayer == null) {
+                            if (mediaPlayer == null && (utteranceId == null || utteranceId == lastQueuedUtteranceId)) {
                                 _isPlayingAudio.value = false
                                 engine.setExternalAudioDucking(false)
                             }
@@ -205,9 +213,9 @@ class RealVocabularySoundPlayer(
                         }
                     })
                     isTtsReady = true
-                    pendingWordToSpeak?.let { queued ->
-                        pendingWordToSpeak = null
-                        speakArabicWordClear(queued)
+                    pendingTtsParts?.let { queued ->
+                        pendingTtsParts = null
+                        speakPartsWithTtsFallback(queued)
                     }
                 }
             }
@@ -215,6 +223,8 @@ class RealVocabularySoundPlayer(
     }
 
     fun stopCurrentPlayback() {
+        pendingTtsParts = null
+        lastQueuedUtteranceId = null
         runCatching {
             mediaPlayer?.let { mp ->
                 if (mp.isPlaying) mp.stop()
@@ -229,85 +239,181 @@ class RealVocabularySoundPlayer(
         engine.setExternalAudioDucking(false)
     }
 
+    /**
+     * يشغّل المؤثر الصوتي الحقيقي من res/raw (للعناصر الـ 13 فقط) ثم ينطق الكلمة بصوت آنسة الصف الأوفلاين.
+     * للعناصر الصامتة الـ 7 (soundKey == null): ينطق الاسم فقط بصوت آنسة الصف الأوفلاين بدون أي مؤثر صوتي.
+     */
     fun playItemSoundThenWord(item: VocabLibraryItem, speakWordAfter: Boolean = true) {
         if (isReleased) return
         stopCurrentPlayback()
 
-        val resId = runCatching {
-            appContext.resources.getIdentifier(item.soundKey, "raw", appContext.packageName)
-        }.getOrDefault(0)
+        val rawKey = item.soundKey
+        if (rawKey != null) {
+            val resId = resolveRawSoundResId(rawKey)
+            if (resId != 0) {
+                val created = runCatching { MediaPlayer.create(appContext, resId) }.getOrNull()
+                if (created != null) {
+                    mediaPlayer = created
+                    _isPlayingAudio.value = true
+                    engine.setExternalAudioDucking(true)
 
-        if (resId != 0) {
-            val created = runCatching { MediaPlayer.create(appContext, resId) }.getOrNull()
-            if (created != null) {
-                mediaPlayer = created
-                _isPlayingAudio.value = true
-                engine.setExternalAudioDucking(true)
-
-                created.setOnCompletionListener { mp ->
-                    runCatching { mp.release() }
-                    if (mediaPlayer === mp) mediaPlayer = null
-                    if (speakWordAfter && !isReleased) {
-                        speakArabicWordClear(item.spokenWord)
-                    } else {
-                        _isPlayingAudio.value = false
-                        engine.setExternalAudioDucking(false)
+                    created.setOnCompletionListener { mp ->
+                        runCatching { mp.release() }
+                        if (mediaPlayer === mp) mediaPlayer = null
+                        if (speakWordAfter && !isReleased) {
+                            speakOfflinePriority(item.spokenWord)
+                        } else {
+                            _isPlayingAudio.value = false
+                            engine.setExternalAudioDucking(false)
+                        }
                     }
-                }
-                created.setOnErrorListener { mp, _, _ ->
-                    runCatching { mp.release() }
-                    if (mediaPlayer === mp) mediaPlayer = null
-                    if (speakWordAfter && !isReleased) {
-                        speakArabicWordClear(item.spokenWord)
-                    } else {
-                        _isPlayingAudio.value = false
-                        engine.setExternalAudioDucking(false)
+                    created.setOnErrorListener { mp, _, _ ->
+                        runCatching { mp.release() }
+                        if (mediaPlayer === mp) mediaPlayer = null
+                        if (speakWordAfter && !isReleased) {
+                            speakOfflinePriority(item.spokenWord)
+                        } else {
+                            _isPlayingAudio.value = false
+                            engine.setExternalAudioDucking(false)
+                        }
+                        true
                     }
-                    true
+                    runCatching { created.start() }.onFailure {
+                        runCatching { created.release() }
+                        mediaPlayer = null
+                        if (speakWordAfter) {
+                            speakOfflinePriority(item.spokenWord)
+                        } else {
+                            _isPlayingAudio.value = false
+                            engine.setExternalAudioDucking(false)
+                        }
+                    }
+                    return
                 }
-                runCatching { created.start() }.onFailure {
-                    runCatching { created.release() }
-                    mediaPlayer = null
-                    if (speakWordAfter) speakArabicWordClear(item.spokenWord)
-                }
-                return
             }
         }
 
-        // عدم توفر ملف MP3 حقيقي بعد: نكتفي بنطق الكلمة العربية بوضوح بدون أي صفير أو موجة اصطناعية
         if (speakWordAfter) {
-            speakArabicWordClear(item.spokenWord)
+            speakOfflinePriority(item.spokenWord)
         }
     }
 
-    fun speakArabicWordClear(word: String) {
-        if (isReleased || word.isBlank()) return
-        // أولوية: إن وُجد تسجيل صوتي بشري مخزن في حزمة الواحة لنفس الكلمة نشغّله عبر محرك الواحة
-        if (hasRecordedVoicePackFile(word)) {
-            _isPlayingAudio.value = true
-            engine.speak(word)
+    /**
+     * مخصص للعبة "تمييز الأصوات": يشغّل الصوت الطبيعي الحقيقي من res/raw فقط بدون نطق الاسم أبداً قبل الإجابة.
+     */
+    fun playRealSoundOnly(item: VocabLibraryItem): Boolean {
+        if (isReleased) return false
+        stopCurrentPlayback()
+
+        val rawKey = item.soundKey ?: return false
+        val resId = resolveRawSoundResId(rawKey)
+        if (resId == 0) return false
+
+        val created = runCatching { MediaPlayer.create(appContext, resId) }.getOrNull() ?: return false
+        mediaPlayer = created
+        _isPlayingAudio.value = true
+        engine.setExternalAudioDucking(true)
+
+        created.setOnCompletionListener { mp ->
+            runCatching { mp.release() }
+            if (mediaPlayer === mp) mediaPlayer = null
+            _isPlayingAudio.value = false
+            engine.setExternalAudioDucking(false)
+        }
+        created.setOnErrorListener { mp, _, _ ->
+            runCatching { mp.release() }
+            if (mediaPlayer === mp) mediaPlayer = null
+            _isPlayingAudio.value = false
+            engine.setExternalAudioDucking(false)
+            true
+        }
+        return runCatching {
+            created.start()
+            true
+        }.getOrElse {
+            runCatching { created.release() }
+            mediaPlayer = null
+            _isPlayingAudio.value = false
+            engine.setExternalAudioDucking(false)
+            false
+        }
+    }
+
+    fun hasRealSoundResource(item: VocabLibraryItem): Boolean {
+        val rawKey = item.soundKey ?: return false
+        return resolveRawSoundResId(rawKey) != 0
+    }
+
+    /**
+     * ينطق نصاً واحداً بأولوية كاملة لحزمة صوت آنسة الصف الأوفلاين (assets/reading_audio/<md5>.mp3)،
+     * ولا يلجأ إلى Android TTS إلا كبديل احتياطي إن لم يتوفر الملف بعد.
+     */
+    fun speakOfflinePriority(text: String) {
+        if (isReleased || text.isBlank()) return
+        stopCurrentPlayback()
+        if (hasRecordedVoicePackFile(text)) {
+            engine.speak(text)
             return
         }
-        // وإلا ننطق الكلمة بوضوح عبر محرك النطق العربي (TTS) مع خفض الموسيقى الخلفية
+        speakPartsWithTtsFallback(listOf(text))
+    }
+
+    /**
+     * ينطق سلسلة عبارات متتابعة بأولوية صوت آنسة الصف الأوفلاين (مثل: عبارة تشجيع + اسم العنصر).
+     */
+    fun speakSequenceOfflinePriority(vararg parts: String) {
+        if (isReleased) return
+        val cleaned = parts.map { it.trim() }.filter { it.isNotEmpty() }
+        if (cleaned.isEmpty()) return
+        stopCurrentPlayback()
+        if (cleaned.all { hasRecordedVoicePackFile(it) }) {
+            engine.speakSequence(*cleaned.toTypedArray())
+            return
+        }
+        speakPartsWithTtsFallback(cleaned)
+    }
+
+    fun speakArabicWordClear(word: String) {
+        speakOfflinePriority(word)
+    }
+
+    private fun speakPartsWithTtsFallback(parts: List<String>) {
+        if (isReleased || parts.isEmpty()) return
         val ttsInst = arabicTts
         if (isTtsReady && ttsInst != null) {
             _isPlayingAudio.value = true
             engine.setExternalAudioDucking(true)
             runCatching {
                 ttsInst.stop()
-                ttsInst.speak(word, TextToSpeech.QUEUE_FLUSH, null, "vocab_${System.nanoTime()}")
+                val batchBase = System.nanoTime()
+                parts.forEachIndexed { idx, part ->
+                    val uid = "vocab_${batchBase}_$idx"
+                    if (idx == parts.lastIndex) {
+                        lastQueuedUtteranceId = uid
+                    }
+                    val mode = if (idx == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+                    ttsInst.speak(part, mode, null, uid)
+                }
             }.onFailure {
                 _isPlayingAudio.value = false
                 engine.setExternalAudioDucking(false)
             }
         } else {
-            pendingWordToSpeak = word
-            engine.speak(word)
+            pendingTtsParts = parts
+            if (parts.size == 1) {
+                engine.speak(parts[0])
+            } else {
+                engine.speakSequence(*parts.toTypedArray())
+            }
         }
     }
 
-    private fun hasRecordedVoicePackFile(word: String): Boolean {
-        val fileName = engine.audioFileNameForText(word)
+    private fun resolveRawSoundResId(rawKey: String): Int = runCatching {
+        appContext.resources.getIdentifier(rawKey, "raw", appContext.packageName)
+    }.getOrDefault(0)
+
+    private fun hasRecordedVoicePackFile(text: String): Boolean {
+        val fileName = engine.audioFileNameForText(text)
         val localFile = File(File(appContext.filesDir, "reading_audio"), fileName)
         if (localFile.exists() && localFile.length() > 128L) return true
         return runCatching {
@@ -382,19 +488,24 @@ fun ReadingVocabLibraryScreen(
         }
     }
 
-    fun triggerVocabWin(rewardKey: String, banner: String, item: VocabLibraryItem, playRealSound: Boolean = false) {
+    fun triggerVocabWin(
+        rewardKey: String,
+        banner: String,
+        item: VocabLibraryItem,
+        encouragementPhrase: String? = null
+    ) {
         val awarded = engine.awardStarsOnce(rewardKey, 1)
         if (awarded) {
             engine.playVictoryFanfare()
             celebrationText = banner
         } else {
             engine.playSuccessChime()
-            celebrationText = "أحسنت يا بطل! إجابة رائعة"
+            celebrationText = encouragementPhrase ?: "أحسنت يا بطل!"
         }
-        if (playRealSound) {
-            vocabSoundPlayer.playItemSoundThenWord(item, speakWordAfter = true)
+        if (encouragementPhrase != null) {
+            vocabSoundPlayer.speakSequenceOfflinePriority(encouragementPhrase, item.spokenWord)
         } else {
-            vocabSoundPlayer.speakArabicWordClear(item.spokenWord)
+            vocabSoundPlayer.speakOfflinePriority(item.spokenWord)
         }
         showCelebration = true
     }
@@ -474,7 +585,7 @@ fun ReadingVocabLibraryScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "أصوات واقعية، التمييز والشكل وظلّه",
+                        text = "أصوات واقعية، تمييز، اختبار أسماء وظلّ",
                         fontFamily = ReadingTajawalFont,
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.5.sp,
@@ -511,16 +622,19 @@ fun ReadingVocabLibraryScreen(
                 }
             }
 
-            // شريط تبديل الأوضاع الثلاثة
+            // شريط تبديل الأوضاع الأربعة (مريح بسطر واحد بدون التفاف أو قصّ)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 val modeMeta = listOf(
                     Triple(VocabScreenMode.EXPLORE, ReadingColors.SkyBlue, ReadingColors.SkyBlueShadow),
                     Triple(VocabScreenMode.DISCRIMINATE, ReadingColors.CoralOrange, ReadingColors.CoralShadow),
+                    Triple(VocabScreenMode.NAME_QUIZ, ReadingColors.MeadowGreen, ReadingColors.MeadowShadow),
                     Triple(VocabScreenMode.SHADOW_DROP, ReadingColors.BerryPurple, ReadingColors.BerryShadow)
                 )
                 modeMeta.forEach { (mode, bg, shadow) ->
@@ -535,19 +649,18 @@ fun ReadingVocabLibraryScreen(
                         shadowColor = if (isSelected) shadow else Color(0xFFCBD5E1),
                         cornerRadius = 18.dp,
                         lipDepth = if (isSelected) 4.dp else 3.dp,
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
-                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         testTagValue = "vocab_mode_${mode.name.lowercase()}"
                     ) {
                         Text(
                             text = mode.titleAr,
                             fontFamily = ReadingTajawalFont,
                             fontWeight = FontWeight.ExtraBold,
-                            fontSize = 12.5.sp,
+                            fontSize = 13.sp,
                             color = if (isSelected) Color.White else ReadingColors.InkDark,
                             maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
+                            softWrap = false
                         )
                     }
                 }
@@ -576,6 +689,11 @@ fun ReadingVocabLibraryScreen(
                                 engine.playTapPop()
                                 activeMode = VocabScreenMode.DISCRIMINATE
                             },
+                            onLaunchNameQuiz = {
+                                vocabSoundPlayer.stopCurrentPlayback()
+                                engine.playTapPop()
+                                activeMode = VocabScreenMode.NAME_QUIZ
+                            },
                             onLaunchShadowDrop = {
                                 vocabSoundPlayer.stopCurrentPlayback()
                                 engine.playTapPop()
@@ -587,13 +705,33 @@ fun ReadingVocabLibraryScreen(
                             isAudioPlaying = isSpeaking || isVocabAudioPlaying,
                             engine = engine,
                             vocabSoundPlayer = vocabSoundPlayer,
-                            onRoundWon = { item ->
+                            onRoundWon = { item, encouragement ->
                                 triggerVocabWin(
                                     rewardKey = "vocab_disc_${item.id}",
                                     banner = "ممتاز يا بطل! اخترت (${item.arabicWord}) بنجاح",
                                     item = item,
-                                    playRealSound = true
+                                    encouragementPhrase = encouragement
                                 )
+                            }
+                        )
+
+                        VocabScreenMode.NAME_QUIZ -> VocabNameQuizGameContent(
+                            isAudioPlaying = isSpeaking || isVocabAudioPlaying,
+                            engine = engine,
+                            vocabSoundPlayer = vocabSoundPlayer,
+                            onQuestionWon = { item, encouragement ->
+                                triggerVocabWin(
+                                    rewardKey = "vocab_name_quiz_${item.id}",
+                                    banner = "أحسنت يا بطل! هذه (${item.arabicWord})",
+                                    item = item,
+                                    encouragementPhrase = encouragement
+                                )
+                            },
+                            onMilestoneReached = { completedTotal ->
+                                engine.awardStarsOnce("vocab_name_milestone_$completedTotal", 2)
+                                engine.playVictoryFanfare()
+                                celebrationText = "ممتاز يا بطل! أكملت 5 أسئلة صحيحة بنجاح"
+                                showCelebration = true
                             }
                         )
 
@@ -729,7 +867,7 @@ fun ReadingVocabLibraryScreen(
                                     rewardKey = "vocab_shadow_set_$setIndex",
                                     banner = "رائع يا بطل! طابقت كل الأشكال بظلالها",
                                     item = lastItem,
-                                    playRealSound = false
+                                    encouragementPhrase = "أحسنت يا بطل!"
                                 )
                             }
                         )
@@ -873,6 +1011,7 @@ private fun VocabExploreModeContent(
     onSelectCategory: (VocabCategory) -> Unit,
     vocabSoundPlayer: RealVocabularySoundPlayer,
     onLaunchDiscrimination: () -> Unit,
+    onLaunchNameQuiz: () -> Unit,
     onLaunchShadowDrop: () -> Unit
 ) {
     val categoryItems = remember(selectedCategory) {
@@ -968,7 +1107,7 @@ private fun VocabExploreModeContent(
             }
         }
 
-        // بطاقتان مدمجتان أسفل المكتبة لإطلاق لعبتي التمييز والشكل وظلّه
+        // بطاقات إطلاق الألعاب التفاعلية الثلاث أسفل المكتبة
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -981,7 +1120,7 @@ private fun VocabExploreModeContent(
                 shadowColor = ReadingColors.CoralShadow,
                 cornerRadius = 22.dp,
                 lipDepth = 5.dp,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
                 modifier = Modifier.weight(1f),
                 testTagValue = "vocab_bottom_launch_discrimination"
             ) {
@@ -991,54 +1130,92 @@ private fun VocabExploreModeContent(
                 ) {
                     PlayfulSpeakerIcon(tint = Color.White, isSpeaking = true, modifier = Modifier.size(24.dp))
                     Text(
-                        text = "لعبة التمييز",
+                        text = "تمييز الأصوات",
                         fontFamily = ReadingTajawalFont,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 14.sp,
-                        color = Color.White
+                        color = Color.White,
+                        maxLines = 1
                     )
                     Text(
-                        text = "اسمع واختر الصورة",
+                        text = "أصوات طبيعية حقيقية",
                         fontFamily = ReadingTajawalFont,
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp,
-                        color = Color.White.copy(alpha = 0.92f)
+                        color = Color.White.copy(alpha = 0.92f),
+                        maxLines = 1
                     )
                 }
             }
 
             PlayfulBouncyButton(
-                onClick = onLaunchShadowDrop,
-                backgroundColor = ReadingColors.BerryPurple,
-                shadowColor = ReadingColors.BerryShadow,
+                onClick = onLaunchNameQuiz,
+                backgroundColor = ReadingColors.MeadowGreen,
+                shadowColor = ReadingColors.MeadowShadow,
                 cornerRadius = 22.dp,
                 lipDepth = 5.dp,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
                 modifier = Modifier.weight(1f),
-                testTagValue = "vocab_bottom_launch_shadow_drop"
+                testTagValue = "vocab_bottom_launch_name_quiz"
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    VocabVectorArtCanvas(
-                        itemId = "duck",
-                        isSilhouette = true,
-                        silhouetteColor = Color.White.copy(alpha = 0.92f),
-                        modifier = Modifier.size(26.dp)
+                    PlayfulStarIcon(filled = true, modifier = Modifier.size(24.dp))
+                    Text(
+                        text = "اختبار الأسماء",
+                        fontFamily = ReadingTajawalFont,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 14.sp,
+                        color = Color.White,
+                        maxLines = 1
                     )
+                    Text(
+                        text = "أين الصورة الصحيحة؟",
+                        fontFamily = ReadingTajawalFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        color = Color.White.copy(alpha = 0.92f),
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        PlayfulBouncyButton(
+            onClick = onLaunchShadowDrop,
+            backgroundColor = ReadingColors.BerryPurple,
+            shadowColor = ReadingColors.BerryShadow,
+            cornerRadius = 22.dp,
+            lipDepth = 5.dp,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth(),
+            testTagValue = "vocab_bottom_launch_shadow_drop"
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                VocabVectorArtCanvas(
+                    itemId = "duck",
+                    isSilhouette = true,
+                    silhouetteColor = Color.White.copy(alpha = 0.94f),
+                    modifier = Modifier.size(28.dp)
+                )
+                Column(horizontalAlignment = Alignment.Start) {
                     Text(
                         text = "لعبة الشكل وظلّه",
                         fontFamily = ReadingTajawalFont,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 14.sp,
+                        fontSize = 14.5.sp,
                         color = Color.White
                     )
                     Text(
-                        text = "اسحب الشكل لظلّه",
+                        text = "اسحب كل شكل ملوّن نحو ظلّه المطابق",
                         fontFamily = ReadingTajawalFont,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp,
+                        fontSize = 11.5.sp,
                         color = Color.White.copy(alpha = 0.92f)
                     )
                 }
@@ -1166,7 +1343,8 @@ private fun VocabInteractiveCard(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 2. لعبة التمييز (مرتبطة بالمشغّل الحقيقي + إخفاء الإجابة تماماً + اهتزاز عند الخطأ)
+// 2. لعبة "تمييز الأصوات" (محصورة في العناصر الـ 13 ذات الأصوات الطبيعية الحقيقية فقط)
+//    تشغّل الصوت الطبيعي فقط دون كشف أو نطق اسم العنصر قبل الإجابة!
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
@@ -1174,27 +1352,31 @@ private fun VocabDiscriminationGameContent(
     isAudioPlaying: Boolean,
     engine: ReadingAudioAndProgressEngine,
     vocabSoundPlayer: RealVocabularySoundPlayer,
-    onRoundWon: (VocabLibraryItem) -> Unit
+    onRoundWon: (item: VocabLibraryItem, encouragementPhrase: String) -> Unit
 ) {
     var roundIdx by remember { mutableIntStateOf(0) }
-    val targetItem = remember(roundIdx) {
-        oasisVocabLibraryItems[(roundIdx * 3) % oasisVocabLibraryItems.size]
+    var deckSeed by remember { mutableIntStateOf(0) }
+    val soundDeck = remember(deckSeed) { soundBearingVocabItems.shuffled() }
+    val targetItem = remember(deckSeed, roundIdx) {
+        soundDeck[roundIdx % soundDeck.size]
     }
-    val options = remember(roundIdx) {
-        val distractors = oasisVocabLibraryItems
+    val options = remember(deckSeed, roundIdx) {
+        val distractors = soundBearingVocabItems
             .filter { it.id != targetItem.id }
             .shuffled()
             .take(3)
         (distractors + targetItem).shuffled()
     }
-    var wrongPickedId by remember(roundIdx) { mutableStateOf<String?>(null) }
-    var solved by remember(roundIdx) { mutableStateOf(false) }
-    val wrongCardShake = remember(roundIdx) { Animatable(0f) }
+    var wrongPickedId by remember(deckSeed, roundIdx) { mutableStateOf<String?>(null) }
+    var solved by remember(deckSeed, roundIdx) { mutableStateOf(false) }
+    val hasRawSound = remember(targetItem) { vocabSoundPlayer.hasRealSoundResource(targetItem) }
+    val wrongCardShake = remember(deckSeed, roundIdx) { Animatable(0f) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(roundIdx) {
+    // تشغيل الصوت الطبيعي الحقيقي فقط عند بدء كل جولة (بدون نطق الاسم إطلاقاً قبل الإجابة)
+    LaunchedEffect(deckSeed, roundIdx) {
         delay(260L)
-        vocabSoundPlayer.playItemSoundThenWord(targetItem, speakWordAfter = true)
+        vocabSoundPlayer.playRealSoundOnly(targetItem)
     }
 
     Column(
@@ -1205,7 +1387,7 @@ private fun VocabDiscriminationGameContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // بطاقة الاستماع — تخفي الإجابة تماماً ولا تكتب اسم العنصر على الزر إطلاقاً
+        // بطاقة الاستماع — تخفي الإجابة تماماً ولا تكتب أو تنطق اسم العنصر قبل اختيار الطفل
         Surface(
             shape = RoundedCornerShape(26.dp),
             color = Color.White,
@@ -1221,7 +1403,7 @@ private fun VocabDiscriminationGameContent(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "لعبة التمييز السمعي البصري",
+                    text = "تمييز الأصوات الطبيعية الحقيقية",
                     fontFamily = ReadingTajawalFont,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 16.sp,
@@ -1230,14 +1412,16 @@ private fun VocabDiscriminationGameContent(
                 )
                 PlayfulBouncyButton(
                     onClick = {
-                        vocabSoundPlayer.playItemSoundThenWord(targetItem, speakWordAfter = true)
+                        vocabSoundPlayer.playRealSoundOnly(targetItem)
                     },
                     backgroundColor = ReadingColors.CoralOrange,
                     shadowColor = ReadingColors.CoralShadow,
                     cornerRadius = 24.dp,
                     lipDepth = 5.dp,
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 13.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 54.dp),
                     testTagValue = "vocab_disc_listen_btn"
                 ) {
                     Row(
@@ -1250,7 +1434,7 @@ private fun VocabDiscriminationGameContent(
                             modifier = Modifier.size(26.dp)
                         )
                         Text(
-                            text = "اضغط للاستماع واختر الصورة الصحيحة",
+                            text = "استمع للصوت واختر الصورة الصحيحة",
                             fontFamily = ReadingTajawalFont,
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 15.sp,
@@ -1259,10 +1443,20 @@ private fun VocabDiscriminationGameContent(
                         )
                     }
                 }
+                if (!hasRawSound) {
+                    Text(
+                        text = "ضع ملف الصوت الطبيعي الحقيقي داخل مجلد الأصوات لسماع هذا الصوت",
+                        fontFamily = ReadingTajawalFont,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.5.sp,
+                        color = ReadingColors.InkSoft,
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
         }
 
-        // خيارات الصور الأربعة
+        // خيارات الصور الأربعة (من العناصر الـ 13 ذات الأصوات الحقيقية فقط)
         val rows = remember(options) { options.chunked(2) }
         rows.forEach { row ->
             Row(
@@ -1278,14 +1472,25 @@ private fun VocabDiscriminationGameContent(
                             if (opt.id == targetItem.id) {
                                 solved = true
                                 wrongPickedId = null
-                                onRoundWon(targetItem)
+                                val encouragement = if (roundIdx % 2 == 0) {
+                                    "ممتاز يا بطل!"
+                                } else {
+                                    "أحسنت يا بطل!"
+                                }
+                                onRoundWon(targetItem, encouragement)
                                 scope.launch {
                                     delay(1900L)
-                                    roundIdx++
+                                    if ((roundIdx + 1) % soundDeck.size == 0) {
+                                        roundIdx = 0
+                                        deckSeed++
+                                    } else {
+                                        roundIdx++
+                                    }
                                 }
                             } else {
                                 wrongPickedId = opt.id
                                 engine.playGentleTryAgain()
+                                vocabSoundPlayer.speakOfflinePriority("حاول مرة أخرى يا بطل!")
                                 scope.launch {
                                     wrongCardShake.snapTo(0f)
                                     repeat(3) {

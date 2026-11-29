@@ -20,6 +20,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -1594,30 +1595,40 @@ private fun evaluateLetterTracingWithBitmap(
 
     return try {
         val guideCanvas = AndroidCanvas(guideExactBitmap)
+        val toleranceCanvas = AndroidCanvas(guideToleranceBitmap)
         guideCanvas.save()
         guideCanvas.scale(scaleX, scaleY)
-        val guidePaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-            this.typeface = typeface
-            textSize = layout.textSizePx
-            color = AndroidColor.WHITE
-            style = AndroidPaint.Style.FILL
-        }
-        guideCanvas.drawText(targetText, layout.drawX, layout.drawY, guidePaint)
-        guideCanvas.restore()
-
-        val toleranceCanvas = AndroidCanvas(guideToleranceBitmap)
         toleranceCanvas.save()
         toleranceCanvas.scale(scaleX, scaleY)
-        val tolerancePaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-            this.typeface = typeface
-            textSize = layout.textSizePx
-            color = AndroidColor.WHITE
-            style = AndroidPaint.Style.FILL_AND_STROKE
-            strokeWidth = minBoardDim * if (targetText.length <= 2) 0.14f else 0.12f
-            strokeJoin = AndroidPaint.Join.ROUND
-            strokeCap = AndroidPaint.Cap.ROUND
+
+        val renderedFromBlueprint = ArabicLetterStrokeGuide.renderGuideMasksForEvaluation(
+            targetText = targetText,
+            boardWidth = boardSize.width.toFloat(),
+            boardHeight = boardSize.height.toFloat(),
+            exactCanvas = guideCanvas,
+            toleranceCanvas = toleranceCanvas
+        )
+        if (!renderedFromBlueprint) {
+            val guidePaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                this.typeface = typeface
+                textSize = layout.textSizePx
+                color = AndroidColor.WHITE
+                style = AndroidPaint.Style.FILL
+            }
+            guideCanvas.drawText(targetText, layout.drawX, layout.drawY, guidePaint)
+
+            val tolerancePaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+                this.typeface = typeface
+                textSize = layout.textSizePx
+                color = AndroidColor.WHITE
+                style = AndroidPaint.Style.FILL_AND_STROKE
+                strokeWidth = minBoardDim * if (targetText.length <= 2) 0.14f else 0.12f
+                strokeJoin = AndroidPaint.Join.ROUND
+                strokeCap = AndroidPaint.Cap.ROUND
+            }
+            toleranceCanvas.drawText(targetText, layout.drawX, layout.drawY, tolerancePaint)
         }
-        toleranceCanvas.drawText(targetText, layout.drawX, layout.drawY, tolerancePaint)
+        guideCanvas.restore()
         toleranceCanvas.restore()
 
         fun renderUserStrokes(targetBitmap: Bitmap, strokeWidthPx: Float) {
@@ -1739,7 +1750,6 @@ private fun MagicWritingBoardTab(
 
     var selectedLetterIdx by remember(lesson.id) { mutableIntStateOf(0) }
     val activeTarget = lesson.traceLetters[selectedLetterIdx % lesson.traceLetters.size]
-    val explicitStartPoint = lesson.traceStartPoints[activeTarget]
 
     val crayonColors = remember {
         listOf(
@@ -1790,7 +1800,7 @@ private fun MagicWritingBoardTab(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(2600, easing = FastOutSlowInEasing),
+            animation = tween(3400, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "star_guide_progress"
@@ -1960,13 +1970,18 @@ private fun MagicWritingBoardTab(
                     )
                 }
 
-                // مسار الحرف المنقّط + النجمة الذهبية المضيئة المتحركة تلقائياً
+                // مسار الحرف المنقّط + التلوين التدريجي + النجمة الذهبية المضيئة المتحركة تلقائياً
+                val allUserPoints = buildList {
+                    completedStrokes.forEach { addAll(it.points) }
+                    addAll(activePoints)
+                }
                 drawGuidedDottedLetterAndStar(
                     targetText = activeTarget,
-                    customStart = explicitStartPoint,
                     starProgress = starGuideProgress,
                     pulsePhase = starPulsePhase,
-                    accentColor = selectedColor
+                    accentColor = selectedColor,
+                    userDrawnPoints = allUserPoints,
+                    wordTypeface = tajawalTypeface
                 )
 
                 // خطوط الطفل بامتلاء لوني زاهٍ متدرج

@@ -120,11 +120,6 @@
         android:strokeWidth="2.0"
         android:strokeLineCap="round" />
 
-    <!-- Neat Fatherly Moustache -->
-    <path
-        android:pathData="M70,84 Q80,80.5 90,84 Q86,87.5 80,86 Q74,87.5 70,84 Z"
-        android:fillColor="#FF2D3748" />
-
     <!-- Calm Eyebrows -->
     <path
         android:pathData="M60,61 Q67,58.5 74,60.5"

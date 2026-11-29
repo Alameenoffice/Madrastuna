@@ -144,14 +144,6 @@
         android:strokeWidth="1.8"
         android:strokeLineCap="round" />
 
-    <!-- Lightly Trimmed Dignified Beard & Moustache -->
-    <path
-        android:pathData="M53,78 C55,95 66,105 80,105 C94,105 105,95 107,78 C104,88 94,97 80,97 C66,97 56,88 53,78 Z"
-        android:fillColor="#CC263140" />
-    <path
-        android:pathData="M71,84 Q80,81 89,84 Q85,87 80,86 Q75,87 71,84 Z"
-        android:fillColor="#DD263140" />
-
     <!-- Expressive Eyebrows -->
     <path
         android:pathData="M60,61 Q67,58 74,60"
