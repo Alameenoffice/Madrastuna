@@ -428,7 +428,7 @@ jobs:
                           raw_b64 = inline["data"]
                           mime = inline.get("mimeType") or inline.get("mime_type") or "audio/L16;rate=24000"
                           return base64.b64decode(raw_b64), mime
-                                        raise RuntimeError(f"No audio returned. Response snippet: {str(data)[:220]}")
+
 
           stats = {"created": 0, "custom": 0, "skipped": 0, "failed": 0}
           all_keys_exhausted = False
