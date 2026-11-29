@@ -87,7 +87,8 @@ internal fun DrawScope.drawLevel1IslandArt(
     val w = size.width
     val h = size.height
     val cx = w * 0.50f
-    val floatY = sway * h * 0.022f
+    // تثبيت كامل لأيقونات جزر المستوى الأول في منتصف الدائرة بدون صعود أو نزول عمودي
+    val floatY = 0f
 
     when (artType) {
         // =====================================================================
@@ -535,25 +536,15 @@ internal fun DrawScope.drawLevel1IslandArt(
                 }
             }
 
-            // شارب لطيف مرتب + ابتسامة دافئة
-            val mustache = Path().apply {
-                moveTo(cx, h * (0.55f + floatY))
-                cubicTo(w * 0.44f, h * (0.52f + floatY), w * 0.37f, h * (0.55f + floatY), w * 0.34f, h * (0.59f + floatY))
-                cubicTo(w * 0.41f, h * (0.60f + floatY), w * 0.46f, h * (0.58f + floatY), cx, h * (0.58f + floatY))
-                cubicTo(w * 0.54f, h * (0.58f + floatY), w * 0.59f, h * (0.60f + floatY), w * 0.66f, h * (0.59f + floatY))
-                cubicTo(w * 0.63f, h * (0.55f + floatY), w * 0.56f, h * (0.52f + floatY), cx, h * (0.55f + floatY))
-                close()
-            }
-            drawPath(mustache, color = Color(0xFF1E293B))
-
+            // ابتسامة دافئة ووجه حليق نظيف
             val fatherSmile = Path().apply {
-                moveTo(w * 0.40f, h * (0.62f + floatY))
-                cubicTo(w * 0.46f, h * (0.68f + floatY), w * 0.54f, h * (0.68f + floatY), w * 0.60f, h * (0.62f + floatY))
+                moveTo(w * 0.39f, h * 0.58f)
+                cubicTo(w * 0.45f, h * 0.66f, w * 0.55f, h * 0.66f, w * 0.61f, h * 0.58f)
             }
-            drawPath(fatherSmile, color = Color(0xFFDC2626), style = Stroke(w * 0.040f, cap = StrokeCap.Round))
+            drawPath(fatherSmile, color = Color(0xFFDC2626), style = Stroke(w * 0.042f, cap = StrokeCap.Round))
 
             // قلب صغير متوهج بجانب الأب
-            drawTinyHeart(Offset(w * 0.80f, h * (0.24f - floatY)), w * 0.085f, ReadingColors.CoralOrange)
+            drawTinyHeart(Offset(w * 0.80f, h * 0.24f), w * 0.085f, ReadingColors.CoralOrange)
         }
 
         // =====================================================================
@@ -821,7 +812,8 @@ internal fun DrawScope.drawLevel1IslandArt(
         // 8) وز وز (ز) — وزّة بيضاء قصصية تطفو برشاقة فوق أمواج زرقاء متلألئة
         // =====================================================================
         LessonArtType.WAZ -> {
-            val bobY = sway * h * 0.032f
+            // تثبيت الوزّة داخل الدائرة مع إبقاء تموّج الماء اللطيف في مكانه
+            val bobY = 0f
 
             // قرص مائي سماوي مشرق يعزز تباين الوزة البيضاء فوق الجزيرة الخضراء
             drawCircle(

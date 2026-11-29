@@ -37,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -754,7 +755,12 @@ fun ReadingColoringStudioScreen(
     onBackToMap: () -> Unit
 ) {
     val context = LocalContext.current
+    val coloringScreenToken = remember(engine) { engine.registerActiveScreen() }
     var activeTemplate by remember { mutableStateOf(ColoringTemplate.PALM) }
+
+    DisposableEffect(coloringScreenToken) {
+        onDispose { engine.stopAllOasisAudioOnDispose(coloringScreenToken) }
+    }
     var activeTool by remember { mutableStateOf(ColoringTool.FILL) }
     var selectedColor by remember { mutableStateOf(coloringPaletteColors[3]) }
 
@@ -810,6 +816,7 @@ fun ReadingColoringStudioScreen(
             ) {
                 PlayfulBouncyButton(
                     onClick = {
+                        engine.stopAllOasisAudio()
                         engine.playTapPop()
                         onBackToMap()
                     },

@@ -8,9 +8,6 @@ import android.media.ToneGenerator
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
-import android.speech.tts.Voice
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStreamWriter
@@ -20,8 +17,9 @@ import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlinx.coroutines.CancellableContinuation
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -120,16 +118,13 @@ class ReadingAudioAndProgressEngine(
     private val appContext = context.applicationContext
     private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    private var tts: TextToSpeech? = null
     private var activeMediaPlayer: MediaPlayer? = null
-    private val pendingTtsContinuations = ConcurrentHashMap<String, CancellableContinuation<Unit>>()
     private val inFlightDownloads = ConcurrentHashMap.newKeySet<String>()
+    private val externalAudioStoppers = CopyOnWriteArraySet<() -> Unit>()
+    private val activeScreenToken = AtomicLong(0L)
 
     @Volatile
-    private var isTtsReady = false
-    @Volatile
     private var isReleased = false
-    private var pendingSpeech: String? = null
     private var segmentJob: Job? = null
     private var speakingTimeoutJob: Job? = null
 
@@ -158,9 +153,6 @@ class ReadingAudioAndProgressEngine(
     val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
 
     init {
-        if (ENABLE_ROBOTIC_TTS_FALLBACK) {
-            initTextToSpeech()
-        }
         // ربط حالة النطق بالخفض التلقائي الذكي (Audio Ducking) للموسيقى الخلفية دون المساس بصوت التعليق
         engineScope.launch {
             _isSpeaking.collect { speakingNow ->
@@ -172,143 +164,40 @@ class ReadingAudioAndProgressEngine(
         }
     }
 
-    private fun initTextToSpeech() {
-        runCatching {
-            tts = TextToSpeech(appContext) { status ->
-                if (isReleased) return@TextToSpeech
-                if (status == TextToSpeech.SUCCESS) {
-                    val engine = tts ?: return@TextToSpeech
-                    selectBestArabicVoice(engine)
-                    engine.setSpeechRate(CHILD_SPEECH_RATE)
-                    engine.setPitch(CHILD_SPEECH_PITCH)
-                    engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                        override fun onStart(utteranceId: String?) {}
-                        override fun onDone(utteranceId: String?) {
-                            utteranceId?.let { id ->
-                                pendingTtsContinuations.remove(id)?.let { cont ->
-                                    if (cont.isActive) cont.resume(Unit)
-                                }
-                            }
-                            if (segmentJob?.isActive != true && activeMediaPlayer == null) {
-                                _isSpeaking.value = false
-                            }
-                        }
+    fun registerExternalAudioStopper(stopper: () -> Unit) {
+        externalAudioStoppers.add(stopper)
+    }
 
-                        @Deprecated("Deprecated in Java")
-                        override fun onError(utteranceId: String?) {
-                            utteranceId?.let { id ->
-                                pendingTtsContinuations.remove(id)?.let { cont ->
-                                    if (cont.isActive) cont.resume(Unit)
-                                }
-                            }
-                            if (segmentJob?.isActive != true && activeMediaPlayer == null) {
-                                _isSpeaking.value = false
-                            }
-                        }
+    fun unregisterExternalAudioStopper(stopper: () -> Unit) {
+        externalAudioStoppers.remove(stopper)
+    }
 
-                        override fun onError(utteranceId: String?, errorCode: Int) {
-                            utteranceId?.let { id ->
-                                pendingTtsContinuations.remove(id)?.let { cont ->
-                                    if (cont.isActive) cont.resume(Unit)
-                                }
-                            }
-                            if (segmentJob?.isActive != true && activeMediaPlayer == null) {
-                                _isSpeaking.value = false
-                            }
-                        }
-                    })
-                    isTtsReady = true
-                    val queued = pendingSpeech
-                    if (!queued.isNullOrBlank()) {
-                        pendingSpeech = null
-                        speak(queued)
-                    }
-                }
-            }
+    fun registerActiveScreen(): Long = activeScreenToken.incrementAndGet()
+
+    /**
+     * إيقاف فوري وشامل لجميع الأصوات النشطة في واحة القراءة ومكتبة المفردات وكتاب قراءتي:
+     * يوقف أي MediaPlayer لصوت آنسة الصف الأوفلاين + أي مؤثر طبيعي من res/raw + المهام الصوتية المتتابعة.
+     */
+    fun stopAllOasisAudio() {
+        segmentJob?.cancel()
+        segmentJob = null
+        speakingTimeoutJob?.cancel()
+        speakingTimeoutJob = null
+        stopActiveMediaPlayer()
+        externalAudioStoppers.forEach { stopper ->
+            runCatching { stopper() }
         }
+        _isSpeaking.value = false
+        soundEngine.setVoiceoverSpeaking(false)
     }
 
     /**
-     * يبحث في tts.voices عن أفضل صوت عربي عالي الجودة (يفضّل الأصوات النسائية/الشبابية
-     * الشبكية أو العصبية مثل ar-xa و ar-SA و ar-EG ويستبعد الأصوات الآلية الرديئة).
+     * يوقف الصوت فوراً عند التخلص من الشاشة (DisposableEffect) دون قطع صوت شاشة جديدة دخلت للتو.
      */
-    private fun selectBestArabicVoice(engine: TextToSpeech) {
-        val hasNetwork = isNetworkAvailable()
-        val bestVoice = runCatching {
-            val allVoices = engine.voices.orEmpty()
-            allVoices
-                .filter { voice ->
-                    val lang = voice.locale?.language.orEmpty()
-                    val features = voice.features.orEmpty()
-                    val isInstalled = !features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
-                    val networkOk = !voice.isNetworkConnectionRequired || hasNetwork
-                    lang.equals("ar", ignoreCase = true) && isInstalled && networkOk
-                }
-                .maxByOrNull { voice -> scoreArabicVoice(voice, hasNetwork) }
-        }.getOrNull()
-
-        if (bestVoice != null) {
-            val setRes = runCatching { engine.voice = bestVoice }.isSuccess
-            if (setRes) return
+    fun stopAllOasisAudioOnDispose(screenToken: Long) {
+        if (activeScreenToken.get() <= screenToken) {
+            stopAllOasisAudio()
         }
-
-        val fallbackLocales = listOf(
-            Locale("ar", "SA"),
-            Locale("ar", "EG"),
-            Locale("ar", "IQ"),
-            Locale("ar")
-        )
-        for (loc in fallbackLocales) {
-            val res = engine.setLanguage(loc)
-            if (res != TextToSpeech.LANG_MISSING_DATA && res != TextToSpeech.LANG_NOT_SUPPORTED) {
-                break
-            }
-        }
-    }
-
-    private fun scoreArabicVoice(voice: Voice, hasNetwork: Boolean): Int {
-        val name = voice.name.lowercase(Locale.ROOT)
-        val localeTag = voice.locale?.toLanguageTag().orEmpty().lowercase(Locale.ROOT)
-        var score = 0
-
-        // تقييم جودة الصوت من النظام
-        score += when {
-            voice.quality >= Voice.QUALITY_VERY_HIGH -> 130
-            voice.quality >= Voice.QUALITY_HIGH -> 105
-            voice.quality >= Voice.QUALITY_NORMAL -> 45
-            else -> -90
-        }
-
-        // تفضيل الأصوات العصبية/الشبكية عالية الجودة عند توفر الاتصال
-        if (name.contains("network") || name.contains("wavenet") || name.contains("neural")) {
-            score += if (hasNetwork) 55 else -40
-        }
-        if (name.contains("local") && voice.quality >= Voice.QUALITY_HIGH) {
-            score += 35
-        }
-
-        // تفضيل نطاقات ar-xa و ar-SA و ar-EG المعروفة بجودتها العالية
-        if (name.contains("ar-xa") || localeTag.startsWith("ar-xa")) score += 40
-        if (localeTag.startsWith("ar-sa") || name.contains("ar-sa")) score += 32
-        if (localeTag.startsWith("ar-eg") || name.contains("ar-eg")) score += 28
-        if (localeTag.startsWith("ar-iq")) score += 24
-
-        // تفضيل الأصوات النسائية/الشبابية اللطيفة المناسبة للأطفال (مثل ar-xa-x-arz / ard / arf)
-        val warmFemaleHints = listOf(
-            "arz", "ard", "arf", "arc", "female", "woman", "girl",
-            "sara", "salma", "leila", "laila", "mariam", "hoda", "zeina", "f0", "w0"
-        )
-        if (warmFemaleHints.any { name.contains(it) }) {
-            score += 35
-        }
-
-        // استبعاد الأصوات الآلية أو الرديئة القديمة
-        val roboticHints = listOf("espeak", "pico", "classic", "low", "robot", "compact", "male", "arm", "arn")
-        if (roboticHints.any { name.contains(it) }) {
-            score -= 65
-        }
-
-        return score
     }
 
     private fun isNetworkAvailable(): Boolean {
@@ -326,35 +215,42 @@ class ReadingAudioAndProgressEngine(
         }.getOrDefault(false)
     }
 
+
+
     /**
      * توليد اسم الملف الصوتي الموحّد (أول 12 حرفاً صغيراً من بصمة MD5 + ".mp3").
      */
     fun audioFileNameForText(text: String): String = Companion.audioFileNameForText(text)
 
     /**
-     * يشغّل الصوت الحقيقي المطابق للنص من حزمة الـ MP3 بالأولوية:
+     * يشغّل الصوت الحقيقي المطابق للنص من حزمة الـ MP3 الأوفلاين حصراً بدون أي Android TTS:
      * (أ) filesDir/reading_audio/{fileName}
      * (ب) assets/reading_audio/{fileName} (مع فك ضغط تلقائي لمرة واحدة في cacheDir/reading_audio/)
-     * (ج) إذا لم يُعثر على ملف مطابق للنص الكامل، يفحص وجود علامات الترقيم (، أو : أو . أو ! أو ؟)
-     *     ويقّسم النص لتشغيل كل جزء عبر ملفه الصوتي بالترتيب عبر speakSequence.
-     * (د) تحميل تلقائي في الخلفية لمرة واحدة (إذا تم ضبط remoteVoiceBaseUrl)
-     * (هـ) لا يعمل TextToSpeech الآلي مطلقاً طالما ENABLE_ROBOTIC_TTS_FALLBACK = false.
+     * (ج) معالجة التطويل (مثل هـ -> ه) وتقسيم العبارات المركّبة عند علامات الترقيم (، : . ! ؟).
      */
     fun speak(text: String, audioKey: String? = null) {
         if (isReleased) return
         val cleaned = normalizeTextForAudio(text)
         if (cleaned.isEmpty()) return
 
-        segmentJob?.cancel()
-        speakingTimeoutJob?.cancel()
-        stopActiveMediaPlayer()
-        runCatching { tts?.stop() }
+        stopAllOasisAudio()
 
         val md5FileName = audioFileNameForText(cleaned)
         val resolvedLegacyKey = audioKey?.takeIf { it.isNotBlank() } ?: mapTextToAudioKey(cleaned)
 
         if (playMp3Priority(fileName = md5FileName, legacyAudioKey = resolvedLegacyKey)) {
             return
+        }
+
+        val strippedTatweel = cleaned.replace("\u0640", "").trim()
+        if (strippedTatweel.isNotEmpty() && strippedTatweel != cleaned) {
+            if (playMp3Priority(
+                    fileName = audioFileNameForText(strippedTatweel),
+                    legacyAudioKey = mapTextToAudioKey(strippedTatweel)
+                )
+            ) {
+                return
+            }
         }
 
         // إذا لم يُعثر على ملف MP3 مطابق للنص الكامل، قسّم النص عند علامات الترقيم وشغّل كل جزء بالترتيب
@@ -366,11 +262,6 @@ class ReadingAudioAndProgressEngine(
 
         // تحميل اختياري لمرة واحدة في الخلفية ليعمل بدون إنترنت لاحقاً
         scheduleBackgroundVoiceDownload(md5FileName)
-
-        // إيقاف تام للصوت الآلي عندما يكون ENABLE_ROBOTIC_TTS_FALLBACK = false
-        if (ENABLE_ROBOTIC_TTS_FALLBACK) {
-            speakWithTtsFallback(cleaned)
-        }
     }
 
     /**
@@ -384,10 +275,7 @@ class ReadingAudioAndProgressEngine(
             .filter { it.isNotEmpty() }
         if (cleanedParts.isEmpty()) return
 
-        segmentJob?.cancel()
-        speakingTimeoutJob?.cancel()
-        stopActiveMediaPlayer()
-        runCatching { tts?.stop() }
+        stopAllOasisAudio()
 
         segmentJob = engineScope.launch {
             _isSpeaking.value = true
@@ -434,10 +322,7 @@ class ReadingAudioAndProgressEngine(
             onFinished()
             return
         }
-        segmentJob?.cancel()
-        speakingTimeoutJob?.cancel()
-        stopActiveMediaPlayer()
-        runCatching { tts?.stop() }
+        stopAllOasisAudio()
 
         segmentJob = engineScope.launch {
             _isSpeaking.value = true
@@ -492,12 +377,19 @@ class ReadingAudioAndProgressEngine(
     }
 
     /**
-     * يشغّل نصاً واحداً عبر MP3؛ وإن لم يوجد ملف كامل وكان يحتوي على علامات ترقيم (، : . ! ؟)
-     * يقسمه ويشغّل كل جزء عبر ملفه الصوتي بالتتابع مع فاصل 120ms.
+     * يشغّل نصاً واحداً عبر MP3 الأوفلاين حصراً؛ وإن لم يوجد ملف كامل يعالج التطويل أو
+     * يقسم النص عند علامات الترقيم (، : . ! ؟) ويشغّل كل جزء بالتتابع.
      */
     private suspend fun playTextOrSplitPunctuationAndAwait(cleanedText: String): Boolean {
         if (playSingleMp3AndAwait(cleanedText)) {
             return true
+        }
+
+        val strippedTatweel = cleanedText.replace("\u0640", "").trim()
+        if (strippedTatweel.isNotEmpty() && strippedTatweel != cleanedText) {
+            if (playSingleMp3AndAwait(strippedTatweel)) {
+                return true
+            }
         }
 
         val subParts = splitByPunctuation(cleanedText)
@@ -516,13 +408,7 @@ class ReadingAudioAndProgressEngine(
         }
 
         scheduleBackgroundVoiceDownload(audioFileNameForText(cleanedText))
-
-        if (!ENABLE_ROBOTIC_TTS_FALLBACK) {
-            return false
-        }
-
-        playWithTtsAndAwait(cleanedText)
-        return true
+        return false
     }
 
     /**
@@ -565,58 +451,6 @@ class ReadingAudioAndProgressEngine(
             return true
         }
         return false
-    }
-
-    private suspend fun playWithTtsAndAwait(cleanedText: String) {
-        if (!ENABLE_ROBOTIC_TTS_FALLBACK) return
-        if (!isTtsReady || tts == null) {
-            delay((cleanedText.length * 85L).coerceIn(450L, 1400L))
-            return
-        }
-
-        val utteranceId = "seq_tts_${System.nanoTime()}"
-        val estimatedTimeout = (cleanedText.length * 140L + 900L).coerceIn(1400L, 6500L)
-        withTimeoutOrNull(estimatedTimeout) {
-            suspendCancellableCoroutine<Unit> { cont ->
-                pendingTtsContinuations[utteranceId] = cont
-                cont.invokeOnCancellation {
-                    pendingTtsContinuations.remove(utteranceId)
-                    runCatching { tts?.stop() }
-                }
-                val queuedOk = runCatching {
-                    tts?.setSpeechRate(CHILD_SPEECH_RATE)
-                    tts?.setPitch(CHILD_SPEECH_PITCH)
-                    tts?.speak(cleanedText, TextToSpeech.QUEUE_FLUSH, null, utteranceId) == TextToSpeech.SUCCESS
-                }.getOrDefault(false)
-                if (!queuedOk) {
-                    pendingTtsContinuations.remove(utteranceId)
-                    if (cont.isActive) cont.resume(Unit)
-                }
-            }
-        }
-    }
-
-    private fun speakWithTtsFallback(cleanedText: String) {
-        if (!ENABLE_ROBOTIC_TTS_FALLBACK) return
-        if (!isTtsReady) {
-            pendingSpeech = cleanedText
-            return
-        }
-        runCatching {
-            val utteranceId = "reading_utterance_${System.nanoTime()}"
-            _isSpeaking.value = true
-            tts?.setSpeechRate(CHILD_SPEECH_RATE)
-            tts?.setPitch(CHILD_SPEECH_PITCH)
-            tts?.speak(cleanedText, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
-            speakingTimeoutJob?.cancel()
-            speakingTimeoutJob = engineScope.launch {
-                val estimatedMs = (cleanedText.length * 95L + 400L).coerceIn(700L, 4500L)
-                delay(estimatedMs)
-                if (activeMediaPlayer == null && segmentJob?.isActive != true) {
-                    _isSpeaking.value = false
-                }
-            }
-        }
     }
 
     /**
@@ -1101,25 +935,9 @@ class ReadingAudioAndProgressEngine(
 
     fun release() {
         isReleased = true
-        segmentJob?.cancel()
-        segmentJob = null
-        speakingTimeoutJob?.cancel()
-        speakingTimeoutJob = null
-        pendingTtsContinuations.values.forEach { cont ->
-            runCatching { if (cont.isActive) cont.cancel() }
-        }
-        pendingTtsContinuations.clear()
+        stopAllOasisAudio()
+        externalAudioStoppers.clear()
         inFlightDownloads.clear()
-        stopActiveMediaPlayer()
-        runCatching {
-            tts?.setOnUtteranceProgressListener(null)
-            tts?.stop()
-            tts?.shutdown()
-        }
-        tts = null
-        isTtsReady = false
-        pendingSpeech = null
-        _isSpeaking.value = false
         runCatching {
             soundEngine.release()
         }
@@ -1127,9 +945,6 @@ class ReadingAudioAndProgressEngine(
     }
 
     companion object {
-        private const val ENABLE_ROBOTIC_TTS_FALLBACK = false
-        private const val CHILD_SPEECH_RATE = 0.86f
-        private const val CHILD_SPEECH_PITCH = 1.22f
         private const val SEQUENCE_PAUSE_MS = 120L
         private const val SYLLABLE_PAUSE_MS = 180L
         private const val MIN_VALID_MP3_BYTES = 128L

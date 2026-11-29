@@ -112,6 +112,22 @@ fun extractPrimaryArabicLetter(rawText: String): Char {
 fun resolveArabicLetterForms(rawTarget: String): ArabicLetterForms {
     val ch = extractPrimaryArabicLetter(rawTarget)
     val base = ch.toString()
+    if (ch == 'ء') {
+        return ArabicLetterForms(
+            baseLetter = "ء",
+            initialForm = "أ",
+            medialForm = "ـئـ",
+            finalForm = "ء"
+        )
+    }
+    if (ch == 'ة') {
+        return ArabicLetterForms(
+            baseLetter = "ة",
+            initialForm = "تـ",
+            medialForm = "ـتـ",
+            finalForm = "ـة"
+        )
+    }
     return if (ch in nonConnectingArabicLetters) {
         ArabicLetterForms(
             baseLetter = base,
@@ -144,162 +160,29 @@ data class TracingSparkleParticle(
 )
 
 /**
- * يرسم الحرف أو الكلمة بمسار منقّط واضح + مسار إرشادي متقطع + نجمة ذهبية مضيئة تتحرك تلقائياً
- * عبر PathMeasure في منتصف جسم الحرف تماماً:
- * - للحروف العربية المفردة (جميع الـ 28 حرفاً + أ، إ، آ، ة، ى): يستخدم محرّك ArabicLetterStrokeGuide
- *   الموحّد (Single Source of Truth) ليرسم القالب المفرّغ المنقّط والتلوين التدريجي خلف الإصبع
- *   والنقطة الخضراء للبداية مع رقم الخطوة ومسار النجمة من نفس الهندسة 100%.
- * - للكلمات متعددة الحروف (المستوى الثاني والثالث): يقيس حدود الكلمة بدقة بخط Tajawal ويرسم مسار
- *   النجمة من اليمين لليسار عبر PathMeasure داخل حدود الكلمة المقاسة فقط دون أي أقواس عشوائية.
+ * يرسم الحرف العربي المفرد بمسار منقّط واضح مفرّغ + مسار إرشادي متقطع + نجمة ذهبية مضيئة تتحرك تلقائياً
+ * عبر PathMeasure في منتصف جسم الحرف تماماً باستخدام محرّك ArabicLetterStrokeGuide الموحّد
+ * لجميع الحروف العربية الـ 28 بالإضافة إلى (ة، ء، أ، إ، آ، ى).
  */
 fun DrawScope.drawGuidedDottedLetterAndStar(
     targetText: String,
     starProgress: Float,
     pulsePhase: Float,
     accentColor: Color,
-    userDrawnPoints: List<Offset> = emptyList(),
-    wordTypeface: Typeface = Typeface.DEFAULT_BOLD
+    userDrawnPoints: List<Offset> = emptyList()
 ) {
-    // 1. الحروف المفردة: محرّك مسارات الحروف العربية الموحّد (تطابق هندسي 100% بلا أي انحراف)
     val blueprint = ArabicLetterStrokeGuide.blueprintFor(targetText)
-    if (blueprint != null) {
-        with(ArabicLetterStrokeGuide) {
-            drawBlueprintLetterAndAnimatedStar(
-                blueprint = blueprint,
-                starProgress = starProgress,
-                pulsePhase = pulsePhase,
-                accentColor = accentColor,
-                userDrawnPoints = userDrawnPoints
-            )
-        }
-        return
-    }
-
-    // 2. الكلمات متعددة الحروف (المستوى 2 و 3): حساب التخطيط الدقيق بنفس معادلة التقييم
-    val minBoardDim = min(size.width, size.height)
-    var candidateSize = minBoardDim * if (targetText.length <= 2) 0.62f else 0.38f
-    val measurePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = wordTypeface
-        textSize = candidateSize
-        textAlign = Paint.Align.LEFT
-    }
-    val bounds = Rect()
-    measurePaint.getTextBounds(targetText, 0, targetText.length, bounds)
-
-    val maxAllowedW = size.width * 0.82f
-    val maxAllowedH = size.height * 0.72f
-    if (bounds.width() > maxAllowedW && bounds.width() > 0) {
-        candidateSize *= (maxAllowedW / bounds.width().toFloat())
-    }
-    if (bounds.height() > maxAllowedH && bounds.height() > 0) {
-        candidateSize *= (maxAllowedH / bounds.height().toFloat())
-    }
-    measurePaint.textSize = candidateSize
-    measurePaint.getTextBounds(targetText, 0, targetText.length, bounds)
-
-    val drawX = size.width * 0.5f - bounds.exactCenterX()
-    val drawY = size.height * 0.5f - bounds.exactCenterY()
-
-    // رسم الكلمة المنقّطة (تعبئة خفيفة + إطار منقّط واضح مطابق لحدود التقييم)
-    drawIntoCanvas { canvas ->
-        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textAlign = Paint.Align.LEFT
-            typeface = wordTypeface
-            color = accentColor.copy(alpha = 0.09f).toArgb()
-            textSize = candidateSize
-            style = Paint.Style.FILL
-        }
-        val dottedOutlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textAlign = Paint.Align.LEFT
-            typeface = wordTypeface
-            color = Color(0xFF475569).copy(alpha = 0.60f).toArgb()
-            textSize = candidateSize
-            style = Paint.Style.STROKE
-            strokeWidth = (candidateSize * 0.032f).coerceIn(3.5f, 7f)
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-            pathEffect = DashPathEffect(floatArrayOf(12f, 10f), 0f)
-        }
-        canvas.nativeCanvas.drawText(targetText, drawX, drawY, fillPaint)
-        canvas.nativeCanvas.drawText(targetText, drawX, drawY, dottedOutlinePaint)
-    }
-
-    // مسار PathMeasure إرشادي منضبط تماماً داخل حدود الكلمة المقاسة (من اليمين لليسار)
-    val wordLeft = (drawX + bounds.left).coerceIn(size.width * 0.08f, size.width * 0.86f)
-    val wordRight = (drawX + bounds.right).coerceIn(wordLeft + 24f, size.width * 0.92f)
-    val wordCenterY = (drawY + bounds.exactCenterY()).coerceIn(size.height * 0.25f, size.height * 0.75f)
-    val startX = wordRight - (wordRight - wordLeft) * 0.06f
-    val endX = wordLeft + (wordRight - wordLeft) * 0.06f
-    val ampY = (bounds.height() * 0.12f).coerceAtMost(size.height * 0.05f)
-    val spanX = (startX - endX).coerceAtLeast(16f)
-
-    val wordAndroidPath = AndroidPath().apply {
-        moveTo(startX, wordCenterY)
-        cubicTo(
-            startX - spanX * 0.25f, wordCenterY - ampY,
-            startX - spanX * 0.50f, wordCenterY + ampY,
-            startX - spanX * 0.66f, wordCenterY
-        )
-        quadTo(
-            startX - spanX * 0.84f, wordCenterY - ampY * 0.65f,
-            endX, wordCenterY
+        ?: ArabicLetterStrokeGuide.blueprintFor(extractPrimaryArabicLetter(targetText).toString())
+        ?: return
+    with(ArabicLetterStrokeGuide) {
+        drawBlueprintLetterAndAnimatedStar(
+            blueprint = blueprint,
+            starProgress = starProgress,
+            pulsePhase = pulsePhase,
+            accentColor = accentColor,
+            userDrawnPoints = userDrawnPoints
         )
     }
-    val wordComposePath = wordAndroidPath.asComposePath()
-
-    drawPath(
-        path = wordComposePath,
-        color = ReadingColors.SunShadow.copy(alpha = 0.34f),
-        style = Stroke(
-            width = 4.5f,
-            cap = StrokeCap.Round,
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 14f), 0f)
-        )
-    )
-
-    // نقطة البداية الخضراء على الحافة اليمنى للكلمة
-    val startPx = Offset(startX, wordCenterY)
-    drawCircle(
-        color = ReadingColors.MeadowGreen.copy(alpha = 0.24f),
-        radius = 15f + pulsePhase * 7f,
-        center = startPx
-    )
-    drawCircle(
-        color = ReadingColors.MeadowGreen,
-        radius = 9f,
-        center = startPx
-    )
-    drawCircle(
-        color = Color.White,
-        radius = 3.6f,
-        center = startPx
-    )
-
-    // حساب موقع النجمة والغبار الذهبي عبر PathMeasure
-    val pm = AndroidPathMeasure(wordAndroidPath, false)
-    val totalLen = pm.length.coerceAtLeast(1f)
-    val pos = FloatArray(2)
-    val clampedT = starProgress.coerceIn(0f, 1f)
-
-    val trailSteps = 6
-    for (s in 1..trailSteps) {
-        val trailT = (clampedT - s * 0.042f)
-        if (trailT > 0f) {
-            pm.getPosTan(trailT * totalLen, pos, null)
-            val alpha = (1f - s.toFloat() / (trailSteps + 1)) * 0.56f
-            drawCircle(
-                color = ReadingColors.SunYellow.copy(alpha = alpha),
-                radius = (8f - s * 0.9f).coerceAtLeast(2.5f),
-                center = Offset(pos[0], pos[1])
-            )
-        }
-    }
-
-    pm.getPosTan(clampedT * totalLen, pos, null)
-    drawGlowingGoldenGuideStar(
-        center = Offset(pos[0], pos[1]),
-        outerRadius = 18f + pulsePhase * 3.5f
-    )
 }
 
 fun DrawScope.drawGlowingGoldenGuideStar(
@@ -466,17 +349,17 @@ fun ArabicLetterFormsCard(
     )
 
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(18.dp),
         color = Color.White,
-        border = BorderStroke(2.dp, accentColor.copy(alpha = 0.35f)),
-        shadowElevation = 4.dp,
+        border = BorderStroke(1.8.dp, accentColor.copy(alpha = 0.35f)),
+        shadowElevation = 3.dp,
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -485,14 +368,14 @@ fun ArabicLetterFormsCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    PlayfulStarIcon(filled = true, modifier = Modifier.size(18.dp))
+                    PlayfulStarIcon(filled = true, modifier = Modifier.size(16.dp))
                     Text(
                         text = "أشكال حرف (${forms.baseLetter}) في الكلمة",
                         fontFamily = ReadingTajawalFont,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         color = ReadingColors.InkDark,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -502,14 +385,14 @@ fun ArabicLetterFormsCard(
                     text = "المس لتستمع",
                     fontFamily = ReadingTajawalFont,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 11.5.sp,
+                    fontSize = 11.sp,
                     color = ReadingColors.InkSoft
                 )
             }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 items.forEachIndexed { idx, (label, formText, colors) ->
                     val isSelected = activePos == idx
@@ -521,21 +404,21 @@ fun ArabicLetterFormsCard(
                         },
                         backgroundColor = if (isSelected) colors.first else colors.first.copy(alpha = 0.14f),
                         shadowColor = if (isSelected) colors.second else colors.first.copy(alpha = 0.35f),
-                        cornerRadius = 16.dp,
-                        lipDepth = 4.dp,
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                        cornerRadius = 14.dp,
+                        lipDepth = 3.dp,
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 5.dp),
                         modifier = Modifier.weight(1f),
                         testTagValue = "letter_form_card_$idx"
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
                         ) {
                             Text(
                                 text = formText,
                                 fontFamily = ReadingTajawalFont,
                                 fontWeight = FontWeight.Black,
-                                fontSize = 26.sp,
+                                fontSize = 23.sp,
                                 color = if (isSelected) Color.White else colors.second,
                                 maxLines = 1,
                                 softWrap = false
@@ -544,7 +427,7 @@ fun ArabicLetterFormsCard(
                                 text = label,
                                 fontFamily = ReadingTajawalFont,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 11.5.sp,
+                                fontSize = 10.5.sp,
                                 color = if (isSelected) Color.White.copy(alpha = 0.95f) else ReadingColors.InkSoft,
                                 maxLines = 1,
                                 softWrap = false

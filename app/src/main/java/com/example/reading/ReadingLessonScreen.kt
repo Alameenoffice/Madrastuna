@@ -58,6 +58,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -129,9 +132,14 @@ fun ReadingLessonScreen(
     soundSettings: ReadingSoundSettings = ReadingSoundSettings(),
     onOpenSoundSettings: () -> Unit = {}
 ) {
+    val lessonScreenToken = remember(engine, lesson.id) { engine.registerActiveScreen() }
     var activeTab by remember(lesson.id) { mutableStateOf(ReadingLessonTab.LEARN) }
     var showCelebration by remember(lesson.id) { mutableStateOf(false) }
     var celebrationBannerText by remember(lesson.id) { mutableStateOf("") }
+
+    DisposableEffect(lessonScreenToken) {
+        onDispose { engine.stopAllOasisAudioOnDispose(lessonScreenToken) }
+    }
 
     LaunchedEffect(showCelebration) {
         if (showCelebration) {
@@ -195,6 +203,7 @@ fun ReadingLessonScreen(
                 soundSettings = soundSettings,
                 onOpenSoundSettings = onOpenSoundSettings,
                 onBackToMap = {
+                    engine.stopAllOasisAudio()
                     engine.playTapPop()
                     onBackToMap()
                 }
@@ -203,6 +212,7 @@ fun ReadingLessonScreen(
             ReadingLessonTabsBar(
                 activeTab = activeTab,
                 onSelectTab = { newTab ->
+                    engine.stopAllOasisAudio()
                     engine.playTapPop()
                     activeTab = newTab
                 }
@@ -1521,56 +1531,61 @@ private fun resolveTajawalTypeface(context: Context): Typeface {
 }
 
 /**
- * حساب حجم وتوسيط الحرف المفرد أو الكلمة الكاملة بدقة متطابقة بين السبورة وقناع التقييم 160x160.
+ * قائمة الحروف العربية المفردة الـ 28 بالإضافة إلى التاء المربوطة (ة) والهمزة المنفردة (ء)
+ * لتدريب الكتابة الموجّهة بالنجمة الذهبية في جميع المستويات الثلاثة (حرف واحد فقط في كل مرة).
  */
-private fun computeGuideTextLayout(
-    targetText: String,
-    boardWidth: Float,
-    boardHeight: Float,
-    typeface: Typeface
-): GuideTextLayout {
-    val minBoardDim = min(boardWidth, boardHeight)
-    var candidateSize = minBoardDim * if (targetText.length <= 2) 0.62f else 0.38f
-    val measurePaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-        this.typeface = typeface
-        textSize = candidateSize
-        textAlign = AndroidPaint.Align.LEFT
-    }
-    val bounds = Rect()
-    measurePaint.getTextBounds(targetText, 0, targetText.length, bounds)
+private val ALL_ARABIC_TRACING_LETTERS: List<String> = listOf(
+    "أ", "ء", "ب", "ت", "ة", "ث", "ج", "ح", "خ", "د", "ذ", "ر", "ز",
+    "س", "ش", "ص", "ض", "ط", "ظ", "ع", "غ", "ف", "ق", "ك", "ل", "م", "ن", "هـ", "و", "ي"
+)
 
-    val maxAllowedW = boardWidth * 0.82f
-    val maxAllowedH = boardHeight * 0.72f
-    if (bounds.width() > maxAllowedW && bounds.width() > 0) {
-        candidateSize *= (maxAllowedW / bounds.width().toFloat())
+private fun resolveFeaturedLettersForLesson(lesson: ReadingLesson): Set<String> = when (lesson.id) {
+    "lesson_1_dada" -> setOf("د")
+    "lesson_2_dar" -> setOf("ر")
+    "lesson_3_door" -> setOf("و")
+    "lesson_4_baba" -> setOf("ب")
+    "lesson_5_mama" -> setOf("م")
+    "lesson_6_noor" -> setOf("ن", "ي")
+    "lesson_7_booq" -> setOf("ق")
+    "lesson_8_waz" -> setOf("ز")
+    "l2_1_tanween" -> setOf("ق", "ك")
+    "l2_2_shadda" -> setOf("م", "أ")
+    "l2_3_shams_qamar" -> setOf("ل", "ش", "ق")
+    "l2_4_taa" -> setOf("ة", "ت")
+    "l2_5_sentences" -> setOf("و", "ي")
+    "l2_6_stories" -> setOf("د", "ن")
+    "l3_1_mid_hamza" -> setOf("أ", "ء")
+    "l3_2_end_hamza" -> setOf("ء", "أ")
+    "l3_3_punctuation" -> setOf("س", "ف")
+    "l3_4_dad_za" -> setOf("ض", "ظ")
+    "l3_5_science_iraq" -> setOf("ن", "ت")
+    "l3_6_literature_baghdad" -> setOf("ب", "ح")
+    else -> {
+        val ch = extractPrimaryArabicLetter(lesson.traceLetters.firstOrNull() ?: lesson.letter)
+        val normalized = when (ch) {
+            'ه' -> "هـ"
+            'ا', 'إ', 'آ' -> "أ"
+            'ى' -> "ي"
+            else -> ch.toString()
+        }
+        setOf(if (normalized in ALL_ARABIC_TRACING_LETTERS) normalized else "ب")
     }
-    if (bounds.height() > maxAllowedH && bounds.height() > 0) {
-        candidateSize *= (maxAllowedH / bounds.height().toFloat())
-    }
-
-    measurePaint.textSize = candidateSize
-    measurePaint.getTextBounds(targetText, 0, targetText.length, bounds)
-
-    val drawX = boardWidth * 0.5f - bounds.exactCenterX()
-    val drawY = boardHeight * 0.5f - bounds.exactCenterY()
-    return GuideTextLayout(
-        textSizePx = candidateSize,
-        drawX = drawX,
-        drawY = drawY,
-        bounds = bounds
-    )
 }
 
+private fun resolveInitialWritingLetterForLesson(lesson: ReadingLesson): String =
+    resolveFeaturedLettersForLesson(lesson).firstOrNull() ?: "ب"
+
+private fun spokenKeyForTracingLetter(displayLetter: String): String =
+    if (displayLetter == "هـ") "ه" else displayLetter
+
 /**
- * دالة التقييم الهندسي الحقيقي لكتابة الطفل باستخدام Bitmap بحجم 160x160 في الذاكرة:
- * - تحسب نسبة التغطية (coverage >= 52%) من جسم الحرف أو الكلمة الإرشادية.
- * - تحسب نسبة الدقة داخل الحدود (precision >= 58%) لمنع نجاح الخربشة العشوائية أو الرسم خارج الحرف.
+ * دالة التقييم الهندسي الحقيقي لكتابة الحرف العربي المفرد باستخدام Bitmap بحجم 160x160 في الذاكرة
+ * استناداً حصراً إلى مسارات ArabicLetterStrokeGuide (بدون أي رسم نصي احتياطي للكلمات).
  */
 private fun evaluateLetterTracingWithBitmap(
-    targetText: String,
+    targetLetter: String,
     strokes: List<DrawnStroke>,
-    boardSize: IntSize,
-    typeface: Typeface
+    boardSize: IntSize
 ): TracingEvaluationResult {
     if (strokes.isEmpty() || boardSize.width <= 0 || boardSize.height <= 0) {
         return TracingEvaluationResult(passed = false, coverageRatio = 0f, inBoundsPrecisionRatio = 0f)
@@ -1579,14 +1594,6 @@ private fun evaluateLetterTracingWithBitmap(
     val maskSize = 160
     val scaleX = maskSize.toFloat() / boardSize.width.toFloat()
     val scaleY = maskSize.toFloat() / boardSize.height.toFloat()
-    val minBoardDim = min(boardSize.width, boardSize.height).toFloat()
-
-    val layout = computeGuideTextLayout(
-        targetText = targetText,
-        boardWidth = boardSize.width.toFloat(),
-        boardHeight = boardSize.height.toFloat(),
-        typeface = typeface
-    )
 
     val guideExactBitmap = Bitmap.createBitmap(maskSize, maskSize, Bitmap.Config.ARGB_8888)
     val guideToleranceBitmap = Bitmap.createBitmap(maskSize, maskSize, Bitmap.Config.ARGB_8888)
@@ -1601,33 +1608,13 @@ private fun evaluateLetterTracingWithBitmap(
         toleranceCanvas.save()
         toleranceCanvas.scale(scaleX, scaleY)
 
-        val renderedFromBlueprint = ArabicLetterStrokeGuide.renderGuideMasksForEvaluation(
-            targetText = targetText,
+        ArabicLetterStrokeGuide.renderGuideMasksForEvaluation(
+            targetText = targetLetter,
             boardWidth = boardSize.width.toFloat(),
             boardHeight = boardSize.height.toFloat(),
             exactCanvas = guideCanvas,
             toleranceCanvas = toleranceCanvas
         )
-        if (!renderedFromBlueprint) {
-            val guidePaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-                this.typeface = typeface
-                textSize = layout.textSizePx
-                color = AndroidColor.WHITE
-                style = AndroidPaint.Style.FILL
-            }
-            guideCanvas.drawText(targetText, layout.drawX, layout.drawY, guidePaint)
-
-            val tolerancePaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-                this.typeface = typeface
-                textSize = layout.textSizePx
-                color = AndroidColor.WHITE
-                style = AndroidPaint.Style.FILL_AND_STROKE
-                strokeWidth = minBoardDim * if (targetText.length <= 2) 0.14f else 0.12f
-                strokeJoin = AndroidPaint.Join.ROUND
-                strokeCap = AndroidPaint.Cap.ROUND
-            }
-            toleranceCanvas.drawText(targetText, layout.drawX, layout.drawY, tolerancePaint)
-        }
         guideCanvas.restore()
         toleranceCanvas.restore()
 
@@ -1666,10 +1653,8 @@ private fun evaluateLetterTracingWithBitmap(
             }
         }
 
-        val coverageStroke = if (targetText.length <= 2) 19f else 15f
-        val coreStroke = if (targetText.length <= 2) 10f else 8f
-        renderUserStrokes(userCoverageBitmap, strokeWidthPx = coverageStroke)
-        renderUserStrokes(userCoreBitmap, strokeWidthPx = coreStroke)
+        renderUserStrokes(userCoverageBitmap, strokeWidthPx = 19f)
+        renderUserStrokes(userCoreBitmap, strokeWidthPx = 10f)
 
         val totalPixels = maskSize * maskSize
         val guidePixelsArr = IntArray(totalPixels)
@@ -1745,11 +1730,16 @@ private fun MagicWritingBoardTab(
     engine: ReadingAudioAndProgressEngine,
     onWritingFinished: (String) -> Boolean
 ) {
-    val context = LocalContext.current
-    val tajawalTypeface = remember(context) { resolveTajawalTypeface(context) }
+    val featuredLetters = remember(lesson.id) { resolveFeaturedLettersForLesson(lesson) }
+    val initialLetter = remember(lesson.id) { resolveInitialWritingLetterForLesson(lesson) }
+    var activeTarget by remember(lesson.id) { mutableStateOf(initialLetter) }
+    val letterStripState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
 
-    var selectedLetterIdx by remember(lesson.id) { mutableIntStateOf(0) }
-    val activeTarget = lesson.traceLetters[selectedLetterIdx % lesson.traceLetters.size]
+    LaunchedEffect(lesson.id) {
+        val initialIdx = ALL_ARABIC_TRACING_LETTERS.indexOf(initialLetter).coerceAtLeast(0)
+        letterStripState.scrollToItem((initialIdx - 1).coerceAtLeast(0))
+    }
 
     val crayonColors = remember {
         listOf(
@@ -1760,20 +1750,20 @@ private fun MagicWritingBoardTab(
         )
     }
     var selectedColor by remember { mutableStateOf(crayonColors.first()) }
-    val completedStrokes = remember(lesson.id, selectedLetterIdx) { mutableStateListOf<DrawnStroke>() }
-    val activePoints = remember(lesson.id, selectedLetterIdx) { mutableStateListOf<Offset>() }
-    var lastFingerOffset by remember(lesson.id, selectedLetterIdx) { mutableStateOf<Offset?>(null) }
+    val completedStrokes = remember(lesson.id, activeTarget) { mutableStateListOf<DrawnStroke>() }
+    val activePoints = remember(lesson.id, activeTarget) { mutableStateListOf<Offset>() }
+    var lastFingerOffset by remember(lesson.id, activeTarget) { mutableStateOf<Offset?>(null) }
     var boardPixelSize by remember { mutableStateOf(IntSize.Zero) }
 
-    var guidanceMessage by remember(lesson.id, selectedLetterIdx) {
+    var guidanceMessage by remember(lesson.id, activeTarget) {
         mutableStateOf("اتبع النجمة الذهبية المضيئة لتكتب ($activeTarget) بدقة!")
     }
-    var isWarningFeedback by remember(lesson.id, selectedLetterIdx) { mutableStateOf(false) }
-    var startDotFlashActive by remember(lesson.id, selectedLetterIdx) { mutableStateOf(false) }
-    var hasCompletedCurrentStep by remember(lesson.id, selectedLetterIdx) { mutableStateOf(false) }
-    var isSubmittingStep by remember(lesson.id, selectedLetterIdx) { mutableStateOf(false) }
+    var isWarningFeedback by remember(lesson.id, activeTarget) { mutableStateOf(false) }
+    var startDotFlashActive by remember(lesson.id, activeTarget) { mutableStateOf(false) }
+    var hasCompletedCurrentStep by remember(lesson.id, activeTarget) { mutableStateOf(false) }
+    var isSubmittingStep by remember(lesson.id, activeTarget) { mutableStateOf(false) }
 
-    val sparkleParticles = remember(lesson.id, selectedLetterIdx) { mutableStateListOf<TracingSparkleParticle>() }
+    val sparkleParticles = remember(lesson.id, activeTarget) { mutableStateListOf<TracingSparkleParticle>() }
     var sparkleClockMs by remember { mutableStateOf(System.currentTimeMillis()) }
 
     val totalDrawnLengthPx = computeTotalStrokeLengthPx(completedStrokes, activePoints)
@@ -1818,35 +1808,53 @@ private fun MagicWritingBoardTab(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 14.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        if (lesson.traceLetters.size > 1) {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                lesson.traceLetters.forEachIndexed { idx, target ->
-                    val selected = idx == selectedLetterIdx
-                    PlayfulBouncyButton(
-                        onClick = {
-                            engine.playTapPop()
-                            selectedLetterIdx = idx
-                            engine.speak(target)
-                        },
-                        backgroundColor = if (selected) ReadingColors.BerryPurple else Color.White,
-                        shadowColor = if (selected) ReadingColors.BerryShadow else Color(0xFFCBD5E1),
-                        cornerRadius = 16.dp,
-                        lipDepth = 4.dp,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                    ) {
+        // شريط أفقي أنيق لاختيار أي حرف من الحروف العربية الـ 28 + (ة، ء) في جميع المستويات
+        LazyRow(
+            state = letterStripState,
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            itemsIndexed(ALL_ARABIC_TRACING_LETTERS) { idx, letter ->
+                val isSelected = letter == activeTarget
+                val isLessonLetter = letter in featuredLetters
+                PlayfulBouncyButton(
+                    onClick = {
+                        engine.stopAllOasisAudio()
+                        engine.playTapPop()
+                        activeTarget = letter
+                        engine.speak(spokenKeyForTracingLetter(letter))
+                    },
+                    backgroundColor = when {
+                        isSelected -> ReadingColors.BerryPurple
+                        isLessonLetter -> ReadingColors.SunYellow.copy(alpha = 0.28f)
+                        else -> Color.White
+                    },
+                    shadowColor = when {
+                        isSelected -> ReadingColors.BerryShadow
+                        isLessonLetter -> ReadingColors.SunShadow
+                        else -> Color(0xFFCBD5E1)
+                    },
+                    cornerRadius = 15.dp,
+                    lipDepth = 3.dp,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.defaultMinSize(minWidth = 46.dp, minHeight = 46.dp),
+                    testTagValue = "reading_write_letter_chip_$idx"
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
                         Text(
-                            text = "اكتب: $target",
+                            text = letter,
                             fontFamily = ReadingTajawalFont,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 14.5.sp,
-                            color = if (selected) Color.White else ReadingColors.InkDark
+                            fontWeight = FontWeight.Black,
+                            fontSize = 20.sp,
+                            color = if (isSelected) Color.White else ReadingColors.InkDark,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -1861,25 +1869,25 @@ private fun MagicWritingBoardTab(
         )
 
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(16.dp),
             color = if (isWarningFeedback) Color(0xFFFFF1E6) else Color.White.copy(alpha = 0.94f),
             shadowElevation = 2.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .border(
-                    width = 1.8.dp,
+                    width = 1.6.dp,
                     color = if (isWarningFeedback) ReadingColors.CoralOrange else ReadingColors.SunYellow,
-                    shape = RoundedCornerShape(18.dp)
+                    shape = RoundedCornerShape(16.dp)
                 )
         ) {
             Text(
                 text = guidanceMessage,
                 fontFamily = ReadingTajawalFont,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 13.5.sp,
+                fontSize = 13.sp,
                 color = if (isWarningFeedback) ReadingColors.CoralShadow else ReadingColors.InkDark,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
             )
         }
 
@@ -1888,9 +1896,9 @@ private fun MagicWritingBoardTab(
                 .fillMaxWidth()
                 .weight(1f)
                 .onSizeChanged { boardPixelSize = it }
-                .clip(RoundedCornerShape(28.dp))
+                .clip(RoundedCornerShape(26.dp))
                 .background(ReadingColors.NotebookPaper)
-                .border(5.dp, ReadingColors.SunYellow, RoundedCornerShape(28.dp))
+                .border(4.5.dp, ReadingColors.SunYellow, RoundedCornerShape(26.dp))
                 .pointerInput(selectedColor, activeTarget) {
                     detectDragGestures(
                         onDragStart = { offset ->
@@ -1970,7 +1978,7 @@ private fun MagicWritingBoardTab(
                     )
                 }
 
-                // مسار الحرف المنقّط + التلوين التدريجي + النجمة الذهبية المضيئة المتحركة تلقائياً
+                // مسار الحرف المفرد المنقّط + التلوين التدريجي + النجمة الذهبية المضيئة المتحركة تلقائياً
                 val allUserPoints = buildList {
                     completedStrokes.forEach { addAll(it.points) }
                     addAll(activePoints)
@@ -1980,8 +1988,7 @@ private fun MagicWritingBoardTab(
                     starProgress = starGuideProgress,
                     pulsePhase = starPulsePhase,
                     accentColor = selectedColor,
-                    userDrawnPoints = allUserPoints,
-                    wordTypeface = tajawalTypeface
+                    userDrawnPoints = allUserPoints
                 )
 
                 // خطوط الطفل بامتلاء لوني زاهٍ متدرج
@@ -2004,7 +2011,7 @@ private fun MagicWritingBoardTab(
                 val isSelected = selectedColor == crayonColor
                 Box(
                     modifier = Modifier
-                        .size(if (isSelected) 54.dp else 48.dp)
+                        .size(if (isSelected) 50.dp else 46.dp)
                         .clip(CircleShape)
                         .background(if (isSelected) crayonColor.copy(alpha = 0.22f) else Color.White)
                         .border(
@@ -2019,7 +2026,7 @@ private fun MagicWritingBoardTab(
                         .testTag("reading_crayon_color_$idx"),
                     contentAlignment = Alignment.Center
                 ) {
-                    PlayfulCrayonIcon(crayonColor = crayonColor, modifier = Modifier.size(32.dp))
+                    PlayfulCrayonIcon(crayonColor = crayonColor, modifier = Modifier.size(30.dp))
                 }
             }
         }
@@ -2036,13 +2043,13 @@ private fun MagicWritingBoardTab(
                     isWarningFeedback = false
                     hasCompletedCurrentStep = false
                     isSubmittingStep = false
-                    guidanceMessage = "${lesson.level.writePromptPrefix} ($activeTarget)"
+                    guidanceMessage = "اتبع النجمة الذهبية المضيئة لتكتب ($activeTarget) بدقة!"
                 },
                 backgroundColor = ReadingColors.CandyPink,
                 shadowColor = ReadingColors.CandyShadow,
                 cornerRadius = 18.dp,
                 lipDepth = 4.dp,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 9.dp),
                 modifier = Modifier.weight(1f),
                 testTagValue = "reading_write_clear_btn"
             ) {
@@ -2066,17 +2073,13 @@ private fun MagicWritingBoardTab(
             PlayfulBouncyButton(
                 onClick = {
                     engine.playTapPop()
-                    if (activeTarget.length <= 2) {
-                        engine.speakSequence("حرف", activeTarget)
-                    } else {
-                        engine.speak(activeTarget)
-                    }
+                    engine.speak(spokenKeyForTracingLetter(activeTarget))
                 },
                 backgroundColor = ReadingColors.SkyBlue,
                 shadowColor = ReadingColors.SkyBlueShadow,
                 cornerRadius = 18.dp,
                 lipDepth = 4.dp,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 9.dp),
                 modifier = Modifier.weight(1f),
                 testTagValue = "reading_write_hear_btn"
             ) {
@@ -2097,38 +2100,23 @@ private fun MagicWritingBoardTab(
                 }
             }
 
-            val hasNextLetter = lesson.traceLetters.size > 1 && selectedLetterIdx + 1 < lesson.traceLetters.size
-            val doneButtonLabel = when {
-                !hasCompletedCurrentStep -> "أنهيت الكتابة"
-                hasNextLetter -> "التالي"
-                else -> "أعد التدريب"
-            }
-            val doneButtonBg = when {
-                !hasCompletedCurrentStep -> ReadingColors.MeadowGreen
-                hasNextLetter -> ReadingColors.SkyBlue
-                else -> ReadingColors.BerryPurple
-            }
-            val doneButtonShadow = when {
-                !hasCompletedCurrentStep -> ReadingColors.MeadowShadow
-                hasNextLetter -> ReadingColors.SkyBlueShadow
-                else -> ReadingColors.BerryShadow
-            }
+            val doneButtonLabel = if (!hasCompletedCurrentStep) "أنهيت الكتابة" else "الحرف التالي"
+            val doneButtonBg = if (!hasCompletedCurrentStep) ReadingColors.MeadowGreen else ReadingColors.SkyBlue
+            val doneButtonShadow = if (!hasCompletedCurrentStep) ReadingColors.MeadowShadow else ReadingColors.SkyBlueShadow
 
             PlayfulBouncyButton(
                 onClick = {
                     if (hasCompletedCurrentStep) {
+                        engine.stopAllOasisAudio()
                         engine.playTapPop()
-                        if (hasNextLetter) {
-                            selectedLetterIdx += 1
-                            engine.speak(lesson.traceLetters[selectedLetterIdx % lesson.traceLetters.size])
-                        } else {
-                            completedStrokes.clear()
-                            activePoints.clear()
-                            hasCompletedCurrentStep = false
-                            isSubmittingStep = false
-                            isWarningFeedback = false
-                            guidanceMessage = "${lesson.level.writePromptPrefix} ($activeTarget)"
+                        val currentIdx = ALL_ARABIC_TRACING_LETTERS.indexOf(activeTarget).coerceAtLeast(0)
+                        val nextIdx = (currentIdx + 1) % ALL_ARABIC_TRACING_LETTERS.size
+                        val nextLetter = ALL_ARABIC_TRACING_LETTERS[nextIdx]
+                        activeTarget = nextLetter
+                        scope.launch {
+                            letterStripState.animateScrollToItem((nextIdx - 1).coerceAtLeast(0))
                         }
+                        engine.speak(spokenKeyForTracingLetter(nextLetter))
                         return@PlayfulBouncyButton
                     }
 
@@ -2143,10 +2131,9 @@ private fun MagicWritingBoardTab(
                         completedStrokes.toList()
                     }
                     val result = evaluateLetterTracingWithBitmap(
-                        targetText = activeTarget,
+                        targetLetter = activeTarget,
                         strokes = strokesToEval,
-                        boardSize = boardPixelSize,
-                        typeface = tajawalTypeface
+                        boardSize = boardPixelSize
                     )
                     if (result.passed) {
                         hasCompletedCurrentStep = true
@@ -2176,7 +2163,7 @@ private fun MagicWritingBoardTab(
                 enabled = if (hasCompletedCurrentStep) true else (hasSufficientDrawing && !isSubmittingStep),
                 cornerRadius = 18.dp,
                 lipDepth = 4.dp,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 9.dp),
                 modifier = Modifier.weight(1.45f),
                 testTagValue = "reading_write_done_btn"
             ) {

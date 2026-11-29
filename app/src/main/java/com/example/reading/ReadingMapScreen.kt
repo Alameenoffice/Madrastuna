@@ -342,35 +342,35 @@ private fun OasisPlayfulExtrasRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         // بطاقة مكتبة المفردات والأصوات + لعبة الشكل وظلّه
         PlayfulBouncyButton(
             onClick = onOpenVocabLibrary,
             backgroundColor = Color(0xFF0EA5E9),
             shadowColor = Color(0xFF0284C7),
-            cornerRadius = 22.dp,
+            cornerRadius = 20.dp,
             lipDepth = 5.dp,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 11.dp),
             modifier = Modifier.weight(1f),
             testTagValue = "reading_map_vocab_library_card"
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = Color.White.copy(alpha = 0.24f),
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(42.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         VocabVectorArtCanvas(
                             itemId = "lion",
                             isSilhouette = false,
-                            modifier = Modifier.size(40.dp)
+                            modifier = Modifier.size(34.dp)
                         )
                     }
                 }
@@ -379,19 +379,21 @@ private fun OasisPlayfulExtrasRow(
                         text = "مكتبة المفردات",
                         fontFamily = ReadingTajawalFont,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         color = Color.White,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        softWrap = false,
+                        overflow = TextOverflow.Visible
                     )
                     Text(
-                        text = "أصوات والشكل وظلّه",
+                        text = "أصوات وألعاب",
                         fontFamily = ReadingTajawalFont,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp,
-                        color = Color.White.copy(alpha = 0.92f),
+                        fontSize = 10.5.sp,
+                        color = Color.White.copy(alpha = 0.94f),
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        softWrap = false,
+                        overflow = TextOverflow.Visible
                     )
                 }
             }
@@ -402,24 +404,24 @@ private fun OasisPlayfulExtrasRow(
             onClick = onOpenColoringStudio,
             backgroundColor = Color(0xFFA855F7),
             shadowColor = Color(0xFF7E22CE),
-            cornerRadius = 22.dp,
+            cornerRadius = 20.dp,
             lipDepth = 5.dp,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 11.dp),
             modifier = Modifier.weight(1f),
             testTagValue = "reading_map_coloring_studio_card"
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = Color.White.copy(alpha = 0.24f),
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(42.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Canvas(modifier = Modifier.size(38.dp)) {
+                        Canvas(modifier = Modifier.size(34.dp)) {
                             val w = size.width
                             val h = size.height
                             // لوحة ألوان فنية بارزة
@@ -441,19 +443,21 @@ private fun OasisPlayfulExtrasRow(
                         text = "مرسم الواحة",
                         fontFamily = ReadingTajawalFont,
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         color = Color.White,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        softWrap = false,
+                        overflow = TextOverflow.Visible
                     )
                     Text(
                         text = "لوّن واربح نجوماً",
                         fontFamily = ReadingTajawalFont,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp,
-                        color = Color.White.copy(alpha = 0.92f),
+                        fontSize = 10.5.sp,
+                        color = Color.White.copy(alpha = 0.94f),
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        softWrap = false,
+                        overflow = TextOverflow.Visible
                     )
                 }
             }
@@ -524,28 +528,20 @@ private fun ReadingLevelSwitcherBar(
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(58.dp),
+                            .height(50.dp),
                         testTagValue = "reading_level_switch_${level.name.lowercase()}"
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = level.title,
                                 fontFamily = ReadingTajawalFont,
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = 12.5.sp,
+                                fontSize = 13.5.sp,
                                 color = if (selected) Color.White else ReadingColors.InkDark,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                            Text(
-                                text = level.shortGradesLabel,
-                                fontFamily = ReadingTajawalFont,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
-                                color = if (selected) Color.White.copy(alpha = 0.94f) else ReadingColors.InkSoft,
+                                textAlign = TextAlign.Center,
                                 maxLines = 1,
                                 softWrap = false
                             )
@@ -1059,15 +1055,6 @@ private fun AdventureIslandsPath(
         ),
         label = "active_island_tilt"
     )
-    val iconBob by infinite.animateFloat(
-        initialValue = -3f,
-        targetValue = 3f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "island_icon_bob"
-    )
     val sparklePhase by infinite.animateFloat(
         initialValue = 0.35f,
         targetValue = 1f,
@@ -1235,9 +1222,7 @@ private fun AdventureIslandsPath(
                                     artType = lesson.artType,
                                     modifier = Modifier
                                         .size(50.dp)
-                                        .graphicsLayer {
-                                            translationY = if (index % 2 == 0) iconBob else -iconBob
-                                        }
+                                        .clip(CircleShape)
                                 )
                                 Text(
                                     text = lesson.letter,

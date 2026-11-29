@@ -2,8 +2,6 @@ package com.example.reading
 
 import android.content.Context
 import android.media.MediaPlayer
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -79,8 +77,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.io.File
-import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -158,9 +154,9 @@ val soundBearingVocabItems: List<VocabLibraryItem> = oasisVocabLibraryItems.filt
 /**
  * مشغّل الأصوات الموحّد لمكتبة المفردات:
  * - يشغّل المؤثرات الصوتية الطبيعية الحقيقية من res/raw عبر MediaPlayer للعناصر الـ 13 فقط.
- * - يعطي الأولوية المطلقة لصوت آنسة الصف الأوفلاين (filesDir/reading_audio أو assets/reading_audio/{md5_12}.mp3)
- *   عبر ReadingAudioAndProgressEngine لنطق جميع الكلمات والأسئلة وعبارات التشجيع.
- * - يستخدم Android TextToSpeech كبديل احتياطي فقط في حال لم يتوفر ملف الـ MP3 بعد، بدون أي موجات اصطناعية إطلاقاً.
+ * - ينطق جميع الأسماء والأسئلة وعبارات التشجيع حصراً عبر ملفات MP3 الأوفلاين المولّدة في assets/reading_audio
+ *   عبر ReadingAudioAndProgressEngine بدون أي Android TextToSpeech نهائياً.
+ * - مرتبط مركزيّاً بـ engine.stopAllOasisAudio() لإيقاف أي صوت فوريّاً عند التنقل أو الرجوع.
  */
 class RealVocabularySoundPlayer(
     context: Context,
@@ -168,63 +164,20 @@ class RealVocabularySoundPlayer(
 ) {
     private val appContext = context.applicationContext
     private var mediaPlayer: MediaPlayer? = null
-    private var arabicTts: TextToSpeech? = null
-    private var isTtsReady = false
-    private var pendingTtsParts: List<String>? = null
-    private var lastQueuedUtteranceId: String? = null
     private var isReleased = false
 
     private val _isPlayingAudio = MutableStateFlow(false)
     val isPlayingAudio: StateFlow<Boolean> = _isPlayingAudio.asStateFlow()
 
-    init {
-        runCatching {
-            arabicTts = TextToSpeech(appContext) { status ->
-                if (status == TextToSpeech.SUCCESS && !isReleased) {
-                    val ttsInst = arabicTts ?: return@TextToSpeech
-                    val locales = listOf(Locale("ar", "SA"), Locale("ar", "IQ"), Locale("ar", "EG"), Locale("ar"))
-                    for (loc in locales) {
-                        val res = ttsInst.setLanguage(loc)
-                        if (res != TextToSpeech.LANG_MISSING_DATA && res != TextToSpeech.LANG_NOT_SUPPORTED) {
-                            break
-                        }
-                    }
-                    ttsInst.setSpeechRate(0.90f)
-                    ttsInst.setPitch(1.06f)
-                    ttsInst.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                        override fun onStart(utteranceId: String?) {
-                            _isPlayingAudio.value = true
-                            engine.setExternalAudioDucking(true)
-                        }
-
-                        override fun onDone(utteranceId: String?) {
-                            if (mediaPlayer == null && (utteranceId == null || utteranceId == lastQueuedUtteranceId)) {
-                                _isPlayingAudio.value = false
-                                engine.setExternalAudioDucking(false)
-                            }
-                        }
-
-                        @Deprecated("Deprecated in Java")
-                        override fun onError(utteranceId: String?) {
-                            if (mediaPlayer == null) {
-                                _isPlayingAudio.value = false
-                                engine.setExternalAudioDucking(false)
-                            }
-                        }
-                    })
-                    isTtsReady = true
-                    pendingTtsParts?.let { queued ->
-                        pendingTtsParts = null
-                        speakPartsWithTtsFallback(queued)
-                    }
-                }
-            }
-        }
+    private val externalStopCallback: () -> Unit = {
+        stopRawPlayerOnly()
     }
 
-    fun stopCurrentPlayback() {
-        pendingTtsParts = null
-        lastQueuedUtteranceId = null
+    init {
+        engine.registerExternalAudioStopper(externalStopCallback)
+    }
+
+    private fun stopRawPlayerOnly() {
         runCatching {
             mediaPlayer?.let { mp ->
                 if (mp.isPlaying) mp.stop()
@@ -234,9 +187,12 @@ class RealVocabularySoundPlayer(
             }
         }
         mediaPlayer = null
-        runCatching { arabicTts?.stop() }
         _isPlayingAudio.value = false
         engine.setExternalAudioDucking(false)
+    }
+
+    fun stopCurrentPlayback() {
+        engine.stopAllOasisAudio()
     }
 
     /**
@@ -245,7 +201,7 @@ class RealVocabularySoundPlayer(
      */
     fun playItemSoundThenWord(item: VocabLibraryItem, speakWordAfter: Boolean = true) {
         if (isReleased) return
-        stopCurrentPlayback()
+        engine.stopAllOasisAudio()
 
         val rawKey = item.soundKey
         if (rawKey != null) {
@@ -260,32 +216,29 @@ class RealVocabularySoundPlayer(
                     created.setOnCompletionListener { mp ->
                         runCatching { mp.release() }
                         if (mediaPlayer === mp) mediaPlayer = null
+                        _isPlayingAudio.value = false
+                        engine.setExternalAudioDucking(false)
                         if (speakWordAfter && !isReleased) {
-                            speakOfflinePriority(item.spokenWord)
-                        } else {
-                            _isPlayingAudio.value = false
-                            engine.setExternalAudioDucking(false)
+                            engine.speak(item.spokenWord)
                         }
                     }
                     created.setOnErrorListener { mp, _, _ ->
                         runCatching { mp.release() }
                         if (mediaPlayer === mp) mediaPlayer = null
+                        _isPlayingAudio.value = false
+                        engine.setExternalAudioDucking(false)
                         if (speakWordAfter && !isReleased) {
-                            speakOfflinePriority(item.spokenWord)
-                        } else {
-                            _isPlayingAudio.value = false
-                            engine.setExternalAudioDucking(false)
+                            engine.speak(item.spokenWord)
                         }
                         true
                     }
                     runCatching { created.start() }.onFailure {
                         runCatching { created.release() }
                         mediaPlayer = null
+                        _isPlayingAudio.value = false
+                        engine.setExternalAudioDucking(false)
                         if (speakWordAfter) {
-                            speakOfflinePriority(item.spokenWord)
-                        } else {
-                            _isPlayingAudio.value = false
-                            engine.setExternalAudioDucking(false)
+                            engine.speak(item.spokenWord)
                         }
                     }
                     return
@@ -294,7 +247,7 @@ class RealVocabularySoundPlayer(
         }
 
         if (speakWordAfter) {
-            speakOfflinePriority(item.spokenWord)
+            engine.speak(item.spokenWord)
         }
     }
 
@@ -303,7 +256,7 @@ class RealVocabularySoundPlayer(
      */
     fun playRealSoundOnly(item: VocabLibraryItem): Boolean {
         if (isReleased) return false
-        stopCurrentPlayback()
+        engine.stopAllOasisAudio()
 
         val rawKey = item.soundKey ?: return false
         val resId = resolveRawSoundResId(rawKey)
@@ -345,91 +298,35 @@ class RealVocabularySoundPlayer(
     }
 
     /**
-     * ينطق نصاً واحداً بأولوية كاملة لحزمة صوت آنسة الصف الأوفلاين (assets/reading_audio/<md5>.mp3)،
-     * ولا يلجأ إلى Android TTS إلا كبديل احتياطي إن لم يتوفر الملف بعد.
+     * ينطق نصاً واحداً حصراً عبر صوت آنسة الصف الأوفلاين (assets/reading_audio/{md5_12}.mp3).
      */
     fun speakOfflinePriority(text: String) {
         if (isReleased || text.isBlank()) return
-        stopCurrentPlayback()
-        if (hasRecordedVoicePackFile(text)) {
-            engine.speak(text)
-            return
-        }
-        speakPartsWithTtsFallback(listOf(text))
+        engine.speak(text)
     }
 
     /**
-     * ينطق سلسلة عبارات متتابعة بأولوية صوت آنسة الصف الأوفلاين (مثل: عبارة تشجيع + اسم العنصر).
+     * ينطق سلسلة عبارات متتابعة حصراً عبر صوت آنسة الصف الأوفلاين.
      */
     fun speakSequenceOfflinePriority(vararg parts: String) {
         if (isReleased) return
         val cleaned = parts.map { it.trim() }.filter { it.isNotEmpty() }
         if (cleaned.isEmpty()) return
-        stopCurrentPlayback()
-        if (cleaned.all { hasRecordedVoicePackFile(it) }) {
-            engine.speakSequence(*cleaned.toTypedArray())
-            return
-        }
-        speakPartsWithTtsFallback(cleaned)
+        engine.speakSequence(*cleaned.toTypedArray())
     }
 
     fun speakArabicWordClear(word: String) {
         speakOfflinePriority(word)
     }
 
-    private fun speakPartsWithTtsFallback(parts: List<String>) {
-        if (isReleased || parts.isEmpty()) return
-        val ttsInst = arabicTts
-        if (isTtsReady && ttsInst != null) {
-            _isPlayingAudio.value = true
-            engine.setExternalAudioDucking(true)
-            runCatching {
-                ttsInst.stop()
-                val batchBase = System.nanoTime()
-                parts.forEachIndexed { idx, part ->
-                    val uid = "vocab_${batchBase}_$idx"
-                    if (idx == parts.lastIndex) {
-                        lastQueuedUtteranceId = uid
-                    }
-                    val mode = if (idx == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-                    ttsInst.speak(part, mode, null, uid)
-                }
-            }.onFailure {
-                _isPlayingAudio.value = false
-                engine.setExternalAudioDucking(false)
-            }
-        } else {
-            pendingTtsParts = parts
-            if (parts.size == 1) {
-                engine.speak(parts[0])
-            } else {
-                engine.speakSequence(*parts.toTypedArray())
-            }
-        }
-    }
-
     private fun resolveRawSoundResId(rawKey: String): Int = runCatching {
         appContext.resources.getIdentifier(rawKey, "raw", appContext.packageName)
     }.getOrDefault(0)
 
-    private fun hasRecordedVoicePackFile(text: String): Boolean {
-        val fileName = engine.audioFileNameForText(text)
-        val localFile = File(File(appContext.filesDir, "reading_audio"), fileName)
-        if (localFile.exists() && localFile.length() > 128L) return true
-        return runCatching {
-            appContext.assets.open("reading_audio/$fileName").use { true }
-        }.getOrDefault(false)
-    }
-
     fun release() {
         isReleased = true
-        stopCurrentPlayback()
-        runCatching {
-            arabicTts?.setOnUtteranceProgressListener(null)
-            arabicTts?.stop()
-            arabicTts?.shutdown()
-        }
-        arabicTts = null
+        stopRawPlayerOnly()
+        engine.unregisterExternalAudioStopper(externalStopCallback)
     }
 }
 
@@ -454,11 +351,15 @@ fun ReadingVocabLibraryScreen(
     onBackToMap: () -> Unit
 ) {
     val context = LocalContext.current
+    val screenToken = remember(engine) { engine.registerActiveScreen() }
     val vocabSoundPlayer = remember(context, engine) { RealVocabularySoundPlayer(context, engine) }
     val isVocabAudioPlaying by vocabSoundPlayer.isPlayingAudio.collectAsState()
 
-    DisposableEffect(vocabSoundPlayer) {
-        onDispose { vocabSoundPlayer.release() }
+    DisposableEffect(vocabSoundPlayer, screenToken) {
+        onDispose {
+            vocabSoundPlayer.release()
+            engine.stopAllOasisAudioOnDispose(screenToken)
+        }
     }
 
     var activeMode by remember { mutableStateOf(VocabScreenMode.EXPLORE) }
@@ -543,7 +444,7 @@ fun ReadingVocabLibraryScreen(
             ) {
                 PlayfulBouncyButton(
                     onClick = {
-                        vocabSoundPlayer.stopCurrentPlayback()
+                        engine.stopAllOasisAudio()
                         engine.playTapPop()
                         onBackToMap()
                     },
@@ -641,7 +542,7 @@ fun ReadingVocabLibraryScreen(
                     val isSelected = activeMode == mode
                     PlayfulBouncyButton(
                         onClick = {
-                            vocabSoundPlayer.stopCurrentPlayback()
+                            engine.stopAllOasisAudio()
                             engine.playTapPop()
                             activeMode = mode
                         },
@@ -680,22 +581,23 @@ fun ReadingVocabLibraryScreen(
                         VocabScreenMode.EXPLORE -> VocabExploreModeContent(
                             selectedCategory = selectedCategory,
                             onSelectCategory = {
+                                engine.stopAllOasisAudio()
                                 engine.playTapPop()
                                 selectedCategory = it
                             },
                             vocabSoundPlayer = vocabSoundPlayer,
                             onLaunchDiscrimination = {
-                                vocabSoundPlayer.stopCurrentPlayback()
+                                engine.stopAllOasisAudio()
                                 engine.playTapPop()
                                 activeMode = VocabScreenMode.DISCRIMINATE
                             },
                             onLaunchNameQuiz = {
-                                vocabSoundPlayer.stopCurrentPlayback()
+                                engine.stopAllOasisAudio()
                                 engine.playTapPop()
                                 activeMode = VocabScreenMode.NAME_QUIZ
                             },
                             onLaunchShadowDrop = {
-                                vocabSoundPlayer.stopCurrentPlayback()
+                                engine.stopAllOasisAudio()
                                 engine.playTapPop()
                                 activeMode = VocabScreenMode.SHADOW_DROP
                             }

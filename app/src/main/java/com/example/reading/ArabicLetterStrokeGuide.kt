@@ -509,15 +509,31 @@ object ArabicLetterStrokeGuide {
                     StrokeSegment.QuadTo(0.22f, 0.74f, 0.24f, 0.54f)
                 )
             )
+        ),
+
+        // 29. الهمزة المنفردة على السطر (قوس علوي مفتوح نحو اليمين كرأس العين الصغيرة ثم سحبة قاعدة مائلة لليسار)
+        'ء' to ArabicLetterBlueprint(
+            'ء',
+            listOf(
+                pathStep(
+                    1,
+                    StrokeSegment.MoveTo(0.62f, 0.30f),
+                    StrokeSegment.CubicTo(0.46f, 0.24f, 0.36f, 0.36f, 0.44f, 0.48f),
+                    StrokeSegment.CubicTo(0.50f, 0.54f, 0.60f, 0.53f, 0.66f, 0.50f),
+                    StrokeSegment.LineTo(0.32f, 0.64f)
+                )
+            )
         )
     )
 
     /**
-     * يُرجع مخطط المسارات الدقيق إذا كان الهدف حرفاً عربياً مفرداً (حتى لو احتوى على حركة تشكيل)،
-     * وإلا null للكلمات المتعددة الحروف (المستويين الثاني والثالث).
+     * يُرجع مخطط المسارات الدقيق للحرف العربي المفرد (جميع الحروف الـ 28 + ة، ء، ا، إ، آ، ى، هـ).
      */
     fun blueprintFor(targetText: String): ArabicLetterBlueprint? {
-        val baseLetters = targetText.trim().filter { it !in diacriticMarks && !it.isWhitespace() }
+        val baseLetters = targetText
+            .trim()
+            .replace("\u0640", "")
+            .filter { it !in diacriticMarks && !it.isWhitespace() }
         if (baseLetters.length != 1) return null
         return blueprints[baseLetters.first()]
     }
@@ -530,10 +546,10 @@ object ArabicLetterStrokeGuide {
         boardWidth: Float,
         boardHeight: Float
     ): BuiltLetterGeometry {
-        val boxSize = min(boardWidth, boardHeight) * 0.86f
+        val boxSize = min(boardWidth, boardHeight) * 0.90f
         val left = (boardWidth - boxSize) * 0.5f
         val idealTop = (boardHeight * 0.64f) - (boxSize * 0.64f)
-        val top = idealTop.coerceIn(boardHeight * 0.03f, (boardHeight - boxSize - boardHeight * 0.03f).coerceAtLeast(0f))
+        val top = idealTop.coerceIn(boardHeight * 0.02f, (boardHeight - boxSize - boardHeight * 0.02f).coerceAtLeast(0f))
         val letterBox = RectF(left, top, left + boxSize, top + boxSize)
 
         fun mapX(nx: Float): Float = letterBox.left + nx * letterBox.width()

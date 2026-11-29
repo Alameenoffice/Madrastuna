@@ -36,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -87,8 +88,13 @@ fun ReadingLeaderboardScreen(
     onOpenAvatarPicker: () -> Unit,
     onBack: () -> Unit
 ) {
+    val leaderboardScreenToken = remember(engine) { engine.registerActiveScreen() }
     val defaultGrade = remember(currentStudentGrade) {
         ReadingAudioAndProgressEngine.normalizePrimaryGrade(currentStudentGrade)
+    }
+
+    DisposableEffect(leaderboardScreenToken) {
+        onDispose { engine.stopAllOasisAudioOnDispose(leaderboardScreenToken) }
     }
     var selectedGrade by remember(defaultGrade) { mutableStateOf(defaultGrade) }
     var refreshNonce by remember { mutableIntStateOf(0) }

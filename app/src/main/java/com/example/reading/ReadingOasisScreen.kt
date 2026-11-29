@@ -112,7 +112,10 @@ fun ReadingOasisScreen(
     DisposableEffect(engine, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> engine.pauseBackgroundAudio()
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
+                    engine.stopAllOasisAudio()
+                    engine.pauseBackgroundAudio()
+                }
                 Lifecycle.Event.ON_RESUME -> engine.resumeBackgroundAudio()
                 else -> Unit
             }
@@ -120,6 +123,7 @@ fun ReadingOasisScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            engine.stopAllOasisAudio()
             engine.release()
         }
     }
@@ -129,6 +133,7 @@ fun ReadingOasisScreen(
     val soundSettings by engine.soundSettings.collectAsState()
 
     fun openLeaderboardFrom(origin: OasisViewMode) {
+        engine.stopAllOasisAudio()
         engine.playTapPop()
         modeBeforeLeaderboard = origin
         viewMode = OasisViewMode.Leaderboard
@@ -143,12 +148,30 @@ fun ReadingOasisScreen(
         when {
             showSoundSettings -> showSoundSettings = false
             showAvatarPicker -> showAvatarPicker = false
-            viewMode is OasisViewMode.Leaderboard -> viewMode = modeBeforeLeaderboard
-            viewMode is OasisViewMode.Lesson -> viewMode = OasisViewMode.Map
-            viewMode is OasisViewMode.VocabLibrary -> viewMode = OasisViewMode.Map
-            viewMode is OasisViewMode.ColoringStudio -> viewMode = OasisViewMode.Map
-            viewMode is OasisViewMode.Map -> onClose()
-            viewMode is OasisViewMode.NewQiraatiBook -> viewMode = OasisViewMode.Map
+            viewMode is OasisViewMode.Leaderboard -> {
+                engine.stopAllOasisAudio()
+                viewMode = modeBeforeLeaderboard
+            }
+            viewMode is OasisViewMode.Lesson -> {
+                engine.stopAllOasisAudio()
+                viewMode = OasisViewMode.Map
+            }
+            viewMode is OasisViewMode.VocabLibrary -> {
+                engine.stopAllOasisAudio()
+                viewMode = OasisViewMode.Map
+            }
+            viewMode is OasisViewMode.ColoringStudio -> {
+                engine.stopAllOasisAudio()
+                viewMode = OasisViewMode.Map
+            }
+            viewMode is OasisViewMode.Map -> {
+                engine.stopAllOasisAudio()
+                onClose()
+            }
+            viewMode is OasisViewMode.NewQiraatiBook -> {
+                engine.stopAllOasisAudio()
+                viewMode = OasisViewMode.Map
+            }
         }
     }
 
@@ -165,74 +188,89 @@ fun ReadingOasisScreen(
                     label = "reading_oasis_nav"
                 ) { currentMode ->
                     when (currentMode) {
-                        OasisViewMode.Map -> ReadingMapScreen(
-                            studentName = effectiveStudentName,
-                            studentGradeLabel = studentGradeLabel,
-                            activeLevel = activeLevel,
-                            defaultStudentLevel = defaultStudentLevel,
-                            progress = progress,
-                            isSpeaking = isSpeaking,
-                            onSelectLevel = { chosenLevel ->
-                                engine.playTapPop()
-                                activeLevel = chosenLevel
-                                engine.speakSequence(chosenLevel.title, chosenLevel.subtitle)
-                            },
-                            onSelectLesson = { chosen ->
-                                engine.playTapPop()
-                                viewMode = OasisViewMode.Lesson(chosen)
-                                engine.speakSequence("درس", chosen.title, chosen.letterNameSpoken)
-                            },
-                            onGreetTap = {
-                                engine.playTapPop()
-                                engine.speakSequence(
-                                    "أهلاً بك في واحة القراءة الذكية!",
-                                    activeLevel.title,
-                                    "هيا نلعب ونتعلّم معاً!"
-                                )
-                            },
-                            onBack = {
-                                engine.playTapPop()
-                                onClose()
-                            },
-                            onOpenNewQiraati = {
-                                engine.playTapPop()
-                                engine.speak("أهلاً بك في كتاب قراءتي الجديدة للصف الأول الابتدائي")
-                                viewMode = OasisViewMode.NewQiraatiBook
-                            },
-                            onOpenVocabLibrary = {
-                                engine.playTapPop()
-                                engine.speak("أهلاً بك في مكتبة المفردات والأصوات!")
-                                viewMode = OasisViewMode.VocabLibrary
-                            },
-                            onOpenColoringStudio = {
-                                engine.playTapPop()
-                                engine.speak("أهلاً بك في مرسم الواحة الإبداعي!")
-                                viewMode = OasisViewMode.ColoringStudio
-                            },
-                            onOpenAvatarPicker = {
-                                if (isStudentParticipant) {
+                        OasisViewMode.Map -> {
+                            val mapScreenToken = remember(engine) { engine.registerActiveScreen() }
+                            DisposableEffect(mapScreenToken) {
+                                onDispose { engine.stopAllOasisAudioOnDispose(mapScreenToken) }
+                            }
+                            ReadingMapScreen(
+                                studentName = effectiveStudentName,
+                                studentGradeLabel = studentGradeLabel,
+                                activeLevel = activeLevel,
+                                defaultStudentLevel = defaultStudentLevel,
+                                progress = progress,
+                                isSpeaking = isSpeaking,
+                                onSelectLevel = { chosenLevel ->
+                                    engine.stopAllOasisAudio()
                                     engine.playTapPop()
-                                    showAvatarPicker = true
-                                }
-                            },
-                            onOpenLeaderboard = {
-                                openLeaderboardFrom(OasisViewMode.Map)
-                            },
-                            soundSettings = soundSettings,
-                            onOpenSoundSettings = { openSoundSettingsDialog() },
-                            onBirdTap = {
-                                engine.playTapPop()
-                                engine.speak("أقرأ")
-                            },
-                            isStudentParticipant = isStudentParticipant
-                        )
+                                    activeLevel = chosenLevel
+                                    engine.speakSequence(chosenLevel.title, chosenLevel.subtitle)
+                                },
+                                onSelectLesson = { chosen ->
+                                    engine.stopAllOasisAudio()
+                                    engine.playTapPop()
+                                    viewMode = OasisViewMode.Lesson(chosen)
+                                    engine.speakSequence("درس", chosen.title, chosen.letterNameSpoken)
+                                },
+                                onGreetTap = {
+                                    engine.playTapPop()
+                                    engine.speakSequence(
+                                        "أهلاً بك في واحة القراءة الذكية!",
+                                        activeLevel.title,
+                                        "هيا نلعب ونتعلّم معاً!"
+                                    )
+                                },
+                                onBack = {
+                                    engine.stopAllOasisAudio()
+                                    engine.playTapPop()
+                                    onClose()
+                                },
+                                onOpenNewQiraati = {
+                                    engine.stopAllOasisAudio()
+                                    engine.playTapPop()
+                                    viewMode = OasisViewMode.NewQiraatiBook
+                                    engine.speak("أهلاً بك في كتاب قراءتي الجديدة للصف الأول الابتدائي")
+                                },
+                                onOpenVocabLibrary = {
+                                    engine.stopAllOasisAudio()
+                                    engine.playTapPop()
+                                    viewMode = OasisViewMode.VocabLibrary
+                                    engine.speak("أهلاً بك في مكتبة المفردات والأصوات!")
+                                },
+                                onOpenColoringStudio = {
+                                    engine.stopAllOasisAudio()
+                                    engine.playTapPop()
+                                    viewMode = OasisViewMode.ColoringStudio
+                                    engine.speak("أهلاً بك في مرسم الواحة الإبداعي!")
+                                },
+                                onOpenAvatarPicker = {
+                                    if (isStudentParticipant) {
+                                        engine.playTapPop()
+                                        showAvatarPicker = true
+                                    }
+                                },
+                                onOpenLeaderboard = {
+                                    openLeaderboardFrom(OasisViewMode.Map)
+                                },
+                                soundSettings = soundSettings,
+                                onOpenSoundSettings = { openSoundSettingsDialog() },
+                                onBirdTap = {
+                                    engine.playTapPop()
+                                    engine.speak("أقرأ")
+                                },
+                                isStudentParticipant = isStudentParticipant
+                            )
+                        }
 
                         OasisViewMode.NewQiraatiBook -> NewQiraatiNavHost(
                             studentName = effectiveStudentName,
                             progress = progress,
                             isSpeaking = isSpeaking,
                             engine = engine,
-                            onBackToOasis = { viewMode = OasisViewMode.Map },
+                            onBackToOasis = {
+                                engine.stopAllOasisAudio()
+                                viewMode = OasisViewMode.Map
+                            },
                             onOpenAvatarPicker = {
                                 if (isStudentParticipant) {
                                     engine.playTapPop()
@@ -264,6 +302,7 @@ fun ReadingOasisScreen(
                                 }
                             },
                             onBack = {
+                                engine.stopAllOasisAudio()
                                 engine.playTapPop()
                                 viewMode = modeBeforeLeaderboard
                             }
@@ -275,7 +314,10 @@ fun ReadingOasisScreen(
                             engine = engine,
                             soundSettings = soundSettings,
                             onOpenSoundSettings = { openSoundSettingsDialog() },
-                            onBackToMap = { viewMode = OasisViewMode.Map }
+                            onBackToMap = {
+                                engine.stopAllOasisAudio()
+                                viewMode = OasisViewMode.Map
+                            }
                         )
 
                         OasisViewMode.ColoringStudio -> ReadingColoringStudioScreen(
@@ -283,7 +325,10 @@ fun ReadingOasisScreen(
                             engine = engine,
                             soundSettings = soundSettings,
                             onOpenSoundSettings = { openSoundSettingsDialog() },
-                            onBackToMap = { viewMode = OasisViewMode.Map }
+                            onBackToMap = {
+                                engine.stopAllOasisAudio()
+                                viewMode = OasisViewMode.Map
+                            }
                         )
 
                         is OasisViewMode.Lesson -> ReadingLessonScreen(
@@ -293,7 +338,10 @@ fun ReadingOasisScreen(
                             engine = engine,
                             soundSettings = soundSettings,
                             onOpenSoundSettings = { openSoundSettingsDialog() },
-                            onBackToMap = { viewMode = OasisViewMode.Map }
+                            onBackToMap = {
+                                engine.stopAllOasisAudio()
+                                viewMode = OasisViewMode.Map
+                            }
                         )
                     }
                 }

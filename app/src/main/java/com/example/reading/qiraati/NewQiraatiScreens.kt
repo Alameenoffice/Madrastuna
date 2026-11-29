@@ -174,9 +174,15 @@ fun NewQiraatiNavHost(
     soundSettings: ReadingSoundSettings = ReadingSoundSettings(),
     onOpenSoundSettings: () -> Unit = {}
 ) {
+    val qiraatiScreenToken = remember(engine) { engine.registerActiveScreen() }
     var route by remember { mutableStateOf<QiraatiRoute>(QiraatiRoute.UnitsLibrary) }
 
+    DisposableEffect(qiraatiScreenToken) {
+        onDispose { engine.stopAllOasisAudioOnDispose(qiraatiScreenToken) }
+    }
+
     fun navigateUp() {
+        engine.stopAllOasisAudio()
         engine.playTapPop()
         route = when (val current = route) {
             is QiraatiRoute.LetterLesson -> QiraatiRoute.UnitPath(current.unit)
@@ -205,11 +211,13 @@ fun NewQiraatiNavHost(
                     studentName = studentName,
                     progress = progress,
                     onOpenUnit = { unit ->
+                        engine.stopAllOasisAudio()
                         engine.playTapPop()
                         engine.speak(unit.title)
                         route = QiraatiRoute.UnitPath(unit)
                     },
                     onTapUpcoming = { unit ->
+                        engine.stopAllOasisAudio()
                         engine.playTapPop()
                         engine.speakSequence(unit.title, "ستتوفر قريباً يا بطل")
                     },
@@ -224,11 +232,13 @@ fun NewQiraatiNavHost(
                     unit = currentRoute.unit,
                     progress = progress,
                     onOpenStory = {
+                        engine.stopAllOasisAudio()
                         engine.playTapPop()
                         engine.speakSequence("الاستماع والمحادثة", currentRoute.unit.shortTitle)
                         route = QiraatiRoute.StoryLesson(currentRoute.unit)
                     },
                     onOpenLetterLesson = { lesson ->
+                        engine.stopAllOasisAudio()
                         engine.playTapPop()
                         engine.speakSequence("درس", lesson.letterName)
                         route = QiraatiRoute.LetterLesson(currentRoute.unit, lesson)
@@ -236,6 +246,7 @@ fun NewQiraatiNavHost(
                     onOpenChant = {
                         val chant = currentRoute.unit.unitChant
                         if (chant != null) {
+                            engine.stopAllOasisAudio()
                             engine.playTapPop()
                             engine.speak(chant.title)
                             route = QiraatiRoute.UnitChant(currentRoute.unit)
