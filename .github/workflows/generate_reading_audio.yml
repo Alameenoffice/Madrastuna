@@ -30,6 +30,10 @@ on:
         description: 'أقصى عدد ملفات في كل تشغيل (0 = الكل)'
         required: true
         default: '0'
+      only_spoken_catalog:
+        description: 'توليد نصوص OasisSpokenCatalog والحروف والتشجيع فقط'
+        type: boolean
+        default: false
       force_regenerate:
         description: 'إعادة توليد كل الأصوات من الصفر حتى المولدة سابقاً بجيميني'
         type: boolean
@@ -55,7 +59,7 @@ jobs:
       - name: Ensure FFmpeg is installed
         run: which ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
 
-      - name: Extract Arabic texts and generate Gemini AI Teacher MP3 pack
+      - name: Extract spoken Arabic texts only and generate Gemini AI Teacher MP3 pack
         env:
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -63,6 +67,7 @@ jobs:
           TTS_MODEL: ${{ github.event.inputs.model || 'gemini-2.5-flash-preview-tts' }}
           DELAY_SECONDS: ${{ github.event.inputs.delay_seconds || '4.5' }}
           MAX_FILES: ${{ github.event.inputs.max_files_per_run || '0' }}
+          ONLY_CATALOG: ${{ github.event.inputs.only_spoken_catalog || 'false' }}
           FORCE_REGEN: ${{ github.event.inputs.force_regenerate || 'false' }}
         run: |
           python3 -u - << 'EOF'
@@ -97,6 +102,7 @@ jobs:
           MODEL = os.environ["TTS_MODEL"]
           DELAY = float(os.environ.get("DELAY_SECONDS", "4.5"))
           MAX_FILES = int(os.environ.get("MAX_FILES", "0"))
+          ONLY_CATALOG = os.environ.get("ONLY_CATALOG", "false").lower() == "true"
           FORCE = os.environ["FORCE_REGEN"].lower() == "true"
           ENGINE_VER = "v4-gemini-ai-teacher"
           CURRENT_SIG = f"{ENGINE_VER}|{MODEL}|{VOICE}"
@@ -121,7 +127,7 @@ jobs:
 
           LETTER_NAMES = {
               "ا": "أَلِف", "أ": "أَلِف", "إ": "أَلِف", "آ": "أَلِف مَدّ", "ى": "أَلِف مَقْصُورَة",
-              "ب": "بَاء", "ت": "تَاء", "ة": "تَاءٌ مَرْبُوطَة", "ث": "ثَاء",
+              "ب": "بَاء", "ت": "تَاء", "ة": "تَاءٌ مَرْبُوطَة", "ث": "ثَاء", "ء": "هَمْزَة",
               "ج": "جِيم", "ح": "حَاء", "خ": "خَاء",
               "د": "دَال", "ذ": "ذَال", "ر": "رَاء", "ز": "زَاي",
               "س": "سِين", "ش": "شِين", "ص": "صَاد", "ض": "ضَاد",
@@ -143,13 +149,7 @@ jobs:
               "ورد": "وَرْد", "لطيف": "لَطِيف", "بط": "بَطّ", "طيور": "طُيُور",
           }
 
-          kt_files = [
-              p for p in Path(".").rglob("*.kt")
-              if any(part.lower() in ("reading", "qiraati") for part in p.parts)
-          ]
-          print(f"Found {len(kt_files)} Kotlin files in reading/qiraati.")
-
-          texts = {
+          CORE_ENCOURAGEMENTS = [
               "ممتاز يا بطل!", "ممتاز يا بطل",
               "أحسنت يا بطل!", "أحسنت يا بطل",
               "ممتاز، أنت رائع!", "رائع جداً!",
@@ -158,13 +158,49 @@ jobs:
               "ركّب كلمة", "ركب كلمة", "أركب كلمة",
               "استمع إلى الكلمة", "استمع إلى صوت حرف",
               "اختر الحرف الصحيح", "اختر المقطع الصحيح",
+          ]
+
+          UI_STOPWORDS = {
+              "الخريطة", "مسح", "اسمع", "أنهيت الكتابة", "تحدّي", "تحدي", "اكتب",
+              "ركّب", "ركب", "وصّل", "وصل", "اقرأ", "رجوع", "إغلاق", "التالي", "السابق",
+              "محطتك الآن", "استمع للاسم", "أعِد سماع السؤال", "أعد سماع السؤال", "أعِد السماع",
+              "استمع للقصة كاملة", "مشاهد المحادثة المصوّرة:",
+              "تصفّح وتعلّم", "تمييز الأصوات", "اختبار الأسماء", "الشكل وظلّه",
+              "مكتبة المفردات", "أصوات وألعاب", "مرسم الواحة",
+              "المستوى الأول", "المستوى الثاني", "المستوى الثالث",
+              "الكل", "فواكه وخضار", "حيوانات وطيور", "مواصلات", "حيوانات", "طيور",
+              "جولة جديدة", "أول الكلمة", "وسط الكلمة", "آخر الكلمة", "المس لتستمع",
+              "اضغط على أي جزيرة لتبدأ التعلّم واللعب وجمع النجوم",
+              "اختر المرحلة القرائية للمراجعة أو التحدّي",
+              "واحة القراءة الذكية", "كتاب قراءتي", "كتاب قراءتي الجديدة",
           }
 
           arabic_re = re.compile(r"[\u0600-\u06FF]")
           diacritics_re = re.compile(r"[\u064B-\u065F\u0670]")
           string_literal_re = re.compile(r'"((?:[^"\\]|\\.)*)"')
-          char_literal_re = re.compile(r"'([\u0600-\u06FF])'")
-          punct_split_re = re.compile(r"[،,:!.؟|•\n]+")
+          seg_split_re = re.compile(r"[•|]+")
+
+          speech_call_re = re.compile(
+              r'\b(?:speak|speakText|speakArabic|playAudio|playSound|playWord|playLetter|'
+              r'playSyllable|playSentence|playText|readAloud|pronounce|say|speakLesson|'
+              r'playOasisAudio|playReadingAudio)\s*\(\s*"((?:[^"\\]|\\.)*)"'
+          )
+          speech_seq_re = re.compile(
+              r'\b(?:speakSequence|playSequence)\s*\(([^)]*)\)',
+              re.DOTALL,
+          )
+          spoken_field_re = re.compile(
+              r'\b(?:questionPrompt|spokenText|audioText|pronunciation|speechText|'
+              r'targetLetter|targetWord|letter|word|syllable|sentence|readingText|'
+              r'voiceText|greeting|phrase|arabicName|spokenName|correctAnswer|'
+              r'storyText|narration|caption|fullText)\s*=\s*"((?:[^"\\]|\\.)*)"'
+          )
+          spoken_list_re = re.compile(
+              r'\b(?:words|syllables|letters|sentences|lines|lessonLines|phrases|'
+              r'encouragements|spokenTexts|audioTexts|readingLines|examples|forms|'
+              r'questions|prompts|storyParts|paragraphs|ALL_SPOKEN_TEXTS)\s*=\s*listOf\s*\(([^)]*)\)',
+              re.DOTALL,
+          )
 
           def normalize_key(text: str) -> str:
               return re.sub(r"\s+", " ", text.strip())
@@ -172,6 +208,29 @@ jobs:
           def md5_filename(normalized_text: str) -> str:
               digest = hashlib.md5(normalized_text.encode("utf-8")).hexdigest()[:12]
               return f"{digest}.mp3"
+
+          def add_spoken(raw_text: str, bucket: list, seen: set):
+              if "$" in raw_text:
+                  return
+              unescaped = raw_text.replace('\\"', '"').replace("\\'", "'").replace("\\n", "\n")
+              if not arabic_re.search(unescaped):
+                  return
+
+              # أضف النص الكامل كما يطبعّه التطبيق (بعد توحيد المسافات)
+              full_norm = normalize_key(unescaped)
+              if 1 <= len(full_norm) <= 600 and arabic_re.search(full_norm) and full_norm not in UI_STOPWORDS:
+                  if full_norm not in seen:
+                      seen.add(full_norm)
+                      bucket.append(full_norm)
+
+              # أضف المقاطع المفصولة بـ • أو | فقط (دون تقطيع الفواصل أو النقاط)
+              if "•" in unescaped or "|" in unescaped:
+                  for seg in seg_split_re.split(unescaped):
+                      norm = normalize_key(seg)
+                      if 1 <= len(norm) <= 600 and arabic_re.search(norm) and norm not in UI_STOPWORDS:
+                          if norm not in seen:
+                              seen.add(norm)
+                              bucket.append(norm)
 
           def clean_for_speech(text: str) -> tuple[str, str]:
               spoken = text.replace("\u0640", "")
@@ -200,63 +259,100 @@ jobs:
               if " " not in spoken and 1 <= len(base_chars) <= 2:
                   return spoken, "syllable"
 
+              if "؟" in spoken or "?" in spoken:
+                  return spoken, "question"
+
               return spoken, "text"
 
           def build_teacher_prompt(spoken: str, kind: str) -> str:
               if kind == "letter":
                   return (
-                      "اقرئي اسم الحرف العربي التالي فقط بصوت معلمة صف أول ابتدائي دافئ وواضح وهادئ "
-                      "وبنطق فصيح صحيح، دون أي مقدمات أو شرح أو كلمات إضافية:\n"
-                      f"{spoken}"
+                      "TTS ONLY. Do not output text. Read aloud verbatim the following Arabic letter name "
+                      "in a warm, clear, calm first-grade female teacher voice with no extra words:\n"
+                      f"«{spoken}»"
                   )
               if kind == "syllable":
                   return (
-                      "أنتِ معلمة لغة عربية للصف الأول الابتدائي. انطقي هذا المقطع الصوتي القصير فقط "
-                      "بصوت دافئ وواضح وممتد قليلاً لتعليم الطفل، مع الالتزام الدقيق بالحركات، "
-                      "ولا تضيفي أي كلمة أخرى قبله أو بعده:\n"
-                      f"{spoken}"
+                      "TTS ONLY. Do not output text or explanations. Pronounce aloud verbatim this short Arabic syllable "
+                      "with exact diacritics in a warm, clear first-grade female teacher voice:\n"
+                      f"«{spoken}»"
+                  )
+              if kind == "question":
+                  return (
+                      "TTS ONLY. Do NOT answer the question. Do NOT generate any text reply. "
+                      "Only read aloud the following Arabic question verbatim with a warm, encouraging first-grade female teacher voice:\n"
+                      f"«{spoken}»"
                   )
               return (
-                  "أنتِ معلمة لغة عربية للصف الأول الابتدائي. اقرئي النص العربي التالي بصوت دافئ وهادئ "
-                  "وواضح جداً وبسرعة متأنية مناسبة للأطفال مع مراعاة التشكيل بدقة، "
-                  "اقرئي النص التالي فقط دون أي إضافات:\n"
-                  f"{spoken}"
+                  "TTS ONLY. Do not reply or add any extra words. Read aloud verbatim the following Arabic text "
+                  "slowly and clearly with exact diacritics in a warm first-grade female teacher voice:\n"
+                  f"«{spoken}»"
               )
 
-          def add_text_and_parts(raw_text: str):
-              norm = normalize_key(raw_text)
-              if 1 <= len(norm) <= 300 and arabic_re.search(norm):
-                  texts.add(norm)
-                  for seg in punct_split_re.split(norm):
-                      s_norm = normalize_key(seg)
-                      if 1 <= len(s_norm) <= 200 and arabic_re.search(s_norm):
-                          texts.add(s_norm)
+          kt_files = [
+              p for p in Path(".").rglob("*.kt")
+              if any(part.lower() in ("reading", "qiraati") for part in p.parts)
+          ]
+          print(f"Found {len(kt_files)} Kotlin files in reading/qiraati.")
 
+          ordered_texts = []
+          seen_texts = set()
+
+          # 1) الأولوية القصوى: ملف الفهرس الصوتي المركزي OasisSpokenCatalog.kt
           for kt_file in kt_files:
-              content = kt_file.read_text(encoding="utf-8", errors="ignore")
-              content = re.sub(r"//.*", "", content)
-              content = re.sub(r"/\*[\s\S]*?\*/", "", content)
+              if kt_file.name == "OasisSpokenCatalog.kt":
+                  content = kt_file.read_text(encoding="utf-8", errors="ignore")
+                  content = re.sub(r"//.*", "", content)
+                  content = re.sub(r"/\*[\s\S]*?\*/", "", content)
+                  for m in string_literal_re.finditer(content):
+                      add_spoken(m.group(1), ordered_texts, seen_texts)
+                  print(f"Loaded {len(ordered_texts)} items from OasisSpokenCatalog.kt")
 
-              for match in string_literal_re.finditer(content):
-                  raw = match.group(1)
-                  raw = raw.replace('\\"', '"').replace("\\'", "'").replace("\\n", "\n")
-                  if not arabic_re.search(raw):
+          # 2) الحروف العربية الأساسية + عبارات التشجيع الثابتة
+          for ltr in LETTER_NAMES.keys():
+              add_spoken(ltr, ordered_texts, seen_texts)
+          for phrase in CORE_ENCOURAGEMENTS:
+              add_spoken(phrase, ordered_texts, seen_texts)
+
+          # 3) استخراج المنطوق فقط من بقية ملفات reading/qiraati
+          if not ONLY_CATALOG:
+              skip_name_parts = ("vector", "canvas", "theme", "color", "icon", "drawing")
+              for kt_file in kt_files:
+                  fname_l = kt_file.name.lower()
+                  if kt_file.name == "OasisSpokenCatalog.kt":
                       continue
-                  if "$" in raw:
-                      cleaned = re.sub(r"\$\{[^}]+\}|\$[A-Za-z_][A-Za-z0-9_]*", "\n", raw)
-                      for part in cleaned.split("\n"):
-                          add_text_and_parts(part)
-                  else:
-                      add_text_and_parts(raw)
+                  if any(s in fname_l for s in skip_name_parts) or fname_l.endswith("art.kt"):
+                      continue
 
-              for match in char_literal_re.finditer(content):
-                  texts.add(normalize_key(match.group(1)))
+                  content = kt_file.read_text(encoding="utf-8", errors="ignore")
+                  content = re.sub(r"//.*", "", content)
+                  content = re.sub(r"/\*[\s\S]*?\*/", "", content)
 
-          sorted_texts = sorted(texts)
-          print(f"Total unique Arabic items extracted: {len(sorted_texts)}")
+                  # أ) النصوص الممررة مباشرة لدوال النطق (بما فيها speakSequence)
+                  for m in speech_call_re.finditer(content):
+                      add_spoken(m.group(1), ordered_texts, seen_texts)
+                  for m in speech_seq_re.finditer(content):
+                      for sm in string_literal_re.finditer(m.group(1)):
+                          add_spoken(sm.group(1), ordered_texts, seen_texts)
+
+                  # ب) حقول وقوائم النطق الصريحة
+                  for m in spoken_field_re.finditer(content):
+                      add_spoken(m.group(1), ordered_texts, seen_texts)
+                  for m in spoken_list_re.finditer(content):
+                      for sm in string_literal_re.finditer(m.group(1)):
+                          add_spoken(sm.group(1), ordered_texts, seen_texts)
+
+                  # ج) ملفات بيانات الدروس والقصص الصافية (مثل Unit1UsratyData.kt وReadingVocabNameQuizContent.kt)
+                  is_ui_file = "@Composable" in content
+                  is_engine_file = any(k in fname_l for k in ("manager", "player", "audio", "engine", "helper", "utils"))
+                  if not is_ui_file and not is_engine_file:
+                      for m in string_literal_re.finditer(content):
+                          add_spoken(m.group(1), ordered_texts, seen_texts)
+
+          print(f"Total unique SPOKEN Arabic items extracted: {len(ordered_texts)}")
 
           index_lines = []
-          for t in sorted_texts:
+          for t in ordered_texts:
               sp, kind = clean_for_speech(t)
               index_lines.append(f"{md5_filename(t)} | [{kind}] {t}  -->  {sp}")
           Path("reading_audio_index.txt").write_text("\n".join(index_lines), encoding="utf-8")
@@ -332,14 +428,14 @@ jobs:
                           raw_b64 = inline["data"]
                           mime = inline.get("mimeType") or inline.get("mime_type") or "audio/L16;rate=24000"
                           return base64.b64decode(raw_b64), mime
-              raise RuntimeError(f"No audio returned. Response snippet: {str(data)[:220]}")
+                                        raise RuntimeError(f"No audio returned. Response snippet: {str(data)[:220]}")
 
           stats = {"created": 0, "custom": 0, "skipped": 0, "failed": 0}
           all_keys_exhausted = False
           generated_this_run = 0
           use_speech_config = True
 
-          for norm_text in sorted_texts:
+          for norm_text in ordered_texts:
               if MAX_FILES > 0 and generated_this_run >= MAX_FILES:
                   print(f"Reached max_files_per_run={MAX_FILES}. Saving progress cleanly.")
                   break
@@ -366,6 +462,7 @@ jobs:
               prompt = build_teacher_prompt(spoken, kind)
               success = False
               attempts_on_current_key = 0
+              strict_retry_used = False
 
               while key_index < len(API_KEYS):
                   current_key = API_KEYS[key_index]
@@ -387,6 +484,7 @@ jobs:
 
                   except urllib.error.HTTPError as e:
                       err_body = e.read().decode("utf-8", errors="ignore")
+                      err_lower = err_body.lower()
                       if e.code == 429:
                           attempts_on_current_key += 1
                           if attempts_on_current_key < 2:
@@ -399,9 +497,18 @@ jobs:
                           if key_index >= len(API_KEYS):
                               all_keys_exhausted = True
                               break
-                      elif e.code == 400 and "speechConfig" in err_body and use_speech_config:
+                      elif e.code == 400 and "speechconfig" in err_lower and use_speech_config:
                           use_speech_config = False
                           continue
+                      elif e.code == 400 and ("api_key_invalid" not in err_lower and "api key not valid" not in err_lower):
+                          if not strict_retry_used:
+                              strict_retry_used = True
+                              prompt = f"Say aloud verbatim in Arabic: {spoken}"
+                              print(f"HTTP 400 content issue [{fname}] ({spoken[:25]}), retrying strictly on Key #{key_index+1}...")
+                              time.sleep(2)
+                              continue
+                          print(f"Skipping [{fname}] ({spoken[:30]}) after HTTP 400 content rejection (keeping Key #{key_index+1}).")
+                          break
                       elif e.code in (400, 401, 403):
                           print(f"Key #{key_index+1} rejected (HTTP {e.code}): {err_body[:180]}. Rotating to next key...")
                           key_index += 1
@@ -436,7 +543,7 @@ jobs:
               time.sleep(DELAY)
 
           manifest_file.write_text(json.dumps(done_map, ensure_ascii=False, indent=2), encoding="utf-8")
-          remaining = sum(1 for t in sorted_texts if done_map.get(md5_filename(t)) not in (CURRENT_SIG, "custom"))
+          remaining = sum(1 for t in ordered_texts if done_map.get(md5_filename(t)) not in (CURRENT_SIG, "custom"))
           print(f"Done! Created: {stats['created']}, Custom: {stats['custom']}, Skipped: {stats['skipped']}, Failed: {stats['failed']}, Remaining: {remaining}")
           EOF
 
@@ -445,10 +552,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add -A
-                    if git diff --staged --quiet; then
-            echo "No audio changes to commit."
+          if git diff --staged --quiet; then
+            echo "No new audio files to commit."
           else
-            git commit -m "Generate natural Arabic teacher voices via Google Gemini TTS (multi-key)"
+            git commit -m "Generate Gemini AI teacher audio pack"
             git push
           fi
           
