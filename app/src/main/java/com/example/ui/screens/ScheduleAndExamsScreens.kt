@@ -3360,7 +3360,8 @@ fun ExamsAndGradesScreen(
                         grades = stuGrades,
                         schoolConfig = schoolConfig,
                         principalName = cardToView.principalName,
-                        periodLabel = cardToView.periodType.arabicTitle
+                        periodLabel = cardToView.periodType.arabicTitle,
+                        reportCard = cardToView
                     )
                     viewModel.showBannerMessage(res)
                 }
@@ -3499,7 +3500,8 @@ fun ExamsAndGradesScreen(
         if (selectedTab == 0) {
             if (isParentOrStudent) {
                 // =============================================================
-                // STEP D: STUDENT & PARENT ORGANIZED REPORT CARD TABLE
+                // STEP D: STUDENT & PARENT PROTECTED REPORT CARDS & APPROVED GRADES
+                // Strictly displays ONLY Principal-approved & officially issued results!
                 // =============================================================
                 val myStu = viewModel.getScopedStudentsForUser(currentUser).firstOrNull()
                 if (myStu != null) {
@@ -3523,34 +3525,44 @@ fun ExamsAndGradesScreen(
                             finalExamScore = 0
                         )
                     }
-                    val allSubjectsCompleted = allSubjectsReport.isNotEmpty() && allSubjectsReport.all { it.isAllExamsCompleted }
-                    val completedSubjects = allSubjectsReport.filter { it.isAllExamsCompleted }
-                    val overallAvg = when {
-                        allSubjectsCompleted -> allSubjectsReport.map { it.normalizedPercentage }.average().toInt()
-                        completedSubjects.isNotEmpty() -> completedSubjects.map { it.normalizedPercentage }.average().toInt()
-                        allSubjectsReport.isNotEmpty() -> allSubjectsReport.map {
-                            if (it.maxScoreScale == 10) (it.annualEffortScore * 10).coerceIn(0, 100) else it.annualEffortScore.coerceIn(0, 100)
-                        }.average().toInt()
-                        else -> 0
-                    }
-                    val overallRating = when {
-                        !allSubjectsCompleted -> "مستمر / متابع"
-                        overallAvg >= 90 -> "ممتاز"
-                        overallAvg >= 80 -> "جيد جداً"
-                        overallAvg >= 70 -> "جيد"
-                        overallAvg >= 60 -> "متوسط"
-                        overallAvg >= 50 -> "ناجح (مقبول)"
-                        else -> "راسب"
-                    }
 
                     val myIssuedCards = remember(issuedReportCards, myStu.id) {
-                        issuedReportCards.filter { it.studentId == myStu.id }
+                        issuedReportCards.filter {
+                            it.studentId == myStu.id &&
+                                (it.recordedSubjectsCount > 0 || it.subjects.any { s -> s.score > 0 })
+                        }
                     }
-                    val isFinalReportApprovedByPrincipal = remember(myIssuedCards, myGrades, allSubjectsReport) {
-                        myIssuedCards.isNotEmpty() ||
-                            (myGrades.isNotEmpty() &&
-                                allSubjectsReport.isNotEmpty() &&
-                                allSubjectsReport.all { it.isApprovedByPrincipal })
+
+                    var selectedParentResultPeriod by remember(myStu.id) {
+                        val initialPeriod = myIssuedCards.firstOrNull()?.periodType
+                            ?.takeIf { it in ReportCardPeriodType.officialSelectablePeriods }
+                            ?: ReportCardPeriodType.MONTH_1
+                        mutableStateOf(initialPeriod)
+                    }
+
+                    val issuedCardForSelectedPeriod = remember(issuedReportCards, myStu.id, selectedParentResultPeriod) {
+                        viewModel.getIssuedReportCardForStudentAndPeriod(myStu.id, selectedParentResultPeriod)
+                    }
+
+                    val issuedAssessmentPeriods = remember(myIssuedCards) {
+                        myIssuedCards.map { it.periodType.linkedAssessmentPeriod() }.toSet()
+                    }
+
+                    fun isPeriodVisibleToParent(g: SubjectGrade, period: GradeAssessmentPeriod): Boolean {
+                        if (!g.isPeriodApprovedAndRecorded(period)) return false
+                        return if (period == GradeAssessmentPeriod.DAILY) {
+                            true
+                        } else {
+                            period in issuedAssessmentPeriods
+                        }
+                    }
+
+                    fun getApprovedIssuedScore(g: SubjectGrade, period: GradeAssessmentPeriod): Int {
+                        return if (isPeriodVisibleToParent(g, period)) g.getScoreForPeriod(period) else 0
+                    }
+
+                    fun hasAnyOfficiallyReleasedGrade(g: SubjectGrade): Boolean {
+                        return GradeAssessmentPeriod.entries.any { p -> isPeriodVisibleToParent(g, p) }
                     }
 
                     val seenGradesPrefs = remember(context) {
@@ -3568,19 +3580,10 @@ fun ExamsAndGradesScreen(
                         }
                     }
 
-                    fun buildSubjectScoreSignature(g: SubjectGrade): String {
-                        return "${g.dailyScore}_${g.month1Score}_${g.month2Score}_${g.midYearScore}_${g.finalExamScore}_${g.annualEffortScore}_${g.extraDailyScores.joinToString(",")}_${g.extraMonthlyScores.joinToString(",")}"
-                    }
-
-                    fun hasAnyRecordedGrade(g: SubjectGrade): Boolean {
-                        return g.dailyScore > 0 ||
-                            g.month1Score > 0 ||
-                            g.month2Score > 0 ||
-                            g.midYearScore > 0 ||
-                            g.finalExamScore > 0 ||
-                            g.annualEffortScore > 0 ||
-                            g.extraDailyScores.any { it > 0 } ||
-                            g.extraMonthlyScores.any { it > 0 }
+                    fun buildApprovedSubjectSignature(g: SubjectGrade): String {
+                        return GradeAssessmentPeriod.entries.joinToString("_") { p ->
+                            "${p.key}:${getApprovedIssuedScore(g, p)}"
+                        }
                     }
 
                     var selectedInteractiveSubjectName by remember(myStu.id, allSubjectsReport.size) {
@@ -3623,8 +3626,8 @@ fun ExamsAndGradesScreen(
 
                         // ترويسة مصغّرة وأنيقة لتبويب كشف درجات الطالب
                         item(key = "student_grades_compact_mini_header_${myStu.id}") {
-                            val recordedSubjectsCount = remember(allSubjectsReport) {
-                                allSubjectsReport.count { hasAnyRecordedGrade(it) }
+                            val releasedSubjectsCount = remember(allSubjectsReport, issuedAssessmentPeriods) {
+                                allSubjectsReport.count { hasAnyOfficiallyReleasedGrade(it) }
                             }
                             Surface(
                                 modifier = Modifier
@@ -3708,7 +3711,7 @@ fun ExamsAndGradesScreen(
                                                     modifier = Modifier.size(13.dp)
                                                 )
                                                 Text(
-                                                    text = "مرصود $recordedSubjectsCount/${allSubjectsReport.size}",
+                                                    text = "مُصدَر $releasedSubjectsCount/${allSubjectsReport.size}",
                                                     fontSize = 11.sp,
                                                     fontWeight = FontWeight.ExtraBold,
                                                     color = Color.White,
@@ -3722,98 +3725,223 @@ fun ExamsAndGradesScreen(
                             }
                         }
 
-                        // لا يظهر أي ذكر لـ "كارت الدرجات الرسمي" إلا إذا اعتمدها المدير وأرسلها رسمياً
-                        if (isFinalReportApprovedByPrincipal) {
-                            item(key = "student_report_card_header_${myStu.id}") {
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(18.dp),
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                                    )
+                        // قسم النتائج الرسمية حسب الفترة الامتحانية (محمي بالمصادقة والإصدار الرسمي فقط)
+                        item(key = "parent_period_official_results_${myStu.id}") {
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("parent_period_official_results_card"),
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.1.dp, Color(0xFF059669).copy(alpha = 0.25f)),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = Color(0xFFECFDF5),
+                                            modifier = Modifier.size(34.dp)
                                         ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = "كشف درجات الطالب: ${myStu.fullNameWithFather}",
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                                Text(
-                                                    text = "الصف: ${myStu.gradeClass} • شعبة (${myStu.sectionName})",
-                                                    style = MaterialTheme.typography.bodySmall
-                                                )
-                                            }
-                                            Column(horizontalAlignment = Alignment.End) {
-                                                NoWrapBadge(
-                                                    text = if (allSubjectsCompleted) "المعدل النهائي: $overallAvg%" else "مؤشر المتابعة: $overallAvg%",
-                                                    icon = Icons.Filled.AutoGraph,
-                                                    containerColor = MaterialTheme.colorScheme.primary,
-                                                    contentColor = Color.White
-                                                )
-                                                Spacer(modifier = Modifier.height(4.dp))
-                                                NoWrapBadge(
-                                                    text = "الحالة: $overallRating",
-                                                    icon = Icons.Filled.WorkspacePremium,
-                                                    containerColor = GoldAccent,
-                                                    contentColor = Color(0xFF451A03)
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.WorkspacePremium,
+                                                    contentDescription = null,
+                                                    tint = Color(0xFF059669),
+                                                    modifier = Modifier.size(18.dp)
                                                 )
                                             }
                                         }
-                                        if (myBadges.isNotEmpty()) {
-                                            StudentAutoBadgesRow(badges = myBadges)
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "النتائج المدرسية الرسمية حسب الفترة",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = "اختر الفترة لعرض النتيجة الرسمية المصادق عليها من إدارة المدرسة",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
-                                        myIssuedCards.firstOrNull()?.let { latestIssuedCard ->
-                                            Button(
-                                                onClick = { viewModel.openCelebrationReportCardModal(latestIssuedCard) },
-                                                modifier = Modifier.fillMaxWidth(),
-                                                shape = RoundedCornerShape(12.dp),
-                                                colors = ButtonDefaults.buttonColors(
-                                                    containerColor = Color(0xFF047857),
-                                                    contentColor = Color.White
-                                                )
+                                    }
+
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.testTag("parent_period_selector_row")
+                                    ) {
+                                        items(ReportCardPeriodType.officialSelectablePeriods) { pType ->
+                                            val isSelected = selectedParentResultPeriod == pType
+                                            FilterChip(
+                                                selected = isSelected,
+                                                onClick = { selectedParentResultPeriod = pType },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = Color(0xFF059669),
+                                                    selectedLabelColor = Color.White
+                                                ),
+                                                modifier = Modifier
+                                                    .heightIn(min = 42.dp)
+                                                    .testTag("parent_period_chip_${pType.name}"),
+                                                label = {
+                                                    Text(
+                                                        text = pType.shortLabel,
+                                                        fontSize = 11.5.sp,
+                                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
+                                                        maxLines = 1,
+                                                        softWrap = false
+                                                    )
+                                                }
+                                            )
+                                        }
+                                    }
+
+                                    if (issuedCardForSelectedPeriod != null) {
+                                        val statusDisplay = issuedCardForSelectedPeriod.officialStatusLabel.ifBlank {
+                                            if (issuedCardForSelectedPeriod.isOverallPassed) "ناجح / مستوفٍ"
+                                            else "بحاجة لمتابعة (${issuedCardForSelectedPeriod.failedSubjectsCount})"
+                                        }
+                                        Surface(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                            border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.45f))
+                                        ) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(12.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
-                                                Icon(Icons.Filled.WorkspacePremium, contentDescription = null)
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text(
-                                                    text = "فتح الكارت المدرسي الرسمي المعتمد (${latestIssuedCard.periodType.arabicTitle})",
-                                                    fontWeight = FontWeight.ExtraBold
-                                                )
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = issuedCardForSelectedPeriod.periodType.arabicTitle,
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            color = MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                        Text(
+                                                            text = "الحالة المعتمدة: $statusDisplay",
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                    NoWrapBadge(
+                                                        text = "المعدل: ${issuedCardForSelectedPeriod.averagePercent}%",
+                                                        icon = Icons.Filled.AutoGraph,
+                                                        containerColor = Color(0xFF047857),
+                                                        contentColor = Color.White
+                                                    )
+                                                }
+                                                if (myBadges.isNotEmpty()) {
+                                                    StudentAutoBadgesRow(badges = myBadges)
+                                                }
+                                                Button(
+                                                    onClick = { viewModel.openCelebrationReportCardModal(issuedCardForSelectedPeriod) },
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .heightIn(min = 48.dp)
+                                                        .testTag("btn_parent_open_official_card"),
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    colors = ButtonDefaults.buttonColors(
+                                                        containerColor = Color(0xFF047857),
+                                                        contentColor = Color.White
+                                                    )
+                                                ) {
+                                                    Icon(Icons.Filled.WorkspacePremium, contentDescription = null)
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text(
+                                                        text = "فتح الكارت المدرسي الرسمي (${issuedCardForSelectedPeriod.periodType.shortLabel})",
+                                                        fontWeight = FontWeight.ExtraBold
+                                                    )
+                                                }
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        val msg = DocumentAndIdExporter.exportStudentReportCardPdf(
+                                                            context = context,
+                                                            student = myStu,
+                                                            grades = myGrades,
+                                                            schoolConfig = schoolConfig,
+                                                            principalName = issuedCardForSelectedPeriod.principalName,
+                                                            periodLabel = issuedCardForSelectedPeriod.periodType.arabicTitle,
+                                                            reportCard = issuedCardForSelectedPeriod
+                                                        )
+                                                        viewModel.showBannerMessage(msg)
+                                                    },
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .heightIn(min = 48.dp)
+                                                        .testTag("btn_parent_export_official_pdf"),
+                                                    shape = RoundedCornerShape(12.dp)
+                                                ) {
+                                                    Icon(Icons.Filled.PictureAsPdf, contentDescription = null)
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text("تصدير / طباعة بطاقة الدرجات الرسمية (PDF)")
+                                                }
                                             }
                                         }
-                                        OutlinedButton(
-                                            onClick = {
-                                                val msg = DocumentAndIdExporter.exportStudentReportCardPdf(
-                                                    context = context,
-                                                    student = myStu,
-                                                    grades = allSubjectsReport,
-                                                    schoolConfig = schoolConfig
-                                                )
-                                                viewModel.showBannerMessage(msg)
-                                            },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(12.dp)
+                                    } else {
+                                        // رسالة مهذبة عند عدم صدور نتائج الفترة المحددة بعد
+                                        Surface(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("parent_period_not_issued_box"),
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                                         ) {
-                                            Icon(Icons.Filled.PictureAsPdf, contentDescription = null)
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text("تصدير / طباعة بطاقة الدرجات الرسمية (PDF)")
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.HourglassTop,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(22.dp)
+                                                )
+                                                Column(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "لم تصدر نتائج ${selectedParentResultPeriod.shortLabel} بعد",
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                    Text(
+                                                        text = "تظهر درجات ونتيجة هذه الفترة هنا تلقائياً فور مصادقة مدير المدرسة وإصدارها رسمياً.",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
 
-                        // المرحلة الأولى (أ): شبكة اختيار المادة التفاعلية المدمجة والمتوازنة مع مؤشر حالة كل مادة
+                        // المرحلة الأولى (أ): شبكة اختيار المادة التفاعلية (تعرض الدرجات المعتمدة والمُصدرة رسمياً فقط)
                         item(key = "interactive_subject_selector_${myStu.id}") {
                             Card(
                                 modifier = Modifier
@@ -3862,7 +3990,7 @@ fun ExamsAndGradesScreen(
                                                     color = DeepForestGreen
                                                 )
                                                 Text(
-                                                    text = "اضغط على أي مادة لعرض سجل درجاتها المنظّم أدناه",
+                                                    text = "تُعرض الدرجات المصادَق عليها والمُصدَرة رسمياً فقط لكل مادة",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     maxLines = 1,
@@ -3888,7 +4016,6 @@ fun ExamsAndGradesScreen(
                                         }
                                     }
 
-                                    // شبكة بطاقات مدمجة ومتناسقة الارتفاع مع معالجة ذكية للمادة الفردية الأخيرة دون فراغ جانبي
                                     val chunkedSubjects = remember(allSubjectsReport) {
                                         allSubjectsReport.chunked(2)
                                     }
@@ -3904,14 +4031,24 @@ fun ExamsAndGradesScreen(
                                             ) {
                                                 rowSubjects.forEach { subjRecord ->
                                                     val isSelected = subjRecord.subjectName == selectedSubjectRecord?.subjectName
-                                                    val hasRecorded = hasAnyRecordedGrade(subjRecord)
-                                                    val sig = buildSubjectScoreSignature(subjRecord)
-                                                    val isUnseenNewGrade = hasRecorded && seenSubjectSignatures[subjRecord.subjectName] != sig
+                                                    val hasReleased = hasAnyOfficiallyReleasedGrade(subjRecord)
+                                                    val sig = buildApprovedSubjectSignature(subjRecord)
+                                                    val isUnseenNewGrade = hasReleased && seenSubjectSignatures[subjRecord.subjectName] != sig
+                                                    val latestReleasedScore = listOf(
+                                                        GradeAssessmentPeriod.FINAL_EXAM,
+                                                        GradeAssessmentPeriod.MONTH_4,
+                                                        GradeAssessmentPeriod.MONTH_3,
+                                                        GradeAssessmentPeriod.MID_YEAR,
+                                                        GradeAssessmentPeriod.MONTH_2,
+                                                        GradeAssessmentPeriod.MONTH_1,
+                                                        GradeAssessmentPeriod.DAILY
+                                                    ).firstOrNull { isPeriodVisibleToParent(subjRecord, it) }
+                                                        ?.let { getApprovedIssuedScore(subjRecord, it) } ?: 0
 
                                                     Surface(
                                                         onClick = {
                                                             selectedInteractiveSubjectName = subjRecord.subjectName
-                                                            if (hasRecorded) {
+                                                            if (hasReleased) {
                                                                 seenSubjectSignatures[subjRecord.subjectName] = sig
                                                                 seenGradesPrefs.edit()
                                                                     .putString("${myStu.id}_${subjRecord.subjectName}", sig)
@@ -3926,7 +4063,7 @@ fun ExamsAndGradesScreen(
                                                         color = when {
                                                             isSelected -> Color(0xFF065F46)
                                                             isUnseenNewGrade -> Color(0xFFECFDF5)
-                                                            hasRecorded -> Color(0xFFF0FDF4)
+                                                            hasReleased -> Color(0xFFF0FDF4)
                                                             else -> Color(0xFFF8FAFC)
                                                         },
                                                         border = BorderStroke(
@@ -3934,7 +4071,7 @@ fun ExamsAndGradesScreen(
                                                             color = when {
                                                                 isSelected -> Color(0xFFFBBF24)
                                                                 isUnseenNewGrade -> Color(0xFF10B981)
-                                                                hasRecorded -> Color(0xFFA7F3D0)
+                                                                hasReleased -> Color(0xFFA7F3D0)
                                                                 else -> Color(0xFFE2E8F0)
                                                             }
                                                         ),
@@ -3954,7 +4091,7 @@ fun ExamsAndGradesScreen(
                                                                     .background(
                                                                         when {
                                                                             isSelected -> Color.White.copy(alpha = 0.16f)
-                                                                            hasRecorded -> Color(0xFFD1FAE5)
+                                                                            hasReleased -> Color(0xFFD1FAE5)
                                                                             else -> Color(0xFFE2E8F0).copy(alpha = 0.7f)
                                                                         }
                                                                     ),
@@ -3963,13 +4100,13 @@ fun ExamsAndGradesScreen(
                                                                 Icon(
                                                                     imageVector = when {
                                                                         isSelected -> Icons.Filled.AutoStories
-                                                                        hasRecorded -> Icons.Filled.CheckCircle
+                                                                        hasReleased -> Icons.Filled.CheckCircle
                                                                         else -> Icons.Filled.Book
                                                                     },
                                                                     contentDescription = null,
                                                                     tint = when {
                                                                         isSelected -> Color(0xFFFDE68A)
-                                                                        hasRecorded -> Color(0xFF059669)
+                                                                        hasReleased -> Color(0xFF059669)
                                                                         else -> Color(0xFF64748B)
                                                                     },
                                                                     modifier = Modifier.size(15.dp)
@@ -3991,16 +4128,16 @@ fun ExamsAndGradesScreen(
                                                                 )
                                                                 if (!isSingleOddRow && !isUnseenNewGrade) {
                                                                     Text(
-                                                                        text = if (hasRecorded) {
-                                                                            "السعي ${subjRecord.annualEffortScore}/${subjRecord.maxScoreScale}"
+                                                                        text = if (hasReleased && latestReleasedScore > 0) {
+                                                                            "معتمد: $latestReleasedScore/${subjRecord.maxScoreScale}"
                                                                         } else {
-                                                                            "بانتظار الرصد"
+                                                                            "لم تصدر بعد"
                                                                         },
                                                                         fontSize = 9.5.sp,
                                                                         fontWeight = FontWeight.Bold,
                                                                         color = when {
                                                                             isSelected -> Color(0xFFFDE68A)
-                                                                            hasRecorded -> Color(0xFF047857)
+                                                                            hasReleased -> Color(0xFF047857)
                                                                             else -> Color(0xFF64748B)
                                                                         },
                                                                         maxLines = 1,
@@ -4034,21 +4171,21 @@ fun ExamsAndGradesScreen(
                                                                     shape = RoundedCornerShape(50),
                                                                     color = when {
                                                                         isSelected -> Color.White.copy(alpha = 0.16f)
-                                                                        hasRecorded -> Color(0xFFD1FAE5)
+                                                                        hasReleased -> Color(0xFFD1FAE5)
                                                                         else -> Color(0xFFE2E8F0)
                                                                     }
                                                                 ) {
                                                                     Text(
-                                                                        text = if (hasRecorded) {
-                                                                            "السعي ${subjRecord.annualEffortScore}/${subjRecord.maxScoreScale}"
+                                                                        text = if (hasReleased && latestReleasedScore > 0) {
+                                                                            "معتمد: $latestReleasedScore/${subjRecord.maxScoreScale}"
                                                                         } else {
-                                                                            "بانتظار الرصد"
+                                                                            "لم تصدر بعد"
                                                                         },
                                                                         fontSize = 10.sp,
                                                                         fontWeight = FontWeight.ExtraBold,
                                                                         color = when {
                                                                             isSelected -> Color(0xFFFDE68A)
-                                                                            hasRecorded -> Color(0xFF065F46)
+                                                                            hasReleased -> Color(0xFF065F46)
                                                                             else -> Color(0xFF475569)
                                                                         },
                                                                         maxLines = 1,
@@ -4067,29 +4204,36 @@ fun ExamsAndGradesScreen(
                             }
                         }
 
-                        // المرحلة الثانية (ب): بطاقة استعراض درجات المادة المختارة بشكل منظّم وواضح مباشرةً أسفل اختيار المادة
+                        // المرحلة الثانية (ب): بطاقة استعراض درجات المادة المختارة (تعرض الفترات المعتمدة والمُصدرة فقط)
                         selectedSubjectRecord?.let { g ->
                             item(key = "selected_subject_grade_showcase_${myStu.id}") {
                                 androidx.compose.animation.AnimatedContent(
                                     targetState = g,
                                     label = "selected_subject_grade_showcase_anim"
                                 ) { activeGrade ->
-                                    val hasRecorded = hasAnyRecordedGrade(activeGrade)
-                                    val statusColor = when {
-                                        !activeGrade.isAllExamsCompleted -> DeepEmerald
-                                        activeGrade.normalizedPercentage >= 50 -> SuccessGreen
-                                        else -> DangerRed
-                                    }
-                                    val statusText = when {
-                                        !hasRecorded -> "بانتظار رصد الدرجات"
-                                        !activeGrade.isAllExamsCompleted -> "مستمر • ${activeGrade.ratingLabel}"
-                                        activeGrade.normalizedPercentage >= 50 -> "ناجح • ${activeGrade.ratingLabel}"
-                                        else -> "راسب"
-                                    }
-                                    val effortProgress = if (activeGrade.maxScoreScale > 0 && activeGrade.annualEffortScore > 0) {
-                                        (activeGrade.annualEffortScore.toFloat() / activeGrade.maxScoreScale.toFloat()).coerceIn(0f, 1f)
+                                    val m1Approved = getApprovedIssuedScore(activeGrade, GradeAssessmentPeriod.MONTH_1)
+                                    val m2Approved = getApprovedIssuedScore(activeGrade, GradeAssessmentPeriod.MONTH_2)
+                                    val midApproved = getApprovedIssuedScore(activeGrade, GradeAssessmentPeriod.MID_YEAR)
+                                    val m3Approved = getApprovedIssuedScore(activeGrade, GradeAssessmentPeriod.MONTH_3)
+                                    val m4Approved = getApprovedIssuedScore(activeGrade, GradeAssessmentPeriod.MONTH_4)
+                                    val dailyApproved = getApprovedIssuedScore(activeGrade, GradeAssessmentPeriod.DAILY)
+                                    val finalApproved = getApprovedIssuedScore(activeGrade, GradeAssessmentPeriod.FINAL_EXAM)
+
+                                    val visibleScores = listOf(m1Approved, m2Approved, midApproved, m3Approved, m4Approved, finalApproved).filter { it > 0 }
+                                    val hasReleased = visibleScores.isNotEmpty() || dailyApproved > 0
+                                    val releasedAverage = if (visibleScores.isNotEmpty()) visibleScores.average().toInt() else 0
+                                    val releasedProgress = if (activeGrade.maxScoreScale > 0 && releasedAverage > 0) {
+                                        (releasedAverage.toFloat() / activeGrade.maxScoreScale.toFloat()).coerceIn(0f, 1f)
                                     } else {
                                         0f
+                                    }
+                                    val statusText = when {
+                                        !hasReleased -> "لم تصدر نتائج هذه المادة بعد"
+                                        finalApproved > 0 -> {
+                                            val minPass = if (activeGrade.maxScoreScale <= 10) 5 else 50
+                                            if (activeGrade.finalAverage >= minPass) "ناجح • معتمد رسمياً" else "دون النجاح • معتمد رسمياً"
+                                        }
+                                        else -> "درجات معتمدة ومُصدَرة رسمياً"
                                     }
 
                                     Card(
@@ -4104,7 +4248,6 @@ fun ExamsAndGradesScreen(
                                         Column(
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            // ترويسة المادة المختارة مع حلقة التقدم الدائرية
                                             Box(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
@@ -4174,8 +4317,8 @@ fun ExamsAndGradesScreen(
                                                         )
 
                                                         Text(
-                                                            text = "الدرجة العظمى من (${activeGrade.maxScoreScale}) • التقدير: ${if (hasRecorded) activeGrade.ratingLabel else "لم يُرصد بعد"}",
-                                                            fontSize = 11.5.sp,
+                                                            text = "الدرجة العظمى من (${activeGrade.maxScoreScale}) • تُعرض الفترات المصادق عليها والمُصدَرة فقط",
+                                                            fontSize = 11.sp,
                                                             fontWeight = FontWeight.SemiBold,
                                                             color = Color(0xFFA7F3D0)
                                                         )
@@ -4195,18 +4338,14 @@ fun ExamsAndGradesScreen(
                                                             drawArc(
                                                                 color = Color(0xFFFBBF24),
                                                                 startAngle = -90f,
-                                                                sweepAngle = 360f * effortProgress,
+                                                                sweepAngle = 360f * releasedProgress,
                                                                 useCenter = false,
                                                                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = 5.5.dp.toPx(), cap = StrokeCap.Round)
                                                             )
                                                         }
                                                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                                             Text(
-                                                                text = if (activeGrade.annualEffortScore > 0) {
-                                                                    "${activeGrade.annualEffortScore}"
-                                                                } else {
-                                                                    "—"
-                                                                },
+                                                                text = if (releasedAverage > 0) "$releasedAverage" else "--",
                                                                 fontSize = 15.sp,
                                                                 fontWeight = FontWeight.ExtraBold,
                                                                 color = Color(0xFFFDE68A)
@@ -4228,101 +4367,15 @@ fun ExamsAndGradesScreen(
                                                     .padding(14.dp),
                                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                                             ) {
-                                                // ملخص السعي الفصلي والمعدل النهائي بارتفاع موحّد
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                ) {
-                                                    Surface(
-                                                        shape = RoundedCornerShape(12.dp),
-                                                        color = Color(0xFFF0FDF4),
-                                                        border = BorderStroke(1.dp, Color(0xFFA7F3D0)),
-                                                        modifier = Modifier
-                                                            .weight(1f)
-                                                            .height(62.dp)
-                                                    ) {
-                                                        Column(
-                                                            modifier = Modifier
-                                                                .fillMaxSize()
-                                                                .padding(horizontal = 8.dp),
-                                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                                            verticalArrangement = Arrangement.Center
-                                                        ) {
-                                                            Text(
-                                                                text = "السعي الفصلي",
-                                                                fontSize = 11.sp,
-                                                                fontWeight = FontWeight.Bold,
-                                                                color = Color(0xFF047857)
-                                                            )
-                                                            Spacer(modifier = Modifier.height(2.dp))
-                                                            Text(
-                                                                text = if (activeGrade.annualEffortScore > 0) {
-                                                                    "${activeGrade.annualEffortScore} / ${activeGrade.maxScoreScale}"
-                                                                } else {
-                                                                    "لم تُرصد بعد"
-                                                                },
-                                                                fontSize = 13.5.sp,
-                                                                fontWeight = FontWeight.ExtraBold,
-                                                                color = Color(0xFF064E3B),
-                                                                maxLines = 1,
-                                                                softWrap = false
-                                                            )
-                                                        }
-                                                    }
-
-                                                    Surface(
-                                                        shape = RoundedCornerShape(12.dp),
-                                                        color = Color(0xFFF0FDF4),
-                                                        border = BorderStroke(1.dp, Color(0xFFA7F3D0)),
-                                                        modifier = Modifier
-                                                            .weight(1f)
-                                                            .height(62.dp)
-                                                    ) {
-                                                        Column(
-                                                            modifier = Modifier
-                                                                .fillMaxSize()
-                                                                .padding(horizontal = 8.dp),
-                                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                                            verticalArrangement = Arrangement.Center
-                                                        ) {
-                                                            Text(
-                                                                text = "المعدل النهائي",
-                                                                fontSize = 11.sp,
-                                                                fontWeight = FontWeight.Bold,
-                                                                color = Color(0xFF047857)
-                                                            )
-                                                            Spacer(modifier = Modifier.height(2.dp))
-                                                            Text(
-                                                                text = if (activeGrade.isAllExamsCompleted && activeGrade.finalAverage > 0) {
-                                                                    "${activeGrade.finalAverage} / ${activeGrade.maxScoreScale}"
-                                                                } else {
-                                                                    "لم تُرصد بعد"
-                                                                },
-                                                                fontSize = 13.5.sp,
-                                                                fontWeight = FontWeight.ExtraBold,
-                                                                color = statusColor,
-                                                                maxLines = 1,
-                                                                softWrap = false
-                                                            )
-                                                        }
-                                                    }
-                                                }
-
-                                                // شبكة الدرجات التفصيلية المنظّمة (3 أعمدة متوازنة: الشهر 1، الشهر 2، نصف السنة / الشهري الإضافي، اليومي، النهائي)
-                                                val gradeItems = buildList {
-                                                    add(Triple("الشهر 1", activeGrade.month1Score, false))
-                                                    add(Triple("الشهر 2", activeGrade.month2Score, false))
-                                                    add(Triple("نصف السنة", activeGrade.midYearScore, false))
-                                                    activeGrade.extraMonthlyScores.forEachIndexed { idx, sc ->
-                                                        add(Triple("الشهر ${idx + 3}", sc, false))
-                                                    }
-                                                    add(Triple("يومي 1", activeGrade.dailyScore, false))
-                                                    activeGrade.extraDailyScores.forEachIndexed { idx, sc ->
-                                                        add(Triple("يومي ${idx + 2}", sc, false))
-                                                    }
-                                                    add(Triple("النهائي", activeGrade.finalExamScore, false))
-                                                    add(Triple("السعي النهائي", activeGrade.annualEffortScore, true))
-                                                }
+                                                // شبكة الفترات المعتمدة والمُصدَرة فقط (لا تسرب أي درجة غير مصادَق عليها ومُصدَرة)
+                                                val gradeItems = listOf(
+                                                    Triple("الشهر 1 (ف1)", m1Approved, false),
+                                                    Triple("الشهر 2 (ف1)", m2Approved, false),
+                                                    Triple("نصف السنة", midApproved, false),
+                                                    Triple("الشهر 1 (ف2)", m3Approved, false),
+                                                    Triple("الشهر 2 (ف2)", m4Approved, false),
+                                                    Triple("النهائي", finalApproved, true)
+                                                )
 
                                                 Column(
                                                     modifier = Modifier.fillMaxWidth(),
@@ -4334,22 +4387,22 @@ fun ExamsAndGradesScreen(
                                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                                         ) {
                                                             rowItems.forEach { (title, scoreVal, isHighlighted) ->
-                                                                val isRecorded = scoreVal > 0
+                                                                val isReleased = scoreVal > 0
                                                                 Surface(
                                                                     modifier = Modifier
                                                                         .weight(1f)
                                                                         .height(68.dp),
                                                                     shape = RoundedCornerShape(13.dp),
                                                                     color = when {
-                                                                        isHighlighted && isRecorded -> Color(0xFF042F24)
-                                                                        isRecorded -> Color(0xFFECFDF5)
+                                                                        isHighlighted && isReleased -> Color(0xFF042F24)
+                                                                        isReleased -> Color(0xFFECFDF5)
                                                                         else -> Color(0xFFF8FAFC)
                                                                     },
                                                                     border = BorderStroke(
-                                                                        width = if (isHighlighted && isRecorded) 1.4.dp else 1.dp,
+                                                                        width = if (isHighlighted && isReleased) 1.4.dp else 1.dp,
                                                                         color = when {
-                                                                            isHighlighted && isRecorded -> Color(0xFFFBBF24)
-                                                                            isRecorded -> Color(0xFF10B981)
+                                                                            isHighlighted && isReleased -> Color(0xFFFBBF24)
+                                                                            isReleased -> Color(0xFF10B981)
                                                                             else -> Color(0xFFE2E8F0)
                                                                         }
                                                                     )
@@ -4363,11 +4416,11 @@ fun ExamsAndGradesScreen(
                                                                     ) {
                                                                         Text(
                                                                             text = title,
-                                                                            fontSize = 11.sp,
+                                                                            fontSize = 10.5.sp,
                                                                             fontWeight = FontWeight.Bold,
                                                                             color = when {
-                                                                                isHighlighted && isRecorded -> Color(0xFFFDE68A)
-                                                                                isRecorded -> Color(0xFF065F46)
+                                                                                isHighlighted && isReleased -> Color(0xFFFDE68A)
+                                                                                isReleased -> Color(0xFF065F46)
                                                                                 else -> Color(0xFF64748B)
                                                                             },
                                                                             maxLines = 1,
@@ -4376,16 +4429,16 @@ fun ExamsAndGradesScreen(
                                                                         )
                                                                         Spacer(modifier = Modifier.height(4.dp))
                                                                         Text(
-                                                                            text = if (isRecorded) {
+                                                                            text = if (isReleased) {
                                                                                 "$scoreVal/${activeGrade.maxScoreScale}"
                                                                             } else {
-                                                                                "لم تُرصد"
+                                                                                "لم تصدر"
                                                                             },
-                                                                            fontSize = if (isRecorded) 14.sp else 11.sp,
+                                                                            fontSize = if (isReleased) 14.sp else 11.sp,
                                                                             fontWeight = FontWeight.ExtraBold,
                                                                             color = when {
-                                                                                isHighlighted && isRecorded -> Color.White
-                                                                                isRecorded -> Color(0xFF047857)
+                                                                                isHighlighted && isReleased -> Color.White
+                                                                                isReleased -> Color(0xFF047857)
                                                                                 else -> Color(0xFF94A3B8)
                                                                             },
                                                                             maxLines = 1,
@@ -6015,12 +6068,12 @@ fun LuxuryInteractiveReportCardModal(
         formatCleanDate(reportCard.issuedAt).ifBlank { "—" }
     }
     val hasAnyRecordedGrade = remember(reportCard.subjects) {
-        reportCard.subjects.any { it.score > 0 }
+        reportCard.subjects.any { it.isRecorded && it.score > 0 }
     }
     val recordedFailedCount = remember(reportCard.subjects) {
-        reportCard.subjects.count { it.score > 0 && !it.isPassed }
+        reportCard.subjects.count { it.isRecorded && it.isApprovedByPrincipal && !it.isPassed }
     }
-    val effectiveOverallPassed = hasAnyRecordedGrade && reportCard.isOverallPassed
+    val effectiveOverallPassed = hasAnyRecordedGrade && reportCard.isReadyToIssue && reportCard.isOverallPassed
 
     val infiniteTransition = rememberInfiniteTransition(label = "celebration_confetti_anim")
     val confettiProgress by infiniteTransition.animateFloat(
@@ -6388,28 +6441,30 @@ fun LuxuryInteractiveReportCardModal(
                                     }
                                 } else {
                                     reportCard.subjects.forEachIndexed { idx, sub ->
-                                        val isUnrecorded = sub.score <= 0
-                                        val scorePercent = if (sub.maxScoreScale > 0) {
+                                        val isUnrecorded = !sub.isRecorded || sub.score <= 0
+                                        val isPendingApproval = !isUnrecorded && !sub.isApprovedByPrincipal
+                                        val scorePercent = if (sub.maxScoreScale > 0 && !isUnrecorded) {
                                             (sub.score * 100) / sub.maxScoreScale
                                         } else {
                                             0
                                         }
 
                                         val rowBg = when {
-                                            isUnrecorded -> if (idx % 2 == 0) Color.White else Color(0xFFF6FBF8)
+                                            isUnrecorded || isPendingApproval -> if (idx % 2 == 0) Color.White else Color(0xFFF6FBF8)
                                             !sub.isPassed -> Color(0xFFFFF5F5)
                                             idx % 2 == 0 -> Color.White
                                             else -> Color(0xFFF6FBF8)
                                         }
 
                                         val subjectTextColor = when {
-                                            isUnrecorded -> Color(0xFF1E293B)
+                                            isUnrecorded || isPendingApproval -> Color(0xFF1E293B)
                                             sub.isPassed -> Color(0xFF0F172A)
                                             else -> Color(0xFF991B1B)
                                         }
 
                                         val scoreTextColor = when {
                                             isUnrecorded -> Color(0xFF64748B)
+                                            isPendingApproval -> Color(0xFFB45309)
                                             sub.isPassed -> Color(0xFF047857)
                                             else -> Color(0xFFB91C1C)
                                         }
@@ -6421,8 +6476,14 @@ fun LuxuryInteractiveReportCardModal(
                                                 Color(0xFFCBD5E1),
                                                 Color(0xFF475569)
                                             )
+                                            isPendingApproval -> Quadruple(
+                                                "بانتظار المصادقة",
+                                                Color(0xFFFFFBEB),
+                                                Color(0xFFFCD34D),
+                                                Color(0xFF92400E)
+                                            )
                                             !sub.isPassed -> Quadruple(
-                                                "يحتاج دعم",
+                                                "دون النجاح",
                                                 Color(0xFFFEE2E2),
                                                 Color(0xFFFCA5A5),
                                                 Color(0xFF991B1B)
@@ -6470,7 +6531,7 @@ fun LuxuryInteractiveReportCardModal(
                                                 modifier = Modifier.weight(1.35f)
                                             )
                                             Text(
-                                                text = "${sub.score} من ${sub.maxScoreScale}",
+                                                text = if (isUnrecorded) "--" else "${sub.score} من ${sub.maxScoreScale}",
                                                 fontSize = 11.5.sp,
                                                 fontWeight = FontWeight.ExtraBold,
                                                 color = scoreTextColor,
@@ -6546,7 +6607,7 @@ fun LuxuryInteractiveReportCardModal(
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = if (hasAnyRecordedGrade) "${reportCard.totalScore}" else "—",
+                                        text = if (hasAnyRecordedGrade && reportCard.isReadyToIssue) "${reportCard.totalScore}" else "--",
                                         fontSize = 17.sp,
                                         color = Color(0xFF047857),
                                         fontWeight = FontWeight.ExtraBold,
@@ -6583,7 +6644,7 @@ fun LuxuryInteractiveReportCardModal(
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = if (hasAnyRecordedGrade) "${reportCard.averagePercent}%" else "—",
+                                        text = if (hasAnyRecordedGrade && reportCard.isReadyToIssue) "${reportCard.averagePercent}%" else "--",
                                         fontSize = 17.sp,
                                         color = Color(0xFFB45309),
                                         fontWeight = FontWeight.ExtraBold,
@@ -6629,7 +6690,7 @@ fun LuxuryInteractiveReportCardModal(
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Text(
-                                            text = "معتمد إدارياً",
+                                            text = if (reportCard.isReadyToIssue) "معتمد إدارياً" else "قيد المصادقة",
                                             fontSize = 10.5.sp,
                                             color = Color(0xFF065F46),
                                             fontWeight = FontWeight.ExtraBold,
@@ -6639,7 +6700,7 @@ fun LuxuryInteractiveReportCardModal(
                                         )
                                     }
                                     Text(
-                                        text = "إدارة المدرسة",
+                                        text = reportCard.officialStatusLabel.ifBlank { "إدارة المدرسة" },
                                         fontSize = 9.5.sp,
                                         color = Color(0xFF64748B),
                                         fontWeight = FontWeight.SemiBold,
@@ -6656,13 +6717,15 @@ fun LuxuryInteractiveReportCardModal(
                         // =========================================================================
                         val footerTitle = when {
                             !hasAnyRecordedGrade -> "بانتظار استكمال رصد الدرجات"
+                            !reportCard.isReadyToIssue -> "بانتظار مصادقة إدارة المدرسة"
                             effectiveOverallPassed -> "تهنئة وتقدير لولي أمر الطالب (${reportCard.studentName})"
                             else -> "رسالة تربوية تشجيعية لولي أمر الطالب (${reportCard.studentName})"
                         }
                         val footerBody = when {
                             !hasAnyRecordedGrade -> "لم يتم رصد درجات هذه الفترة الدراسية بعد؛ ستظهر الدرجات والتقديرات تلقائياً فور اعتمادها من قبل الكادر التدريسي وإدارة المدرسة."
-                            effectiveOverallPassed -> "تبارك إدارة ($resolvedSchoolName) للطالب وأسرته الكريمة هذا النجاح والتفوق، متمنين له دوام التميز والارتقاء."
-                            else -> "نثق بقدرات الطالب وهمته العالية، ونأمل متابعة المواد التي تحتاج دعماً ($recordedFailedCount مواد) لتحقيق التفوق في الامتحانات القادمة بإذن الله."
+                            !reportCard.isReadyToIssue -> "تم رصد درجات هذه الفترة للمراجعة الإدارية، ولم تصدر النتيجة النهائية بعد حتى تتم مصادقة مدير المدرسة."
+                            effectiveOverallPassed -> "تبارك إدارة ($resolvedSchoolName) للطالب وأسرته الكريمة هذا النجاح والتفوق (${reportCard.officialStatusLabel.ifBlank { "ناجح" }})، متمنين له دوام التميز والارتقاء."
+                            else -> "الحالة الرسمية: ${reportCard.officialStatusLabel.ifBlank { "بحاجة لمتابعة" }}. نثق بقدرات الطالب وهمته العالية، ونأمل متابعة المواد التي تحتاج دعماً ($recordedFailedCount مواد) لتحقيق التفوق في الامتحانات القادمة بإذن الله."
                         }
 
                         Surface(

@@ -3100,13 +3100,50 @@ data class TeacherEvaluationSummary(
 /**
  * 12. Smart Student Report Cards & Interactive Celebration Hub (مركز إصدار وإرسال الكارتات المدرسية الذكية والتهنئة التفاعلية)
  */
+enum class ResultApprovalWorkflowState(val arabicLabel: String) {
+    AWAITING_RECORDING("بانتظار رصد الدرجات"),
+    AWAITING_PRINCIPAL_APPROVAL("بانتظار مصادقة المدير"),
+    APPROVED_READY_TO_ISSUE("مُصادَق عليها"),
+    ISSUED_AND_SENT("تم الإصدار والإرسال ✓")
+}
+
 enum class ReportCardPeriodType(val arabicTitle: String, val shortLabel: String) {
-    MONTH_1("كارت الشهر الأول", "الشهر الأول"),
-    MONTH_2("كارت الشهر الثاني", "الشهر الثاني"),
-    MID_YEAR("كارت نصف السنة", "نصف السنة"),
-    ANNUAL_EFFORT("كارت السعي السنوي", "السعي السنوي"),
-    FINAL_EXAM("كارت الامتحان النهائي", "الامتحان النهائي"),
-    COMPREHENSIVE_ALL("الكارت الشامل لجميع الفصول", "الكارت الشامل")
+    MONTH_1("نتيجة الشهر الأول (فصل 1)", "الشهر 1 - ف1"),
+    MONTH_2("نتيجة الشهر الثاني (فصل 1)", "الشهر 2 - ف1"),
+    MID_YEAR("بطاقة درجات نصف السنة", "نصف السنة"),
+    MONTH_3("نتيجة الشهر الأول (فصل 2)", "الشهر 1 - ف2"),
+    MONTH_4("نتيجة الشهر الثاني (فصل 2)", "الشهر 2 - ف2"),
+    FINAL_EXAM("النتيجة النهائية للعام الدراسي", "النتائج النهائية"),
+    // Legacy entries preserved strictly for backward-compatible JSON deserialization
+    ANNUAL_EFFORT("بطاقة السعي السنوي", "السعي السنوي"),
+    COMPREHENSIVE_ALL("النتيجة النهائية للعام الدراسي", "النتائج النهائية");
+
+    fun linkedAssessmentPeriod(): GradeAssessmentPeriod {
+        return when (this) {
+            MONTH_1 -> GradeAssessmentPeriod.MONTH_1
+            MONTH_2 -> GradeAssessmentPeriod.MONTH_2
+            MID_YEAR -> GradeAssessmentPeriod.MID_YEAR
+            MONTH_3 -> GradeAssessmentPeriod.MONTH_3
+            MONTH_4 -> GradeAssessmentPeriod.MONTH_4
+            FINAL_EXAM, COMPREHENSIVE_ALL -> GradeAssessmentPeriod.FINAL_EXAM
+            ANNUAL_EFFORT -> GradeAssessmentPeriod.MID_YEAR
+        }
+    }
+
+    fun isFinalYearPeriod(): Boolean {
+        return this == FINAL_EXAM || this == COMPREHENSIVE_ALL
+    }
+
+    companion object {
+        val officialSelectablePeriods: List<ReportCardPeriodType> = listOf(
+            MONTH_1,
+            MONTH_2,
+            MID_YEAR,
+            MONTH_3,
+            MONTH_4,
+            FINAL_EXAM
+        )
+    }
 }
 
 data class IssuedReportCardSubjectItem(
@@ -3120,7 +3157,11 @@ data class IssuedReportCardSubjectItem(
     val midYearScore: Int = 0,
     val annualEffortScore: Int = 0,
     val finalExamScore: Int = 0,
-    val finalAverage: Int = 0
+    val finalAverage: Int = 0,
+    val month3Score: Int = 0,
+    val month4Score: Int = 0,
+    val isRecorded: Boolean = score > 0,
+    val isApprovedByPrincipal: Boolean = true
 )
 
 data class IssuedStudentReportCard(
@@ -3129,19 +3170,28 @@ data class IssuedStudentReportCard(
     val studentName: String,
     val gradeClass: String,
     val sectionName: String,
-    val periodType: ReportCardPeriodType = ReportCardPeriodType.COMPREHENSIVE_ALL,
+    val periodType: ReportCardPeriodType = ReportCardPeriodType.MONTH_1,
     val subjects: List<IssuedReportCardSubjectItem> = emptyList(),
     val totalScore: Int = 0,
     val averagePercent: Int = 0,
-    val isOverallPassed: Boolean = true,
+    val isOverallPassed: Boolean = false,
     val failedSubjectsCount: Int = 0,
     val issuedAt: String = "",
     val principalName: String = "إدارة المدرسة",
     val schoolName: String = "",
     val isViewedByParent: Boolean = false,
     val isDismissedFromHome: Boolean = false,
-    val schoolId: String = ""
-)
+    val schoolId: String = "",
+    val workflowState: ResultApprovalWorkflowState = ResultApprovalWorkflowState.APPROVED_READY_TO_ISSUE,
+    val recordedSubjectsCount: Int = subjects.count { it.isRecorded },
+    val approvedSubjectsCount: Int = subjects.count { it.isRecorded && it.isApprovedByPrincipal },
+    val totalConfiguredSubjectsCount: Int = subjects.size,
+    val officialStatusLabel: String = ""
+) {
+    val isReadyToIssue: Boolean
+        get() = workflowState == ResultApprovalWorkflowState.APPROVED_READY_TO_ISSUE ||
+            workflowState == ResultApprovalWorkflowState.ISSUED_AND_SENT
+}
 
 /**
  * Cloud-synced per-user notification read state stored under:

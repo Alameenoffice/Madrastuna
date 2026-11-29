@@ -4339,16 +4339,17 @@ class SchoolRepository(context: Context) {
                 if (schoolId.isNotEmpty() && itemSid != schoolId) continue
                 val cardId = o.optString("id")
                 val pType = runCatching {
-                    ReportCardPeriodType.valueOf(o.optString("periodType", ReportCardPeriodType.COMPREHENSIVE_ALL.name))
-                }.getOrDefault(ReportCardPeriodType.COMPREHENSIVE_ALL)
+                    ReportCardPeriodType.valueOf(o.optString("periodType", ReportCardPeriodType.MONTH_1.name))
+                }.getOrDefault(ReportCardPeriodType.MONTH_1)
                 val subArr = o.optJSONArray("subjects") ?: JSONArray()
                 val subjects = mutableListOf<IssuedReportCardSubjectItem>()
                 for (sIdx in 0 until subArr.length()) {
                     val sObj = subArr.optJSONObject(sIdx) ?: continue
+                    val scoreVal = sObj.optInt("score", 0)
                     subjects.add(
                         IssuedReportCardSubjectItem(
                             subjectName = sObj.optString("subjectName"),
-                            score = sObj.optInt("score", 0),
+                            score = scoreVal,
                             maxScoreScale = sObj.optInt("maxScoreScale", 100),
                             isPassed = sObj.optBoolean("isPassed", true),
                             dailyScore = sObj.optInt("dailyScore", 0),
@@ -4357,11 +4358,24 @@ class SchoolRepository(context: Context) {
                             midYearScore = sObj.optInt("midYearScore", 0),
                             annualEffortScore = sObj.optInt("annualEffortScore", 0),
                             finalExamScore = sObj.optInt("finalExamScore", 0),
-                            finalAverage = sObj.optInt("finalAverage", 0)
+                            finalAverage = sObj.optInt("finalAverage", 0),
+                            month3Score = sObj.optInt("month3Score", 0),
+                            month4Score = sObj.optInt("month4Score", 0),
+                            isRecorded = sObj.optBoolean("isRecorded", scoreVal > 0),
+                            isApprovedByPrincipal = sObj.optBoolean("isApprovedByPrincipal", true)
                         )
                     )
                 }
                 val isDismissed = o.optBoolean("isDismissedFromHome", false) || (cardId in localDismissedIds)
+                val parsedWorkflow = runCatching {
+                    ResultApprovalWorkflowState.valueOf(
+                        o.optString("workflowState", ResultApprovalWorkflowState.ISSUED_AND_SENT.name)
+                    )
+                }.getOrDefault(ResultApprovalWorkflowState.ISSUED_AND_SENT)
+                val recordedCount = o.optInt("recordedSubjectsCount", subjects.count { it.isRecorded })
+                val approvedCount = o.optInt("approvedSubjectsCount", subjects.count { it.isRecorded && it.isApprovedByPrincipal })
+                val totalConfigured = o.optInt("totalConfiguredSubjectsCount", subjects.size)
+                val statusLabel = o.optString("officialStatusLabel", "")
                 list.add(
                     IssuedStudentReportCard(
                         id = cardId,
@@ -4373,14 +4387,19 @@ class SchoolRepository(context: Context) {
                         subjects = subjects,
                         totalScore = o.optInt("totalScore", 0),
                         averagePercent = o.optInt("averagePercent", 0),
-                        isOverallPassed = o.optBoolean("isOverallPassed", true),
+                        isOverallPassed = o.optBoolean("isOverallPassed", false),
                         failedSubjectsCount = o.optInt("failedSubjectsCount", 0),
                         issuedAt = o.optString("issuedAt"),
                         principalName = o.optString("principalName", "إدارة المدرسة"),
                         schoolName = o.optString("schoolName"),
                         isViewedByParent = o.optBoolean("isViewedByParent", false),
                         isDismissedFromHome = isDismissed,
-                        schoolId = itemSid
+                        schoolId = itemSid,
+                        workflowState = parsedWorkflow,
+                        recordedSubjectsCount = recordedCount,
+                        approvedSubjectsCount = approvedCount,
+                        totalConfiguredSubjectsCount = totalConfigured,
+                        officialStatusLabel = statusLabel
                     )
                 )
             }
@@ -4408,6 +4427,10 @@ class SchoolRepository(context: Context) {
                     put("annualEffortScore", s.annualEffortScore)
                     put("finalExamScore", s.finalExamScore)
                     put("finalAverage", s.finalAverage)
+                    put("month3Score", s.month3Score)
+                    put("month4Score", s.month4Score)
+                    put("isRecorded", s.isRecorded)
+                    put("isApprovedByPrincipal", s.isApprovedByPrincipal)
                 })
             }
             arr.put(JSONObject().apply {
@@ -4428,6 +4451,11 @@ class SchoolRepository(context: Context) {
                 put("isViewedByParent", c.isViewedByParent)
                 put("isDismissedFromHome", c.isDismissedFromHome)
                 put("schoolId", schoolId)
+                put("workflowState", c.workflowState.name)
+                put("recordedSubjectsCount", c.recordedSubjectsCount)
+                put("approvedSubjectsCount", c.approvedSubjectsCount)
+                put("totalConfiguredSubjectsCount", c.totalConfiguredSubjectsCount)
+                put("officialStatusLabel", InputSanitizer.sanitize(c.officialStatusLabel))
             })
         }
         val jsonStr = arr.toString()

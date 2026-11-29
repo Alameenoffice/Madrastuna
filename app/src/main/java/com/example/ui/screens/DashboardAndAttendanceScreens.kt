@@ -771,7 +771,8 @@ fun DashboardScreen(
                                 grades = stuGrades,
                                 schoolConfig = schoolConfig,
                                 principalName = cardToView.principalName,
-                                periodLabel = cardToView.periodType.arabicTitle
+                                periodLabel = cardToView.periodType.arabicTitle,
+                                reportCard = cardToView
                             )
                             viewModel.showBannerMessage(res)
                         }
@@ -798,8 +799,9 @@ fun DashboardScreen(
                 val myClassHomeworks = homeworks.filter {
                     it.gradeClass == myStudent.gradeClass && it.sectionName == myStudent.sectionName
                 }
-                val myGrades = grades.filter { it.studentId == myStudent.id }
-                val myAvg = if (myGrades.isEmpty()) 0 else myGrades.map { it.finalAverage }.average().toInt()
+                val myLatestIssuedOfficialCard = remember(issuedReportCards, myStudent.id) {
+                    viewModel.getLatestIssuedReportCardForStudent(myStudent.id)
+                }
                 val myReportsCount = reports.count { it.studentId == myStudent.id }
                 val myTuition = tuitions.firstOrNull { it.studentId == myStudent.id }
                 val myBadges = remember(attendance, grades, myStudent.id) {
@@ -1076,9 +1078,9 @@ fun DashboardScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         SmartStatCard(
-                            title = "معدل درجات الطالب",
-                            value = if (myGrades.isEmpty()) "قيد الرصد" else "$myAvg%",
-                            subtitle = "${myGrades.size} مواد مرصودة",
+                            title = "نتائج الطالب المعتمدة",
+                            value = myLatestIssuedOfficialCard?.let { "${it.averagePercent}%" } ?: "لم تصدر بعد",
+                            subtitle = myLatestIssuedOfficialCard?.periodType?.shortLabel ?: "بانتظار اعتماد وإصدار النتائج",
                             icon = Icons.Filled.Assessment,
                             accentColor = InfoBlue,
                             modifier = Modifier.weight(1f),

@@ -8061,18 +8061,21 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /**
-     * Builds a complete Smart Student Report Card preview for a given student and period type.
-     * Automatic Pass/Fail rule:
-     *  - In 100-point system: score < 50 is failing in that subject.
-     *  - In 10-point system: score < 5 is failing in that subject.
-     *  - Passing all subjects = Overall Pass (ناجح).
-     *  - Failing 1 or more subjects = Overall Fail / Needs Support (مكمل / راسب).
+     * Builds a Smart Student Report Card preview strictly scoped to the selected exam period and Principal approval state.
+     *
+     * Workflow states:
+     * 1. AWAITING_RECORDING: No recorded grades (> 0) exist for the selected period -> never mark as failing; total/avg stay 0 (shown as "--").
+     * 2. AWAITING_PRINCIPAL_APPROVAL: Teacher recorded grades exist for this period, but Principal has not approved all recorded subjects ->
+     *    display recorded scores for review only; never issue pass/fail verdicts yet.
+     * 3. APPROVED_READY_TO_ISSUE / ISSUED_AND_SENT: Principal approved all recorded subjects for this period ->
+     *    compute total, average, and official period status strictly from the approved recorded subjects.
      */
     fun buildStudentReportCardPreview(
         student: StudentRecord,
         periodType: ReportCardPeriodType
     ): IssuedStudentReportCard {
         val sid = _schoolConfig.value.schoolId
+        val linkedPeriod = periodType.linkedAssessmentPeriod()
         val configuredSubjects = getSubjectsForClass(student.gradeClass)
         val studentGrades = _grades.value.filter { it.studentId == student.id }
         val allSubjectNames = (configuredSubjects + studentGrades.map { it.subjectName })
@@ -8089,12 +8092,18 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
                 ReportCardPeriodType.MONTH_1 -> g?.month1Score ?: 0
                 ReportCardPeriodType.MONTH_2 -> g?.month2Score ?: 0
                 ReportCardPeriodType.MID_YEAR -> g?.midYearScore ?: 0
+                ReportCardPeriodType.MONTH_3 -> g?.extraMonthlyScores?.getOrNull(0) ?: 0
+                ReportCardPeriodType.MONTH_4 -> g?.extraMonthlyScores?.getOrNull(1) ?: 0
                 ReportCardPeriodType.ANNUAL_EFFORT -> g?.annualEffortScore ?: 0
-                ReportCardPeriodType.FINAL_EXAM -> g?.finalExamScore ?: 0
-                ReportCardPeriodType.COMPREHENSIVE_ALL -> g?.finalAverage ?: 0
+                ReportCardPeriodType.FINAL_EXAM, ReportCardPeriodType.COMPREHENSIVE_ALL -> {
+                    val fin = g?.finalExamScore ?: 0
+                    if (fin <= 0) 0 else if ((g?.annualEffortScore ?: 0) > 0) g!!.finalAverage else fin
+                }
             }
+            val isRecorded = scoreForPeriod > 0
+            val isApproved = g != null && isRecorded && g.isPeriodApproved(linkedPeriod)
             val minPass = if (scale <= 10) 5 else 50
-            val passed = scoreForPeriod >= minPass
+            val passed = isRecorded && isApproved && scoreForPeriod >= minPass
             IssuedReportCardSubjectItem(
                 subjectName = subName,
                 score = scoreForPeriod,
@@ -8106,20 +8115,77 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
                 midYearScore = g?.midYearScore ?: 0,
                 annualEffortScore = g?.annualEffortScore ?: 0,
                 finalExamScore = g?.finalExamScore ?: 0,
-                finalAverage = g?.finalAverage ?: 0
+                finalAverage = g?.finalAverage ?: 0,
+                month3Score = g?.extraMonthlyScores?.getOrNull(0) ?: 0,
+                month4Score = g?.extraMonthlyScores?.getOrNull(1) ?: 0,
+                isRecorded = isRecorded,
+                isApprovedByPrincipal = isApproved
             )
         }
 
-        val totalScore = subjectItems.sumOf { it.score }
-        val avgPercent = if (subjectItems.isEmpty()) {
-            0
-        } else {
-            subjectItems.map { item ->
-                if (item.maxScoreScale <= 10) (item.score * 10).coerceIn(0, 100) else item.score.coerceIn(0, 100)
-            }.average().toInt()
+        val recordedItems = subjectItems.filter { it.isRecorded }
+        val approvedRecordedItems = subjectItems.filter { it.isRecorded && it.isApprovedByPrincipal }
+        val alreadyIssued = _issuedReportCards.value.any {
+            it.studentId == student.id &&
+                it.periodType == periodType &&
+                (it.schoolId.isEmpty() || it.schoolId == sid)
         }
-        val failedCount = subjectItems.count { !it.isPassed }
-        val isOverallPassed = subjectItems.isNotEmpty() && failedCount == 0
+
+        val workflowState: ResultApprovalWorkflowState
+        val totalScore: Int
+        val avgPercent: Int
+        val failedCount: Int
+        val isOverallPassed: Boolean
+        val officialStatusLabel: String
+
+        when {
+            recordedItems.isEmpty() -> {
+                workflowState = ResultApprovalWorkflowState.AWAITING_RECORDING
+                totalScore = 0
+                avgPercent = 0
+                failedCount = 0
+                isOverallPassed = false
+                officialStatusLabel = "بانتظار رصد الدرجات"
+            }
+
+            approvedRecordedItems.size < recordedItems.size -> {
+                workflowState = ResultApprovalWorkflowState.AWAITING_PRINCIPAL_APPROVAL
+                totalScore = 0
+                avgPercent = 0
+                failedCount = 0
+                isOverallPassed = false
+                officialStatusLabel = "بانتظار مصادقة المدير"
+            }
+
+            else -> {
+                totalScore = approvedRecordedItems.sumOf { it.score }
+                avgPercent = approvedRecordedItems.map { item ->
+                    if (item.maxScoreScale <= 10) (item.score * 10).coerceIn(0, 100) else item.score.coerceIn(0, 100)
+                }.average().toInt()
+                failedCount = approvedRecordedItems.count { !it.isPassed }
+                isOverallPassed = approvedRecordedItems.isNotEmpty() && failedCount == 0
+                officialStatusLabel = if (periodType.isFinalYearPeriod()) {
+                    when {
+                        failedCount == 0 -> "ناجح"
+                        failedCount == 1 -> "مكمل (مادة واحدة)"
+                        failedCount == 2 -> "مكمل (مادتان)"
+                        else -> "راسب ($failedCount مواد)"
+                    }
+                } else {
+                    when {
+                        failedCount == 0 -> "ناجح / مستوفٍ"
+                        failedCount == 1 -> "بحاجة لمتابعة (مادة دون النجاح)"
+                        else -> "بحاجة لمتابعة ($failedCount مواد دون النجاح)"
+                    }
+                }
+                workflowState = if (alreadyIssued) {
+                    ResultApprovalWorkflowState.ISSUED_AND_SENT
+                } else {
+                    ResultApprovalWorkflowState.APPROVED_READY_TO_ISSUE
+                }
+            }
+        }
+
         val dateStr = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())
         val principalName = _accounts.value.firstOrNull {
             it.role == UserRole.ADMIN && (it.schoolId.isEmpty() || it.schoolId == sid)
@@ -8142,12 +8208,118 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
             schoolName = _schoolConfig.value.schoolName,
             isViewedByParent = false,
             isDismissedFromHome = false,
-            schoolId = sid
+            schoolId = sid,
+            workflowState = workflowState,
+            recordedSubjectsCount = recordedItems.size,
+            approvedSubjectsCount = approvedRecordedItems.size,
+            totalConfiguredSubjectsCount = subjectItems.size,
+            officialStatusLabel = officialStatusLabel
         )
     }
 
     /**
+     * Principal approves all recorded grades of a specific student for the selected report card period.
+     * Directly synchronizes with SubjectGrade.approvedPeriods so Exams & Grades and Results Issuance share one source of truth.
+     */
+    fun approveStudentResultForPeriod(
+        student: StudentRecord,
+        periodType: ReportCardPeriodType
+    ): Boolean {
+        if (!validateSessionAndSchoolAccess(setOf(UserRole.ADMIN))) return false
+        val sid = _schoolConfig.value.schoolId
+        val linkedPeriod = periodType.linkedAssessmentPeriod()
+        val updated = _grades.value.toMutableList()
+        var approvedAny = false
+
+        for (i in updated.indices) {
+            val g = updated[i]
+            if (g.studentId == student.id && g.getScoreForPeriod(linkedPeriod) > 0) {
+                val periods = g.approvedPeriods.toMutableSet()
+                periods.add(linkedPeriod.key)
+                updated[i] = g.copy(
+                    approvedPeriods = periods,
+                    isApprovedByPrincipal = periods.isNotEmpty()
+                )
+                approvedAny = true
+            }
+        }
+
+        if (!approvedAny) {
+            showToastAlert(
+                "لا يمكن المصادقة قبل رصد درجات (${periodType.shortLabel}) للطالب ${student.studentName}",
+                isSuccess = false
+            )
+            return false
+        }
+
+        _grades.value = updated
+        repo.saveGrades(updated, sid)
+        showToastAlert(
+            "تمت مصادقة المدير على (${periodType.arabicTitle}) للطالب ${student.studentName} بنجاح",
+            isSuccess = true
+        )
+        return true
+    }
+
+    /**
+     * Principal bulk-approves all students in a class/section who already have recorded grades for the selected period.
+     */
+    fun approveClassResultsForPeriodBulk(
+        gradeClass: String,
+        sectionName: String,
+        periodType: ReportCardPeriodType
+    ): Int {
+        if (!validateSessionAndSchoolAccess(setOf(UserRole.ADMIN))) return 0
+        val sid = _schoolConfig.value.schoolId
+        val linkedPeriod = periodType.linkedAssessmentPeriod()
+        val classStudents = _students.value.filter { stu ->
+            stu.isActive &&
+                (stu.schoolId.isEmpty() || stu.schoolId == sid) &&
+                ArabicTextNormalizer.matchesClass(stu.gradeClass, gradeClass) &&
+                (sectionName.isBlank() || ArabicTextNormalizer.matchesSection(stu.sectionName, sectionName))
+        }
+        if (classStudents.isEmpty()) {
+            showToastAlert("لا يوجد طلاب مسجلون في هذا الصف والشعبة للمصادقة", isSuccess = false)
+            return 0
+        }
+
+        val targetIds = classStudents.map { it.id }.toSet()
+        val updated = _grades.value.toMutableList()
+        val newlyApprovedStudentIds = mutableSetOf<String>()
+
+        for (i in updated.indices) {
+            val g = updated[i]
+            if (g.studentId in targetIds && g.getScoreForPeriod(linkedPeriod) > 0 && !g.isPeriodApproved(linkedPeriod)) {
+                val periods = g.approvedPeriods.toMutableSet()
+                periods.add(linkedPeriod.key)
+                updated[i] = g.copy(
+                    approvedPeriods = periods,
+                    isApprovedByPrincipal = periods.isNotEmpty()
+                )
+                newlyApprovedStudentIds.add(g.studentId)
+            }
+        }
+
+        if (newlyApprovedStudentIds.isEmpty()) {
+            showToastAlert(
+                "لا توجد درجات مرصودة بانتظار المصادقة لفترة (${periodType.shortLabel}) في هذا الصف",
+                isSuccess = false
+            )
+            return 0
+        }
+
+        _grades.value = updated
+        repo.saveGrades(updated, sid)
+        showToastAlert(
+            "تمت مصادقة المدير على (${periodType.arabicTitle}) لـ ${newlyApprovedStudentIds.size} طالب في $gradeClass ($sectionName)",
+            isSuccess = true
+        )
+        return newlyApprovedStudentIds.size
+    }
+
+    /**
      * Issues and sends a Smart Student Report Card to the student's parent and syncs to Firebase Cloud.
+     * Strictly blocked if grades are unrecorded or not yet approved by the Principal.
      */
     fun issueAndSendStudentReportCard(
         student: StudentRecord,
@@ -8155,7 +8327,13 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
     ): IssuedStudentReportCard? {
         if (!validateSessionAndSchoolAccess(setOf(UserRole.ADMIN))) return null
         val sid = _schoolConfig.value.schoolId
-        val card = buildStudentReportCardPreview(student, periodType)
+        val preview = buildStudentReportCardPreview(student, periodType)
+        if (!preview.isReadyToIssue) {
+            showToastAlert("لا يمكن الإصدار قبل رصد الدرجات ومصادقة المدير", isSuccess = false)
+            return null
+        }
+
+        val card = preview.copy(workflowState = ResultApprovalWorkflowState.ISSUED_AND_SENT)
         repo.clearReportCardDismissedLocally(card.id, sid)
         val updated = _issuedReportCards.value.toMutableList()
         val existingIdx = updated.indexOfFirst { it.id == card.id }
@@ -8173,14 +8351,10 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         _students.value = updatedStudents
         repo.saveStudents(updatedStudents, sid)
 
-        val statusSummary = if (card.isOverallPassed) {
-            "ناجح بتفوق (المعدل: ${card.averagePercent}%)"
-        } else {
-            "بحاجة إلى متابعة ودعم في ${card.failedSubjectsCount} مواد (المعدل: ${card.averagePercent}%)"
-        }
+        val statusSummary = "${card.officialStatusLabel.ifBlank { if (card.isOverallPassed) "ناجح" else "بحاجة لمتابعة" }} (المعدل: ${card.averagePercent}%)"
         pushNotification(
-            title = "وصل الآن الكارت المدرسي الرسمي للطالب (${student.studentName})",
-            body = "أصدرت إدارة المدرسة (${periodType.arabicTitle}) للطالب ${student.fullNameWithFather} — النتيجة: $statusSummary. اضغط لفتح الكارت.",
+            title = "صدرت الآن ${periodType.arabicTitle} للطالب (${student.studentName})",
+            body = "أصدرت إدارة المدرسة (${periodType.arabicTitle}) للطالب ${student.fullNameWithFather} — الحالة: $statusSummary. اضغط لفتح الكارت.",
             type = NotificationType.GRADES,
             targetStudentId = student.id,
             targetSection = AppSection.EXAMS_GRADES.name,
@@ -8219,7 +8393,8 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /**
-     * Bulk-issues and sends Smart Student Report Cards for all students in a given class & section.
+     * Bulk-issues and sends Smart Student Report Cards ONLY for students whose grades for the selected period
+     * are recorded and approved by the Principal.
      */
     fun issueAndSendClassReportCardsBulk(
         gradeClass: String,
@@ -8239,10 +8414,19 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
             return 0
         }
 
+        val eligiblePairs = targetStudents.mapNotNull { stu ->
+            val preview = buildStudentReportCardPreview(stu, periodType)
+            if (preview.isReadyToIssue) stu to preview.copy(workflowState = ResultApprovalWorkflowState.ISSUED_AND_SENT) else null
+        }
+
+        if (eligiblePairs.isEmpty()) {
+            showToastAlert("لا يمكن الإصدار قبل رصد الدرجات ومصادقة المدير على نتائج الصف", isSuccess = false)
+            return 0
+        }
+
         val updated = _issuedReportCards.value.toMutableList()
-        val targetIds = targetStudents.map { it.id }.toSet()
-        targetStudents.forEach { stu ->
-            val card = buildStudentReportCardPreview(stu, periodType)
+        val eligibleIds = eligiblePairs.map { it.first.id }.toSet()
+        eligiblePairs.forEach { (stu, card) ->
             repo.clearReportCardDismissedLocally(card.id, sid)
             val existingIdx = updated.indexOfFirst { it.id == card.id }
             if (existingIdx >= 0) {
@@ -8250,14 +8434,10 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
             } else {
                 updated.add(0, card)
             }
-            val statusSummary = if (card.isOverallPassed) {
-                "ناجح (${card.averagePercent}%)"
-            } else {
-                "مكمل في ${card.failedSubjectsCount} مواد (${card.averagePercent}%)"
-            }
+            val statusSummary = "${card.officialStatusLabel.ifBlank { if (card.isOverallPassed) "ناجح" else "بحاجة لمتابعة" }} (${card.averagePercent}%)"
             pushNotification(
-                title = "وصل الآن الكارت المدرسي الرسمي للطالب (${stu.studentName})",
-                body = "أصدرت إدارة المدرسة (${periodType.arabicTitle}) للطالب ${stu.fullNameWithFather} — النتيجة: $statusSummary. اضغط لفتح النتيجة.",
+                title = "صدرت الآن ${periodType.arabicTitle} للطالب (${stu.studentName})",
+                body = "أصدرت إدارة المدرسة (${periodType.arabicTitle}) للطالب ${stu.fullNameWithFather} — الحالة: $statusSummary. اضغط لفتح النتيجة.",
                 type = NotificationType.GRADES,
                 targetStudentId = stu.id,
                 targetSection = AppSection.EXAMS_GRADES.name,
@@ -8269,23 +8449,42 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         repo.saveIssuedReportCards(updated, sid)
 
         val updatedStudents = _students.value.map { s ->
-            if (s.id in targetIds) s.copy(isReportCardSentByPrincipal = true) else s
+            if (s.id in eligibleIds) s.copy(isReportCardSentByPrincipal = true) else s
         }
         _students.value = updatedStudents
         repo.saveStudents(updatedStudents, sid)
 
-        showToastAlert(
-            "تم إصدار وإرسال (${periodType.arabicTitle}) لجميع طلاب $gradeClass ($sectionName) (${targetStudents.size} طالب) دفعة واحدة",
-            isSuccess = true
-        )
-        return targetStudents.size
+        val skippedCount = (targetStudents.size - eligiblePairs.size).coerceAtLeast(0)
+        val msg = if (skippedCount > 0) {
+            "تم إصدار وإرسال (${periodType.arabicTitle}) لـ ${eligiblePairs.size} طالب مصادَق عليهم (تم استثناء $skippedCount طالب بانتظار الرصد أو المصادقة)"
+        } else {
+            "تم إصدار وإرسال (${periodType.arabicTitle}) لجميع طلاب $gradeClass ($sectionName) (${eligiblePairs.size} طالب) بنجاح"
+        }
+        showToastAlert(msg, isSuccess = true)
+        return eligiblePairs.size
+    }
+
+    fun getIssuedReportCardForStudentAndPeriod(
+        studentId: String,
+        periodType: ReportCardPeriodType
+    ): IssuedStudentReportCard? {
+        if (studentId.isBlank()) return null
+        val sid = _schoolConfig.value.schoolId
+        return _issuedReportCards.value.firstOrNull { card ->
+            card.studentId == studentId &&
+                (card.schoolId.isEmpty() || card.schoolId == sid) &&
+                (card.periodType == periodType || (periodType == ReportCardPeriodType.FINAL_EXAM && card.periodType == ReportCardPeriodType.COMPREHENSIVE_ALL)) &&
+                (card.recordedSubjectsCount > 0 || card.subjects.any { it.score > 0 })
+        }
     }
 
     fun getLatestIssuedReportCardForStudent(studentId: String): IssuedStudentReportCard? {
         if (studentId.isBlank()) return null
         val sid = _schoolConfig.value.schoolId
-        return _issuedReportCards.value.firstOrNull {
-            it.studentId == studentId && (it.schoolId.isEmpty() || it.schoolId == sid)
+        return _issuedReportCards.value.firstOrNull { card ->
+            card.studentId == studentId &&
+                (card.schoolId.isEmpty() || card.schoolId == sid) &&
+                (card.recordedSubjectsCount > 0 || card.subjects.any { it.score > 0 })
         }
     }
 
@@ -8296,11 +8495,12 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         if (studentId.isBlank()) return null
         val sid = _schoolConfig.value.schoolId
         val localDismissed = repo.loadDismissedReportCardIds(sid)
-        return _issuedReportCards.value.firstOrNull {
-            it.studentId == studentId &&
-                (it.schoolId.isEmpty() || it.schoolId == sid) &&
-                !it.isDismissedFromHome &&
-                it.id !in localDismissed
+        return _issuedReportCards.value.firstOrNull { card ->
+            card.studentId == studentId &&
+                (card.schoolId.isEmpty() || card.schoolId == sid) &&
+                !card.isDismissedFromHome &&
+                card.id !in localDismissed &&
+                (card.recordedSubjectsCount > 0 || card.subjects.any { it.score > 0 })
         }
     }
 

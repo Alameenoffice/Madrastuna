@@ -32,6 +32,7 @@ import com.example.model.AttendanceStatus
 import com.example.model.ClassComprehensiveStatisticalReport
 import com.example.model.DailyBehaviorLogItem
 import com.example.model.ExamScheduleItem
+import com.example.model.IssuedStudentReportCard
 import com.example.model.LeaveRequestItem
 import com.example.model.SchoolConfig
 import com.example.model.StudentAutoBadge
@@ -803,7 +804,8 @@ object DocumentAndIdExporter {
         grades: List<SubjectGrade>,
         schoolConfig: SchoolConfig,
         principalName: String = "إدارة المدرسة",
-        periodLabel: String = "الكارت الشامل لجميع الفصول"
+        periodLabel: String = "بطاقة الدرجات الرسمية",
+        reportCard: IssuedStudentReportCard? = null
     ): Result<String> {
         return try {
             val pdfDocument = PdfDocument()
@@ -812,71 +814,148 @@ object DocumentAndIdExporter {
             val canvas = page.canvas
             canvas.drawColor(Color.WHITE)
 
+            val resolvedPeriodLabel = reportCard?.periodType?.arabicTitle?.ifBlank { periodLabel } ?: periodLabel
+
             drawOfficialPdfHeader(
                 canvas = canvas,
                 schoolConfig = schoolConfig,
-                documentTitle = "بطاقة الدرجات الرسمية ($periodLabel)",
+                documentTitle = resolvedPeriodLabel,
                 subtitle = "الطالب: ${student.fullNameWithFather}  •  الصف: ${student.gradeClass} (${student.sectionName})",
-                periodLabel = periodLabel,
+                periodLabel = resolvedPeriodLabel,
                 docNumber = "RC-${student.id.takeLast(4).uppercase()}"
             )
 
-            val passedCount = grades.count { g ->
-                val minPass = if (g.maxScoreScale <= 10) 5 else 50
-                g.finalAverage >= minPass
-            }
-            val failedCount = (grades.size - passedCount).coerceAtLeast(0)
-            val overallAvg = if (grades.isNotEmpty()) grades.map { it.normalizedPercentage }.average().toInt() else 0
-            val finalDecision = if (grades.isEmpty()) "قيد الرصد" else if (failedCount == 0) "ناجح ومتفوق" else "مكمل ($failedCount مادة)"
+            if (reportCard != null) {
+                val recordedSubjects = reportCard.subjects.filter { it.isRecorded }
+                val passedCount = recordedSubjects.count { it.isApprovedByPrincipal && it.isPassed }
+                val hasApprovedResult = reportCard.isReadyToIssue && recordedSubjects.isNotEmpty()
+                val avgDisplay = if (hasApprovedResult) "${reportCard.averagePercent}%" else "--"
+                val decisionDisplay = reportCard.officialStatusLabel.ifBlank {
+                    when {
+                        !hasApprovedResult -> "بانتظار المصادقة"
+                        reportCard.isOverallPassed -> "ناجح / مستوفٍ"
+                        else -> "بحاجة لمتابعة (${reportCard.failedSubjectsCount})"
+                    }
+                }
+                val isPositiveDecision = hasApprovedResult && reportCard.isOverallPassed
+                val decisionTextColor = when {
+                    !hasApprovedResult -> 0xFFB45309.toInt()
+                    isPositiveDecision -> 0xFF047857.toInt()
+                    else -> 0xFFB91C1C.toInt()
+                }
+                val decisionBgColor = when {
+                    !hasApprovedResult -> 0xFFFFFBEB.toInt()
+                    isPositiveDecision -> 0xFFECFDF5.toInt()
+                    else -> 0xFFFEF2F2.toInt()
+                }
 
-            drawPdfFourKpiStrip(
-                canvas = canvas,
-                topY = 148f,
-                kpis = listOf(
-                    PdfKpiBoxData("عدد المواد الدراسية", "${grades.size} مادة", 0xFF065F46.toInt(), 0xFFECFDF5.toInt()),
-                    PdfKpiBoxData("المواد الناجح بها", "$passedCount مادة", 0xFF15803D.toInt(), 0xFFF0FDF4.toInt()),
-                    PdfKpiBoxData("المعدل العام المئوي", "$overallAvg%", 0xFFD97706.toInt(), 0xFFFFFBEB.toInt()),
-                    PdfKpiBoxData(
-                        "النتيجة النهائية",
-                        finalDecision,
-                        if (failedCount == 0) 0xFF047857.toInt() else 0xFFB91C1C.toInt(),
-                        if (failedCount == 0) 0xFFECFDF5.toInt() else 0xFFFEF2F2.toInt()
+                drawPdfFourKpiStrip(
+                    canvas = canvas,
+                    topY = 148f,
+                    kpis = listOf(
+                        PdfKpiBoxData("المواد المرصودة", "${recordedSubjects.size} من ${reportCard.subjects.size}", 0xFF065F46.toInt(), 0xFFECFDF5.toInt()),
+                        PdfKpiBoxData("المواد المستوفاة", if (hasApprovedResult) "$passedCount مادة" else "--", 0xFF15803D.toInt(), 0xFFF0FDF4.toInt()),
+                        PdfKpiBoxData("المعدل العام", avgDisplay, 0xFFD97706.toInt(), 0xFFFFFBEB.toInt()),
+                        PdfKpiBoxData("حالة النتيجة", decisionDisplay, decisionTextColor, decisionBgColor)
                     )
                 )
-            )
 
-            // Structured Multi-Column Grid Table
-            val cols = floatArrayOf(560f, 534f, 428f, 386f, 344f, 302f, 250f, 198f, 146f, 92f, 35f)
-            val headers = listOf("ت", "المادة الدراسية", "يومي", "ش1", "ش2", "نصف السنة", "السعي", "النهائي", "المعدل", "النتيجة")
+                val cols = floatArrayOf(560f, 524f, 310f, 224f, 146f, 35f)
+                val headers = listOf("ت", "المادة الدراسية", "الدرجة", "العظمى", "التقدير / الحالة")
+                val rows = reportCard.subjects.mapIndexed { idx, sub ->
+                    val pct = if (sub.maxScoreScale > 0 && sub.isRecorded) (sub.score * 100) / sub.maxScoreScale else 0
+                    val statusText = when {
+                        !sub.isRecorded -> "بانتظار الرصد"
+                        !sub.isApprovedByPrincipal -> "بانتظار المصادقة"
+                        !sub.isPassed -> "دون النجاح"
+                        pct >= 90 -> "ممتاز"
+                        pct >= 80 -> "جيد جداً"
+                        pct >= 70 -> "جيد"
+                        else -> "ناجح"
+                    }
+                    listOf(
+                        (idx + 1).toString(),
+                        sub.subjectName,
+                        if (sub.isRecorded) sub.score.toString() else "--",
+                        sub.maxScoreScale.toString(),
+                        statusText
+                    )
+                }
 
-            val rows = grades.mapIndexed { idx, g ->
-                val minPass = if (g.maxScoreScale <= 10) 5 else 50
-                val isPass = g.finalAverage >= minPass
-                listOf(
-                    (idx + 1).toString(),
-                    g.subjectName,
-                    g.dailyScore.toString(),
-                    g.month1Score.toString(),
-                    g.month2Score.toString(),
-                    g.midYearScore.toString(),
-                    g.annualEffortScore.toString(),
-                    g.finalExamScore.toString(),
-                    "${g.finalAverage}/${g.maxScoreScale}",
-                    if (isPass) "ناجح (${g.ratingLabel})" else "راسب / يحتاج دعم"
+                drawStructuredPdfGridTable(
+                    canvas = canvas,
+                    topY = 212f,
+                    cols = cols,
+                    headers = headers,
+                    rows = rows.ifEmpty {
+                        listOf(listOf("-", "لم يتم رصد درجات هذه الفترة بعد", "--", "--", "بانتظار الرصد"))
+                    },
+                    rowHeight = 26f,
+                    rightAlignColIndex = 1
+                )
+            } else {
+                val approvedGrades = grades.filter { it.approvedAndRecordedPeriods.isNotEmpty() }
+                val passedCount = approvedGrades.count { g ->
+                    val minPass = if (g.maxScoreScale <= 10) 5 else 50
+                    g.finalAverage >= minPass
+                }
+                val failedCount = (approvedGrades.size - passedCount).coerceAtLeast(0)
+                val overallAvg = if (approvedGrades.isNotEmpty()) approvedGrades.map { it.normalizedPercentage }.average().toInt() else 0
+                val finalDecision = when {
+                    approvedGrades.isEmpty() -> "بانتظار الرصد والمصادقة"
+                    failedCount == 0 -> "ناجح / مستوفٍ"
+                    else -> "بحاجة لمتابعة ($failedCount مادة)"
+                }
+
+                drawPdfFourKpiStrip(
+                    canvas = canvas,
+                    topY = 148f,
+                    kpis = listOf(
+                        PdfKpiBoxData("المواد المعتمدة", "${approvedGrades.size} مادة", 0xFF065F46.toInt(), 0xFFECFDF5.toInt()),
+                        PdfKpiBoxData("المواد الناجح بها", if (approvedGrades.isNotEmpty()) "$passedCount مادة" else "--", 0xFF15803D.toInt(), 0xFFF0FDF4.toInt()),
+                        PdfKpiBoxData("المعدل العام المئوي", if (approvedGrades.isNotEmpty()) "$overallAvg%" else "--", 0xFFD97706.toInt(), 0xFFFFFBEB.toInt()),
+                        PdfKpiBoxData(
+                            "الحالة الرسمية",
+                            finalDecision,
+                            if (approvedGrades.isEmpty()) 0xFFB45309.toInt() else if (failedCount == 0) 0xFF047857.toInt() else 0xFFB91C1C.toInt(),
+                            if (approvedGrades.isEmpty()) 0xFFFFFBEB.toInt() else if (failedCount == 0) 0xFFECFDF5.toInt() else 0xFFFEF2F2.toInt()
+                        )
+                    )
+                )
+
+                val cols = floatArrayOf(560f, 534f, 428f, 386f, 344f, 302f, 250f, 198f, 146f, 92f, 35f)
+                val headers = listOf("ت", "المادة الدراسية", "يومي", "ش1", "ش2", "نصف السنة", "السعي", "النهائي", "المعدل", "النتيجة")
+
+                val rows = approvedGrades.mapIndexed { idx, g ->
+                    val minPass = if (g.maxScoreScale <= 10) 5 else 50
+                    val isPass = g.finalAverage >= minPass
+                    fun fmt(v: Int) = if (v > 0) v.toString() else "--"
+                    listOf(
+                        (idx + 1).toString(),
+                        g.subjectName,
+                        fmt(g.dailyScore),
+                        fmt(g.month1Score),
+                        fmt(g.month2Score),
+                        fmt(g.midYearScore),
+                        fmt(g.annualEffortScore),
+                        fmt(g.finalExamScore),
+                        if (g.finalAverage > 0) "${g.finalAverage}/${g.maxScoreScale}" else "--",
+                        if (!g.isAllExamsCompleted) "مستمر" else if (isPass) "ناجح (${g.ratingLabel})" else "دون النجاح"
+                    )
+                }
+
+                drawStructuredPdfGridTable(
+                    canvas = canvas,
+                    topY = 212f,
+                    cols = cols,
+                    headers = headers,
+                    rows = rows.ifEmpty {
+                        listOf(listOf("-", "لم تُعتمد درجات لهذا الطالب بعد", "--", "--", "--", "--", "--", "--", "--", "بانتظار المصادقة"))
+                    },
+                    rowHeight = 25f,
+                    rightAlignColIndex = 1
                 )
             }
-
-            drawStructuredPdfGridTable(
-                canvas = canvas,
-                topY = 212f,
-                cols = cols,
-                headers = headers,
-                rows = rows.ifEmpty {
-                    listOf(listOf("-", "لم يتم رصد درجات المواد حتى الآن", "-", "-", "-", "-", "-", "-", "-", "قيد الرصد"))
-                },
-                rowHeight = 25f,
-                rightAlignColIndex = 1
-            )
 
             drawOfficialPdfFooter(canvas, schoolConfig, principalName, pageNumber = 1, totalPages = 1)
             pdfDocument.finishPage(page)
@@ -887,7 +966,7 @@ object DocumentAndIdExporter {
                 context = context,
                 pdfDocument = pdfDocument,
                 fileName = fileName,
-                jobName = "بطاقة الدرجات - ${student.fullNameWithFather}"
+                jobName = "$resolvedPeriodLabel - ${student.fullNameWithFather}"
             )
             pdfDocument.close()
             Result.success(savedPath)
