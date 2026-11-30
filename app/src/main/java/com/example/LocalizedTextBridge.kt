@@ -11,10 +11,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material3.DrawerDefaults
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
@@ -47,8 +47,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.ui.screens.ExecutiveAnalyticsRadarVectorCanvas
-import com.example.ui.screens.MinistryExecutiveCrestVectorCanvas
 import com.example.viewmodel.SchoolViewModel
 import kotlinx.coroutines.launch
 
@@ -133,6 +131,8 @@ private fun DrawerPrincipalMinistrySuiteMenuItem() {
     val activeTextColor = if (isDarkMode) Color(0xFFA7F3D0) else Color(0xFF065F46)
     val inactiveTextColor = if (isDarkMode) Color(0xFFE2E8F0) else Color(0xFF1E293B)
     val subtitleColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val activeIconColor = if (isDarkMode) Color(0xFF34D399) else Color(0xFF059669)
+    val inactiveIconColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF475569)
 
     Surface(
         modifier = Modifier
@@ -151,18 +151,28 @@ private fun DrawerPrincipalMinistrySuiteMenuItem() {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                modifier = Modifier.size(38.dp),
-                contentAlignment = Alignment.Center
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (isMinistrySuiteOpen) {
+                    if (isDarkMode) Color(0xFF059669).copy(alpha = 0.25f) else Color(0xFFD1FAE5)
+                } else {
+                    if (isDarkMode) Color(0xFF1E293B) else Color(0xFFF1F5F9)
+                },
+                modifier = Modifier.size(34.dp)
             ) {
-                MinistryExecutiveCrestVectorCanvas(
-                    modifier = Modifier.size(36.dp)
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.AccountBalance,
+                        contentDescription = "مركز الإدارة المدرسية واللجنة الامتحانية",
+                        tint = if (isMinistrySuiteOpen) activeIconColor else inactiveIconColor,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
             }
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
                 androidx.compose.material3.Text(
                     text = "مركز الإدارة المدرسية واللجنة الامتحانية",
@@ -177,7 +187,7 @@ private fun DrawerPrincipalMinistrySuiteMenuItem() {
                     style = MaterialTheme.typography.labelSmall,
                     lineHeight = 15.sp,
                     color = subtitleColor,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -189,13 +199,6 @@ private fun DrawerPrincipalMinistrySuiteMenuItem() {
                         .height(18.dp)
                         .clip(RoundedCornerShape(50))
                         .background(Color(0xFF059669))
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFF59E0B))
                 )
             }
         }
@@ -214,6 +217,8 @@ private fun DrawerPrincipalAiAdvisorMenuItem() {
     val activeTextColor = if (isDarkMode) Color(0xFFA7F3D0) else Color(0xFF065F46)
     val inactiveTextColor = if (isDarkMode) Color(0xFFE2E8F0) else Color(0xFF1E293B)
     val subtitleColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
+    val activeIconColor = if (isDarkMode) Color(0xFF34D399) else Color(0xFF059669)
+    val inactiveIconColor = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF475569)
 
     Surface(
         modifier = Modifier
@@ -232,18 +237,28 @@ private fun DrawerPrincipalAiAdvisorMenuItem() {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                modifier = Modifier.size(38.dp),
-                contentAlignment = Alignment.Center
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (isAiAdvisorOpen) {
+                    if (isDarkMode) Color(0xFF059669).copy(alpha = 0.25f) else Color(0xFFD1FAE5)
+                } else {
+                    if (isDarkMode) Color(0xFF1E293B) else Color(0xFFF1F5F9)
+                },
+                modifier = Modifier.size(34.dp)
             ) {
-                ExecutiveAnalyticsRadarVectorCanvas(
-                    modifier = Modifier.size(36.dp)
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Insights,
+                        contentDescription = "المستشار الإداري الذكي",
+                        tint = if (isAiAdvisorOpen) activeIconColor else inactiveIconColor,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
             }
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
                 androidx.compose.material3.Text(
                     text = "المستشار الإداري الذكي",
@@ -258,7 +273,7 @@ private fun DrawerPrincipalAiAdvisorMenuItem() {
                     style = MaterialTheme.typography.labelSmall,
                     lineHeight = 15.sp,
                     color = subtitleColor,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -270,13 +285,6 @@ private fun DrawerPrincipalAiAdvisorMenuItem() {
                         .height(18.dp)
                         .clip(RoundedCornerShape(50))
                         .background(Color(0xFF059669))
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF10B981))
                 )
             }
         }

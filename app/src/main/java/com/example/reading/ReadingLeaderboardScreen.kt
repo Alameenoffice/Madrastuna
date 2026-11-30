@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +51,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -117,11 +119,23 @@ fun ReadingLeaderboardScreen(
         }
     }
 
-    // تحديث فوري لشخصية الطالب ونجومه داخل القائمة المعروضة فقط إذا كان الحساب طالباً فعلياً في نفس صفه
+    val context = LocalContext.current
+    val mathProgressRevision by com.example.mathoasis.MathOasisAudioAndProgressEngine.progressRevision.collectAsState()
+    val localMathStars = remember(schoolCode, currentStudentId, mathProgressRevision) {
+        if (!isStudentParticipant) 0
+        else com.example.mathoasis.MathOasisAudioAndProgressEngine.loadCachedTotalStars(
+            context = context,
+            schoolCode = schoolCode.ifBlank { "default_school" },
+            studentId = currentStudentId.ifBlank { "guest_student" }
+        )
+    }
+
+    // تحديث فوري لشخصية الطالب ومجموع نجومه الموحّد (القراءة + الرياضيات) داخل القائمة المعروضة للطلبة الفعليين
     val displayedEntries = remember(
         uiState,
         progress.avatarId,
         progress.totalStars,
+        localMathStars,
         selectedGrade,
         defaultGrade,
         isStudentParticipant,
@@ -133,11 +147,15 @@ fun ReadingLeaderboardScreen(
         } else {
             val updated = ready.entries.map { entry ->
                 if (entry.studentId == currentStudentId) {
-                    val mergedStars = maxOf(entry.totalStars, progress.totalStars)
+                    val mergedReading = maxOf(entry.readingStars, progress.totalStars)
+                    val mergedMath = maxOf(entry.mathStars, localMathStars)
+                    val mergedStars = mergedReading + mergedMath
                     val rankInfo = resolveReadingHeroTitle(mergedStars)
                     entry.copy(
                         avatarId = progress.avatarId,
                         totalStars = mergedStars,
+                        readingStars = mergedReading,
+                        mathStars = mergedMath,
                         completedLessons = maxOf(entry.completedLessons, progress.completedLessonsCount),
                         level = rankInfo.level,
                         heroTitle = rankInfo.title,
@@ -358,7 +376,7 @@ fun ReadingLeaderboardScreen(
                 isViewingOwnGrade = isStudentParticipant && selectedGrade == defaultGrade,
                 studentName = currentStudentName,
                 avatarId = progress.avatarId,
-                localStars = progress.totalStars,
+                localStars = progress.totalStars + localMathStars,
                 myEntry = myEntryInGrade,
                 aheadEntry = entryDirectlyAhead,
                 onOpenAvatarPicker = {
@@ -759,7 +777,18 @@ private fun PodiumColumnSlot(
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "القراءة: ${entry.readingStars} • الرياضيات: ${entry.mathStars}",
+                fontFamily = ReadingTajawalFont,
+                fontWeight = FontWeight.Bold,
+                fontSize = 9.5.sp,
+                lineHeight = 12.sp,
+                color = ReadingColors.SkyBlueShadow,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(5.dp))
         } else {
             // مكان شاغر برسالة تشجيعية لطيفة
             Box(
@@ -956,6 +985,16 @@ private fun LeaderboardStudentRowCard(
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
                     color = ReadingColors.InkSoft,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Text(
+                    text = "القراءة: ${entry.readingStars} • الرياضيات: ${entry.mathStars}",
+                    fontFamily = ReadingTajawalFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    color = ReadingColors.SkyBlueShadow,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

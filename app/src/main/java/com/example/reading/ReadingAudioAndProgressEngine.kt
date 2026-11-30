@@ -55,7 +55,9 @@ data class ReadingLeaderboardEntry(
     val level: Int,
     val heroTitle: String,
     val nextLevelStars: Int?,
-    val lastUpdated: Long
+    val lastUpdated: Long,
+    val readingStars: Int = totalStars,
+    val mathStars: Int = 0
 )
 
 sealed interface LeaderboardFetchResult {
@@ -868,13 +870,16 @@ class ReadingAudioAndProgressEngine(
         }
         saveLocalProgress(appContext, schoolCode, localProgressId, updated)
         if (isStudentParticipant) {
+            val cachedMathStars = com.example.mathoasis.MathOasisAudioAndProgressEngine
+                .loadCachedTotalStars(appContext, schoolCode, studentId)
             engineScope.launch(Dispatchers.IO) {
                 pushProgressToCloudBlocking(
                     state = updated,
                     schoolCode = schoolCode,
                     studentId = studentId,
                     studentName = studentName,
-                    studentGrade = grade
+                    studentGrade = grade,
+                    mathStars = cachedMathStars
                 )
             }
         }
@@ -922,13 +927,16 @@ class ReadingAudioAndProgressEngine(
 
     private fun syncToCloudInBackground(state: ReadingProgressState) {
         if (!isStudentParticipant) return
+        val cachedMathStars = com.example.mathoasis.MathOasisAudioAndProgressEngine
+            .loadCachedTotalStars(appContext, schoolCode, studentId)
         engineScope.launch(Dispatchers.IO) {
             pushProgressToCloudBlocking(
                 state = state,
                 schoolCode = schoolCode,
                 studentId = studentId,
                 studentName = studentName,
-                studentGrade = studentGrade
+                studentGrade = studentGrade,
+                mathStars = cachedMathStars
             )
         }
     }
@@ -1091,12 +1099,20 @@ class ReadingAudioAndProgressEngine(
             }.getOrNull()
         }
 
+        private fun buildSchoolMathLeaderboardUrl(schoolCode: String): String? {
+            return runCatching {
+                val sCode = URLEncoder.encode(sanitizeSegment(schoolCode, "default_school"), "UTF-8")
+                "$BASE_RTDB_URL/schools/$sCode/math_progress.json"
+            }.getOrNull()
+        }
+
         private fun pushProgressToCloudBlocking(
             state: ReadingProgressState,
             schoolCode: String,
             studentId: String,
             studentName: String,
-            studentGrade: String
+            studentGrade: String,
+            mathStars: Int = 0
         ) {
             val endpoint = buildSyncUrl(schoolCode, studentId) ?: return
             runCatching {
@@ -1105,7 +1121,8 @@ class ReadingAudioAndProgressEngine(
                     schoolCode = schoolCode,
                     studentId = studentId,
                     studentName = studentName,
-                    studentGrade = studentGrade
+                    studentGrade = studentGrade,
+                    mathStars = mathStars
                 )
                 val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                     requestMethod = "PUT"
@@ -1244,6 +1261,42 @@ class ReadingAudioAndProgressEngine(
                 .toSet()
 
             runCatching {
+                // جلب سجل نجوم الرياضيات المعزول للمدرسة لدمجه بأمان (مع قيمة افتراضية 0 للطلبة القدامى)
+                val mathRoot: JSONObject? = buildSchoolMathLeaderboardUrl(schoolCode)?.let { mathEndpoint ->
+                    runCatching {
+                        val mConn = (URL(mathEndpoint).openConnection() as HttpURLConnection).apply {
+                            requestMethod = "GET"
+                            connectTimeout = 5000
+                            readTimeout = 5000
+                        }
+                        try {
+                            if (mConn.responseCode in 200..299) {
+                                val mRaw = mConn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                                if (mRaw.isNotBlank() && mRaw.trim() != "null") JSONObject(mRaw) else null
+                            } else null
+                        } finally {
+                            mConn.disconnect()
+                        }
+                    }.getOrNull()
+                }
+
+                val mathStarsByKey = mutableMapOf<String, Int>()
+                if (mathRoot != null) {
+                    val mKeys = mathRoot.keys()
+                    while (mKeys.hasNext()) {
+                        val mKey = mKeys.next()
+                        val mObj = mathRoot.optJSONObject(mKey) ?: continue
+                        val mStars = maxOf(mObj.optInt("mathStars", 0), mObj.optInt("totalStars", 0)).coerceAtLeast(0)
+                        val mStudentId = mObj.optString("studentId", mKey).ifBlank { mKey }
+                        mathStarsByKey[mKey] = maxOf(mathStarsByKey[mKey] ?: 0, mStars)
+                        mathStarsByKey[mStudentId] = maxOf(mathStarsByKey[mStudentId] ?: 0, mStars)
+                        val sanitizedId = sanitizeSegment(mStudentId, "")
+                        if (sanitizedId.isNotEmpty()) {
+                            mathStarsByKey[sanitizedId] = maxOf(mathStarsByKey[sanitizedId] ?: 0, mStars)
+                        }
+                    }
+                }
+
                 val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = 6000
@@ -1255,58 +1308,125 @@ class ReadingAudioAndProgressEngine(
                         return@withContext LeaderboardFetchResult.Error("تعذّر الاتصال بساحة الأبطال حالياً")
                     }
                     val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                    if (raw.isBlank() || raw.trim() == "null") {
-                        return@withContext LeaderboardFetchResult.Success(emptyList())
+                    val readingRoot = if (raw.isNotBlank() && raw.trim() != "null") JSONObject(raw) else null
+
+                    val rawRecords = mutableListOf<ReadingLeaderboardEntry>()
+                    val seenStudentIds = mutableSetOf<String>()
+
+                    if (readingRoot != null) {
+                        val keys = readingRoot.keys()
+                        while (keys.hasNext()) {
+                            val key = keys.next()
+                            val item = readingRoot.optJSONObject(key) ?: continue
+                            val recGrade = item.optString("grade", "")
+                            if (!matchesGradeFlexibly(recGrade, targetGrade)) continue
+
+                            val name = item.optString("studentName", "").ifBlank { "بطل القراءة" }
+                            val sId = item.optString("studentId", key).ifBlank { key }
+                            if (isExcludedNonStudentRecord(
+                                    key = key,
+                                    studentId = sId,
+                                    studentName = name,
+                                    item = item,
+                                    validStudentIds = validStudentIds,
+                                    sanitizedValidStudentIds = sanitizedValidIds,
+                                    excludedStaffIds = excludedStaffIds,
+                                    sanitizedExcludedStaffIds = sanitizedExcludedIds,
+                                    excludedStaffNames = excludedStaffNames
+                                )
+                            ) {
+                                continue
+                            }
+
+                            val parsed = parseProgressJson(item.toString())
+                            val rStars = maxOf(item.optInt("totalStars", 0), parsed.totalStars).coerceAtLeast(0)
+                            val mStars = maxOf(
+                                item.optInt("mathStars", 0).coerceAtLeast(0),
+                                mathStarsByKey[key] ?: 0,
+                                mathStarsByKey[sId] ?: 0,
+                                mathStarsByKey[sanitizeSegment(sId, "")] ?: 0
+                            ).coerceAtLeast(0)
+                            val combinedStars = rStars + mStars
+                            val completed = maxOf(item.optInt("completedLessons", 0), parsed.completedLessonsCount)
+                            val avatarId = ReadingAvatarCatalog.byId(item.optString("avatarId", parsed.avatarId)).id
+                            val lastUp = maxOf(item.optLong("lastUpdated", 0L), item.optLong("updatedAt", 0L))
+                            val rankInfo = resolveReadingHeroTitle(combinedStars)
+
+                            seenStudentIds.add(sId)
+                            seenStudentIds.add(key)
+                            seenStudentIds.add(sanitizeSegment(sId, ""))
+
+                            rawRecords.add(
+                                ReadingLeaderboardEntry(
+                                    rank = 0,
+                                    studentId = sId,
+                                    studentName = name,
+                                    grade = normalizePrimaryGrade(recGrade),
+                                    totalStars = combinedStars,
+                                    completedLessons = completed,
+                                    avatarId = avatarId,
+                                    level = rankInfo.level,
+                                    heroTitle = rankInfo.title,
+                                    nextLevelStars = rankInfo.nextLevelStars,
+                                    lastUpdated = lastUp,
+                                    readingStars = rStars,
+                                    mathStars = mStars
+                                )
+                            )
+                        }
                     }
 
-                    val root = JSONObject(raw)
-                    val rawRecords = mutableListOf<ReadingLeaderboardEntry>()
-                    val keys = root.keys()
-                    while (keys.hasNext()) {
-                        val key = keys.next()
-                        val item = root.optJSONObject(key) ?: continue
-                        val recGrade = item.optString("grade", "")
-                        if (!matchesGradeFlexibly(recGrade, targetGrade)) continue
+                    // تضمين الطلبة الذين لديهم نجوم في واحة الرياضيات فقط ولم يفتحوا واحة القراءة بعد
+                    if (mathRoot != null) {
+                        val mKeys = mathRoot.keys()
+                        while (mKeys.hasNext()) {
+                            val key = mKeys.next()
+                            val item = mathRoot.optJSONObject(key) ?: continue
+                            val recGrade = item.optString("grade", "")
+                            if (!matchesGradeFlexibly(recGrade, targetGrade)) continue
 
-                        val name = item.optString("studentName", "").ifBlank { "بطل القراءة" }
-                        val sId = item.optString("studentId", key).ifBlank { key }
-                        if (isExcludedNonStudentRecord(
-                                key = key,
-                                studentId = sId,
-                                studentName = name,
-                                item = item,
-                                validStudentIds = validStudentIds,
-                                sanitizedValidStudentIds = sanitizedValidIds,
-                                excludedStaffIds = excludedStaffIds,
-                                sanitizedExcludedStaffIds = sanitizedExcludedIds,
-                                excludedStaffNames = excludedStaffNames
+                            val name = item.optString("studentName", "").ifBlank { "بطل الواحة" }
+                            val sId = item.optString("studentId", key).ifBlank { key }
+                            if (sId in seenStudentIds || key in seenStudentIds || sanitizeSegment(sId, "") in seenStudentIds) {
+                                continue
+                            }
+                            if (isExcludedNonStudentRecord(
+                                    key = key,
+                                    studentId = sId,
+                                    studentName = name,
+                                    item = item,
+                                    validStudentIds = validStudentIds,
+                                    sanitizedValidStudentIds = sanitizedValidIds,
+                                    excludedStaffIds = excludedStaffIds,
+                                    sanitizedExcludedStaffIds = sanitizedExcludedIds,
+                                    excludedStaffNames = excludedStaffNames
+                                )
+                            ) {
+                                continue
+                            }
+
+                            val mStars = maxOf(item.optInt("mathStars", 0), item.optInt("totalStars", 0)).coerceAtLeast(0)
+                            val lastUp = maxOf(item.optLong("lastUpdated", 0L), item.optLong("updatedAt", 0L))
+                            val rankInfo = resolveReadingHeroTitle(mStars)
+
+                            rawRecords.add(
+                                ReadingLeaderboardEntry(
+                                    rank = 0,
+                                    studentId = sId,
+                                    studentName = name,
+                                    grade = normalizePrimaryGrade(recGrade),
+                                    totalStars = mStars,
+                                    completedLessons = 0,
+                                    avatarId = ReadingAvatarCatalog.DEFAULT_AVATAR_ID,
+                                    level = rankInfo.level,
+                                    heroTitle = rankInfo.title,
+                                    nextLevelStars = rankInfo.nextLevelStars,
+                                    lastUpdated = lastUp,
+                                    readingStars = 0,
+                                    mathStars = mStars
+                                )
                             )
-                        ) {
-                            continue
                         }
-
-                        val parsed = parseProgressJson(item.toString())
-                        val stars = maxOf(item.optInt("totalStars", 0), parsed.totalStars)
-                        val completed = maxOf(item.optInt("completedLessons", 0), parsed.completedLessonsCount)
-                        val avatarId = ReadingAvatarCatalog.byId(item.optString("avatarId", parsed.avatarId)).id
-                        val lastUp = maxOf(item.optLong("lastUpdated", 0L), item.optLong("updatedAt", 0L))
-                        val rankInfo = resolveReadingHeroTitle(stars)
-
-                        rawRecords.add(
-                            ReadingLeaderboardEntry(
-                                rank = 0,
-                                studentId = sId,
-                                studentName = name,
-                                grade = normalizePrimaryGrade(recGrade),
-                                totalStars = stars,
-                                completedLessons = completed,
-                                avatarId = avatarId,
-                                level = rankInfo.level,
-                                heroTitle = rankInfo.title,
-                                nextLevelStars = rankInfo.nextLevelStars,
-                                lastUpdated = lastUp
-                            )
-                        )
                     }
 
                     val sorted = rawRecords
@@ -1362,7 +1482,8 @@ class ReadingAudioAndProgressEngine(
             schoolCode: String,
             studentId: String,
             studentName: String,
-            studentGrade: String = ""
+            studentGrade: String = "",
+            mathStars: Int? = null
         ): String {
             val root = JSONObject()
             root.put("schoolCode", schoolCode)
@@ -1376,6 +1497,9 @@ class ReadingAudioAndProgressEngine(
                 root.put("grade", normalizePrimaryGrade(studentGrade))
             }
             root.put("totalStars", state.totalStars)
+            if (mathStars != null && mathStars >= 0) {
+                root.put("mathStars", mathStars)
+            }
             root.put("completedLessons", state.completedLessonsCount)
             root.put("bonusStars", state.bonusStars)
             root.put("avatarId", ReadingAvatarCatalog.byId(state.avatarId).id)

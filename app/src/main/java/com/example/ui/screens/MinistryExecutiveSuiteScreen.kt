@@ -2263,22 +2263,8 @@ private fun MinistrySuiteExecutiveHeader(
         }
     }
 
-    val tickerMessages = remember {
-        listOf(
-            "اللجنة الامتحانية والكنترول",
-            "السجلات الرسمية والانضباط",
-            "شؤون الملاك والرعاية والأرشفة"
-        )
-    }
-    var tickerIndex by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(3200L)
-            tickerIndex = (tickerIndex + 1) % tickerMessages.size
-        }
-    }
-
     val cleanYear = remember(academicYear) { formatMinistryAcademicYearClean(academicYear) }
+    val displayPrincipal = principalName.ifBlank { "مدير المدرسة" }
 
     Box(
         modifier = Modifier
@@ -2325,6 +2311,7 @@ private fun MinistrySuiteExecutiveHeader(
                 .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 22.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // Row 1: Circular Back Button + Full-Width Unclipped Title (maxLines = 2) & Single Clean Subtitle
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -2351,91 +2338,33 @@ private fun MinistrySuiteExecutiveHeader(
                     }
                 }
 
-                MinistryExecutiveCrestVectorCanvas(
-                    modifier = Modifier.size(48.dp)
-                )
-
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Text(
                         text = "مركز الإدارة المدرسية واللجنة الامتحانية",
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 15.5.sp,
+                            lineHeight = 20.sp
+                        ),
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "$schoolName • المدير: $principalName",
+                        text = "$schoolName • $displayPrincipal • العام الدراسي \u200E$cleanYear\u200E",
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
                         color = Color(0xFFD1FAE5),
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(top = 2.dp)
-                    ) {
-                        // Single-line Academic Year Badge
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = Color(0xFFFBBF24).copy(alpha = 0.16f),
-                            border = BorderStroke(0.9.dp, Color(0xFFFDE68A).copy(alpha = 0.55f))
-                        ) {
-                            Text(
-                                text = "العام الدراسي: $cleanYear",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                                color = Color(0xFFFDE68A),
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
-                        }
-
-                        // Crossfade Executive Ticker Strip
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = Color.White.copy(alpha = 0.10f),
-                            border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.20f)),
-                            modifier = Modifier.weight(1f, fill = false)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFFFBBF24))
-                                )
-                                Crossfade(
-                                    targetState = tickerMessages[tickerIndex],
-                                    animationSpec = tween(420),
-                                    label = "ministry_header_ticker"
-                                ) { msg ->
-                                    Text(
-                                        text = msg,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                                        color = Color.White.copy(alpha = 0.94f),
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
             }
 
-            // 6 Official Sections Horizontal Scrollable Tab Bar
+            // Row 2: 6 Official Sections Horizontal Scrollable Tab Bar
             val tabIcons = listOf(
                 Icons.Filled.VerifiedUser,
                 Icons.Filled.Gavel,
@@ -2483,170 +2412,6 @@ private fun MinistrySuiteExecutiveHeader(
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-fun MinistryExecutiveCrestVectorCanvas(
-    modifier: Modifier = Modifier
-) {
-    val infiniteTransition = rememberInfiniteTransition(label = "ministry_crest_shimmer")
-    val shimmerProgress by infiniteTransition.animateFloat(
-        initialValue = -0.6f,
-        targetValue = 1.6f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3600, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "crest_diagonal_shimmer"
-    )
-    val sealBreath by infiniteTransition.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2600, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "crest_seal_breath"
-    )
-
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, Color(0xFFFDE68A).copy(alpha = 0.55f)),
-        shadowElevation = 2.dp
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFF065F46),
-                            Color(0xFF059669),
-                            Color(0xFF047857)
-                        )
-                    )
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val w = size.width
-                val h = size.height
-                val cx = w / 2f
-                val cy = h / 2f
-                val unit = minOf(w, h)
-
-                // Soft inner glass top highlight
-                drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.22f),
-                            Color.Transparent
-                        ),
-                        startY = 0f,
-                        endY = h * 0.52f
-                    ),
-                    cornerRadius = CornerRadius(unit * 0.28f, unit * 0.28f)
-                )
-
-                // Geometric Administrative Crest Shield (Clean faceted emerald & gold seal)
-                val shieldW = unit * 0.56f * sealBreath
-                val shieldH = unit * 0.64f * sealBreath
-                val topY = cy - shieldH * 0.50f
-                val midY = cy + shieldH * 0.06f
-                val botY = cy + shieldH * 0.52f
-
-                val shieldPath = Path().apply {
-                    moveTo(cx, topY)
-                    lineTo(cx + shieldW * 0.5f, topY + shieldH * 0.16f)
-                    lineTo(cx + shieldW * 0.44f, midY)
-                    cubicTo(
-                        cx + shieldW * 0.36f, cy + shieldH * 0.34f,
-                        cx + shieldW * 0.14f, botY - shieldH * 0.06f,
-                        cx, botY
-                    )
-                    cubicTo(
-                        cx - shieldW * 0.14f, botY - shieldH * 0.06f,
-                        cx - shieldW * 0.36f, cy + shieldH * 0.34f,
-                        cx - shieldW * 0.44f, midY
-                    )
-                    lineTo(cx - shieldW * 0.5f, topY + shieldH * 0.16f)
-                    close()
-                }
-
-                // Shield glassy emerald fill
-                drawPath(
-                    path = shieldPath,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xFFECFDF5).copy(alpha = 0.24f),
-                            Color(0xFF042F24).copy(alpha = 0.42f)
-                        ),
-                        startY = topY,
-                        endY = botY
-                    )
-                )
-
-                // Crisp metallic gold shield frame
-                drawPath(
-                    path = shieldPath,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFFFDE68A),
-                            Color(0xFFF59E0B),
-                            Color(0xFFFEF3C7)
-                        ),
-                        start = Offset(cx - shieldW * 0.5f, topY),
-                        end = Offset(cx + shieldW * 0.5f, botY)
-                    ),
-                    style = Stroke(
-                        width = (unit * 0.055f).coerceAtLeast(1.6f),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round
-                    )
-                )
-
-                // Inner architectural executive pillars + golden crown arch (administrative emblem)
-                val barTop = cy - shieldH * 0.16f
-                val barBottom = cy + shieldH * 0.20f
-                val strokeW = (unit * 0.052f).coerceAtLeast(1.5f)
-                val pillarOffsets = listOf(-shieldW * 0.18f, 0f, shieldW * 0.18f)
-                pillarOffsets.forEachIndexed { idx, dx ->
-                    drawLine(
-                        color = if (idx == 1) Color(0xFFFDE68A) else Color.White.copy(alpha = 0.92f),
-                        start = Offset(cx + dx, barTop + (if (idx == 1) -shieldH * 0.04f else 0f)),
-                        end = Offset(cx + dx, barBottom),
-                        strokeWidth = strokeW,
-                        cap = StrokeCap.Round
-                    )
-                }
-                // Horizontal base ledger bar
-                drawLine(
-                    color = Color(0xFFFDE68A),
-                    start = Offset(cx - shieldW * 0.25f, barBottom + shieldH * 0.06f),
-                    end = Offset(cx + shieldW * 0.25f, barBottom + shieldH * 0.06f),
-                    strokeWidth = strokeW,
-                    cap = StrokeCap.Round
-                )
-
-                // Slow diagonal glassy Shimmer Sweep
-                val sweepCenterX = w * shimmerProgress
-                val sweepWidth = unit * 0.34f
-                val shimmerBrush = Brush.linearGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        Color.White.copy(alpha = 0.26f),
-                        Color(0xFFFDE68A).copy(alpha = 0.18f),
-                        Color.Transparent
-                    ),
-                    start = Offset(sweepCenterX - sweepWidth, 0f),
-                    end = Offset(sweepCenterX + sweepWidth, h)
-                )
-                drawRect(brush = shimmerBrush)
             }
         }
     }

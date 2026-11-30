@@ -82,6 +82,7 @@ fun DashboardScreen(
     viewModel: SchoolViewModel,
     onOpenNotificationsDialog: () -> Unit,
     onOpenReadingOasis: (() -> Unit)? = null,
+    onOpenMathOasis: (() -> Unit)? = null,
     onJoinLiveAudioRoom: ((com.example.livebroadcast.LiveAudioRoom) -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -173,6 +174,7 @@ fun DashboardScreen(
     var showCanteenPosDialog by remember { mutableStateOf(false) }
     var walletPassStudent by remember { mutableStateOf<StudentRecord?>(null) }
     var showLocalReadingOasis by remember { mutableStateOf(false) }
+    var showLocalMathOasis by remember { mutableStateOf(false) }
     val canManageCanteen = remember(currentUser) { viewModel.canUserManageCanteen(currentUser) }
 
     // Scoped data based on logged-in user role (and active child for Parent)
@@ -256,6 +258,22 @@ fun DashboardScreen(
             excludedStaffIds = localExcludedStaffIds,
             excludedStaffNames = localExcludedStaffNames,
             onClose = { showLocalReadingOasis = false }
+        )
+        return
+    }
+
+    if (showLocalMathOasis) {
+        val isLocalMathStudentParticipant = currentUser != null &&
+            !currentUser!!.isBusDriverAccount &&
+            (currentUser!!.role == UserRole.STUDENT || (currentUser!!.role == UserRole.PARENT && myStudent != null))
+
+        com.example.mathoasis.MathOasisScreen(
+            schoolCode = schoolConfig.schoolId.ifBlank { "default_school" },
+            studentId = myStudent?.id?.ifBlank { currentUser?.id ?: "guest_student" } ?: currentUser?.id ?: "guest_student",
+            studentName = myStudent?.studentName?.ifBlank { currentUser?.fullName ?: "بطل الرياضيات" } ?: currentUser?.fullName ?: "بطل الرياضيات",
+            studentGrade = myStudent?.gradeClass.orEmpty(),
+            isStudentParticipant = isLocalMathStudentParticipant,
+            onClose = { showLocalMathOasis = false }
         )
         return
     }
@@ -1025,22 +1043,36 @@ fun DashboardScreen(
                     )
                 }
 
-                // بطاقة الدخول المبهجة إلى "واحة القراءة الذكية" لولي الأمر والطالب
-                com.example.reading.ReadingOasisHomeEntryCard(
+                // بانر الواحتين العريض الملتصق بعرض الشاشة (Edge-to-Edge): واحة القراءة (فصيح) يميناً + واحة الرياضيات (لبيب) يساراً بفاصل S متموّج
+                com.example.mathoasis.DualOasisEdgeToEdgeBanner(
                     schoolCode = schoolConfig.schoolId.ifBlank { "default_school" },
                     studentId = myStudent.id,
-                    studentName = myStudent.studentName,
-                    studentGrade = myStudent.gradeClass,
-                    onOpenOasis = {
+                    onOpenReadingOasis = {
                         if (onOpenReadingOasis != null) {
                             onOpenReadingOasis()
                         } else {
                             showLocalReadingOasis = true
                         }
                     },
+                    onOpenMathOasis = {
+                        if (onOpenMathOasis != null) {
+                            onOpenMathOasis()
+                        } else {
+                            showLocalMathOasis = true
+                        }
+                    },
                     modifier = Modifier
-                        .fillMaxWidth()
                         .padding(bottom = 10.dp)
+                        .layout { measurable, constraints ->
+                            val bleedPx = 32.dp.roundToPx()
+                            val fullW = (constraints.maxWidth + bleedPx).coerceAtLeast(constraints.minWidth)
+                            val placeable = measurable.measure(
+                                constraints.copy(minWidth = fullW, maxWidth = fullW)
+                            )
+                            layout(constraints.maxWidth, placeable.height) {
+                                placeable.place(-16.dp.roundToPx(), 0)
+                            }
+                        }
                 )
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

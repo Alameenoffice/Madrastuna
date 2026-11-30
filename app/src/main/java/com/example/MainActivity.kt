@@ -40,6 +40,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -916,6 +917,7 @@ fun AuthenticatedMainPlatform(
     var showCanteenPosDialogFromDrawer by remember { mutableStateOf(false) }
     var showStudentWalletDialogFromDrawer by remember { mutableStateOf(false) }
     var showReadingOasisOverlay by remember { mutableStateOf(false) }
+    var showMathOasisOverlay by remember { mutableStateOf(false) }
     var activeLiveAudioRoom by remember { mutableStateOf<com.example.livebroadcast.LiveAudioRoom?>(null) }
     var showPresenceSheetFromWelcomeHub by remember { mutableStateOf(false) }
 
@@ -1316,6 +1318,35 @@ fun AuthenticatedMainPlatform(
         return
     }
 
+    if (showMathOasisOverlay) {
+        val activeMathStudent = if (currentUser?.role == UserRole.PARENT) {
+            selectedParentChild
+        } else {
+            loggedInStudentRecord
+        }
+        val mathSchoolCode = schoolConfig.schoolId.ifBlank { "default_school" }
+        val mathStudentId = activeMathStudent?.id?.ifBlank { currentUser?.id ?: "guest_student" }
+            ?: currentUser?.id?.ifBlank { "guest_student" }
+            ?: "guest_student"
+        val mathStudentName = activeMathStudent?.studentName?.ifBlank { currentUser?.fullName ?: "بطل الرياضيات" }
+            ?: currentUser?.fullName?.ifBlank { "بطل الرياضيات" }
+            ?: "بطل الرياضيات"
+
+        val isMathStudentParticipant = currentUser != null &&
+            !currentUser!!.isBusDriverAccount &&
+            (currentUser!!.role == UserRole.STUDENT || (currentUser!!.role == UserRole.PARENT && activeMathStudent != null))
+
+        com.example.mathoasis.MathOasisScreen(
+            schoolCode = mathSchoolCode,
+            studentId = mathStudentId,
+            studentName = mathStudentName,
+            studentGrade = activeMathStudent?.gradeClass.orEmpty(),
+            isStudentParticipant = isMathStudentParticipant,
+            onClose = { showMathOasisOverlay = false }
+        )
+        return
+    }
+
     activeLiveAudioRoom?.let { liveRoomToJoin ->
         com.example.livebroadcast.LiveAudioBroadcastRoomScreen(
             initialRoom = liveRoomToJoin,
@@ -1667,6 +1698,18 @@ fun AuthenticatedMainPlatform(
                                             onClick = {
                                                 coroutineScope.launch { drawerState.close() }
                                                 showReadingOasisOverlay = true
+                                            }
+                                        )
+                                        LuxuryDrawerMenuItem(
+                                            title = "واحة الرياضيات الذكية",
+                                            subtitle = "خريطة الجزر التفاعلية للأرقام والحساب والألغاز",
+                                            icon = Icons.Rounded.Calculate,
+                                            selected = showMathOasisOverlay,
+                                            isDarkMode = isDarkMode,
+                                            testTag = "drawer_math_oasis_button",
+                                            onClick = {
+                                                coroutineScope.launch { drawerState.close() }
+                                                showMathOasisOverlay = true
                                             }
                                         )
                                         LuxuryDrawerMenuItem(
@@ -2561,6 +2604,9 @@ fun AuthenticatedMainPlatform(
                                 onOpenReadingOasis = {
                                     showReadingOasisOverlay = true
                                 },
+                                onOpenMathOasis = {
+                                    showMathOasisOverlay = true
+                                },
                                 onJoinLiveAudioRoom = { room ->
                                     enterLiveAudioRoomGuarded(room)
                                 }
@@ -2957,6 +3003,7 @@ private fun LuxuryDrawerMenuItem(
     subtitle: String? = null,
     isDarkMode: Boolean = false,
     statusDotColor: Color? = null,
+    customIconContent: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) {
     val activeBg = if (isDarkMode) Color(0xFF065F46).copy(alpha = 0.35f) else Color(0xFFECFDF5)
@@ -2981,21 +3028,25 @@ private fun LuxuryDrawerMenuItem(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = if (selected) {
                     if (isDarkMode) Color(0xFF059669).copy(alpha = 0.25f) else Color(0xFFD1FAE5)
                 } else {
                     if (isDarkMode) Color(0xFF1E293B) else Color(0xFFF1F5F9)
                 },
-                modifier = Modifier.size(34.dp)
+                modifier = Modifier.size(36.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = title,
-                        tint = if (selected) activeIconColor else inactiveIconColor,
-                        modifier = Modifier.size(19.dp)
-                    )
+                    if (customIconContent != null) {
+                        customIconContent()
+                    } else {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = title,
+                            tint = if (selected) activeIconColor else inactiveIconColor,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
                 }
             }
 

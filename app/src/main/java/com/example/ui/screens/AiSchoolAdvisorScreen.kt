@@ -59,6 +59,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -2498,22 +2500,6 @@ private fun AdvisorWavyExecutiveHeader(
     onNewChat: () -> Unit,
     onBack: (() -> Unit)?
 ) {
-    val cleanYear = remember(academicYear) { formatAcademicYearClean(academicYear) }
-    val tickerMessages = remember {
-        listOf(
-            "تحليل فوري لبيانات المدرسة",
-            "تقارير رسمية معتمدة PDF",
-            "توجيه إداري وإشعارات ذكية"
-        )
-    }
-    var tickerIndex by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(3200L)
-            tickerIndex = (tickerIndex + 1) % tickerMessages.size
-        }
-    }
-
     val curveShape = remember {
         GenericShape { size, _ ->
             val w = size.width
@@ -2570,10 +2556,10 @@ private fun AdvisorWavyExecutiveHeader(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp)
+                    .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Top Row: Back Button + Emblem + Full Unclipped Title/Subtitle + Trailing Glassy Analytics Widget
+                // Row 1: Circular Back Button + Full Title & Concise Subtitle + Compact New Chat Button
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -2582,11 +2568,11 @@ private fun AdvisorWavyExecutiveHeader(
                     if (onBack != null) {
                         Surface(
                             onClick = onBack,
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color.White.copy(alpha = 0.14f),
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.13f),
                             border = BorderStroke(1.dp, Color(0xFFFDE68A).copy(alpha = 0.45f)),
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(36.dp)
                                 .testTag("ai_advisor_back_btn")
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -2599,11 +2585,6 @@ private fun AdvisorWavyExecutiveHeader(
                             }
                         }
                     }
-
-                    ExecutiveAnalyticsRadarVectorCanvas(
-                        modifier = Modifier.size(42.dp),
-                        isAnalyzing = isAnalyzing
-                    )
 
                     Column(
                         modifier = Modifier.weight(1f),
@@ -2618,66 +2599,18 @@ private fun AdvisorWavyExecutiveHeader(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "$schoolName • $cleanYear • المؤشر العام: $healthScore% ($healthLabel)",
+                            text = "$schoolName • المؤشر العام: $healthScore% ($healthLabel)",
                             style = MaterialTheme.typography.labelSmall,
-                            lineHeight = 16.sp,
                             color = Color(0xFFFDE68A),
                             fontWeight = FontWeight.SemiBold,
-                            maxLines = 2,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
 
-                    // Trailing Glassy Analytics Indicator Unit (Left side in RTL)
-                    AdvisorHeaderGlassAnalyticsUnit(
-                        isAnalyzing = isAnalyzing,
-                        modifier = Modifier.size(width = 58.dp, height = 44.dp)
-                    )
-                }
-
-                // Dynamic Crossfade Ticker Strip + New Chat Capsule Action
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color.White.copy(alpha = 0.12f),
-                        border = BorderStroke(0.8.dp, Color(0xFFFDE68A).copy(alpha = 0.32f)),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFFBBF24))
-                            )
-                            Crossfade(
-                                targetState = tickerMessages[tickerIndex],
-                                animationSpec = tween(durationMillis = 420),
-                                label = "advisor_header_ticker_crossfade"
-                            ) { currentTickerText ->
-                                Text(
-                                    text = currentTickerText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFECFDF5),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-
                     Surface(
                         onClick = onNewChat,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(50),
                         color = Color(0xFFFBBF24),
                         modifier = Modifier.testTag("ai_advisor_new_chat_top_btn")
                     ) {
@@ -2687,7 +2620,7 @@ private fun AdvisorWavyExecutiveHeader(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Refresh,
+                                imageVector = Icons.Rounded.Refresh,
                                 contentDescription = "بدء محادثة جديدة",
                                 tint = Color(0xFF042F24),
                                 modifier = Modifier.size(14.dp)
@@ -2704,7 +2637,7 @@ private fun AdvisorWavyExecutiveHeader(
                     }
                 }
 
-                // 4 Integrated Capsule Tabs (Scrollable Full Labels)
+                // Row 2: 4 Integrated Capsule Tabs
                 val tabs = listOf(
                     Triple(0, "المحادثة والتحليل التفاعلي", Icons.Filled.Forum),
                     Triple(1, "لوحة المؤشرات الذكية", Icons.Filled.Analytics),
@@ -2751,249 +2684,6 @@ private fun AdvisorWavyExecutiveHeader(
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AdvisorHeaderGlassAnalyticsUnit(
-    isAnalyzing: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val infiniteTransition = rememberInfiniteTransition(label = "header_glass_analytics_unit")
-    val pulsePhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (isAnalyzing) 1200 else 2800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "header_data_line_pulse"
-    )
-    val sweepX by infiniteTransition.animateFloat(
-        initialValue = -0.3f,
-        targetValue = 1.3f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (isAnalyzing) 1800 else 3800, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "header_glass_sweep"
-    )
-
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = Color.White.copy(alpha = 0.13f),
-        border = BorderStroke(1.dp, Color(0xFFFDE68A).copy(alpha = 0.48f))
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val padX = w * 0.14f
-            val baseY = h * 0.74f
-
-            // Subtle glass highlight
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(Color.White.copy(alpha = 0.16f), Color.Transparent),
-                    startY = 0f,
-                    endY = h * 0.5f
-                )
-            )
-
-            // Calm animated analytical data trend line
-            val p1 = Offset(padX, baseY - h * (0.14f + 0.06f * pulsePhase))
-            val p2 = Offset(w * 0.38f, baseY - h * (0.30f - 0.05f * pulsePhase))
-            val p3 = Offset(w * 0.62f, baseY - h * (0.22f + 0.08f * pulsePhase))
-            val p4 = Offset(w - padX, baseY - h * (0.46f + 0.06f * pulsePhase))
-
-            val linePath = Path().apply {
-                moveTo(p1.x, p1.y)
-                lineTo(p2.x, p2.y)
-                lineTo(p3.x, p3.y)
-                lineTo(p4.x, p4.y)
-            }
-            drawPath(
-                path = linePath,
-                brush = Brush.horizontalGradient(
-                    colors = listOf(Color(0xFFA7F3D0), Color(0xFFFDE68A), Color(0xFFFBBF24))
-                ),
-                style = Stroke(width = 2.4f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-
-            // Quiet baseline & data nodes
-            drawLine(
-                color = Color.White.copy(alpha = 0.25f),
-                start = Offset(padX, baseY + 3f),
-                end = Offset(w - padX, baseY + 3f),
-                strokeWidth = 1.2f,
-                cap = StrokeCap.Round
-            )
-            listOf(p1, p2, p3, p4).forEachIndexed { idx, pt ->
-                val isLast = idx == 3
-                if (isLast) {
-                    drawCircle(
-                        color = Color(0xFFFBBF24).copy(alpha = 0.28f + 0.22f * pulsePhase),
-                        radius = 5.5f + 2.2f * pulsePhase,
-                        center = pt
-                    )
-                }
-                drawCircle(
-                    color = if (isLast) Color(0xFFFDE68A) else Color(0xFFECFDF5),
-                    radius = if (isLast) 3.0f else 2.0f,
-                    center = pt
-                )
-            }
-
-            // Very soft shimmer glaze
-            val sx = w * sweepX
-            drawRect(
-                brush = Brush.linearGradient(
-                    colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.14f), Color.Transparent),
-                    start = Offset(sx - w * 0.25f, 0f),
-                    end = Offset(sx + w * 0.25f, h)
-                )
-            )
-        }
-    }
-}
-
-@Composable
-fun ExecutiveAnalyticsRadarVectorCanvas(
-    modifier: Modifier = Modifier,
-    isAnalyzing: Boolean = false
-) {
-    val infiniteTransition = rememberInfiniteTransition(label = "executive_compass_emblem")
-    val haloPulse by infiniteTransition.animateFloat(
-        initialValue = 0.88f,
-        targetValue = 1.06f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (isAnalyzing) 1100 else 2800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "compass_halo_pulse"
-    )
-    val needleTilt by infiniteTransition.animateFloat(
-        initialValue = -6f,
-        targetValue = 6f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (isAnalyzing) 1200 else 3200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "compass_needle_tilt"
-    )
-
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, Color(0xFFFDE68A).copy(alpha = 0.58f)),
-        shadowElevation = 2.dp
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFF047857),
-                            Color(0xFF059669),
-                            Color(0xFF10B981)
-                        )
-                    )
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val w = size.width
-                val h = size.height
-                val cx = w / 2f
-                val cy = h / 2f
-                val unit = minOf(w, h)
-                val ringR = unit * 0.34f
-
-                // Top glassy sheen
-                drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.24f), Color.Transparent),
-                        startY = 0f,
-                        endY = h * 0.5f
-                    ),
-                    cornerRadius = CornerRadius(unit * 0.28f, unit * 0.28f)
-                )
-
-                // Calm outer emerald-gold halo pulse (no black neon orb)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFFFDE68A).copy(alpha = 0.26f),
-                            Color(0xFFA7F3D0).copy(alpha = 0.10f),
-                            Color.Transparent
-                        ),
-                        center = Offset(cx, cy),
-                        radius = ringR * 1.32f * haloPulse
-                    ),
-                    radius = ringR * 1.32f * haloPulse,
-                    center = Offset(cx, cy)
-                )
-
-                // Crisp geometric decision compass ring
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.90f),
-                    radius = ringR,
-                    center = Offset(cx, cy),
-                    style = Stroke(width = (unit * 0.052f).coerceAtLeast(1.5f))
-                )
-
-                // 4 subtle cardinal precision ticks
-                val tickOuter = ringR * 1.02f
-                val tickInner = ringR * 0.78f
-                val tickStroke = (unit * 0.042f).coerceAtLeast(1.2f)
-                listOf(0.0, 90.0, 180.0, 270.0).forEach { deg ->
-                    val rad = Math.toRadians(deg)
-                    drawLine(
-                        color = Color(0xFFFDE68A).copy(alpha = 0.92f),
-                        start = Offset(cx + (tickInner * cos(rad)).toFloat(), cy + (tickInner * sin(rad)).toFloat()),
-                        end = Offset(cx + (tickOuter * cos(rad)).toFloat(), cy + (tickOuter * sin(rad)).toFloat()),
-                        strokeWidth = tickStroke,
-                        cap = StrokeCap.Round
-                    )
-                }
-
-                // Clean geometric executive compass diamond needle (emerald & gold)
-                val angleRad = Math.toRadians((-45f + needleTilt).toDouble())
-                val perpRad = angleRad + Math.PI / 2.0
-                val tipLen = ringR * 0.68f
-                val sideLen = ringR * 0.22f
-
-                val northTip = Offset(cx + (tipLen * cos(angleRad)).toFloat(), cy + (tipLen * sin(angleRad)).toFloat())
-                val southTip = Offset(cx - (tipLen * cos(angleRad)).toFloat(), cy - (tipLen * sin(angleRad)).toFloat())
-                val leftWing = Offset(cx + (sideLen * cos(perpRad)).toFloat(), cy + (sideLen * sin(perpRad)).toFloat())
-                val rightWing = Offset(cx - (sideLen * cos(perpRad)).toFloat(), cy - (sideLen * sin(perpRad)).toFloat())
-
-                val northHalf = Path().apply {
-                    moveTo(northTip.x, northTip.y)
-                    lineTo(leftWing.x, leftWing.y)
-                    lineTo(rightWing.x, rightWing.y)
-                    close()
-                }
-                drawPath(path = northHalf, color = Color(0xFFFBBF24))
-
-                val southHalf = Path().apply {
-                    moveTo(southTip.x, southTip.y)
-                    lineTo(leftWing.x, leftWing.y)
-                    lineTo(rightWing.x, rightWing.y)
-                    close()
-                }
-                drawPath(path = southHalf, color = Color(0xFFECFDF5).copy(alpha = 0.95f))
-
-                // Center pivot pin
-                drawCircle(
-                    color = Color(0xFF042F24),
-                    radius = (unit * 0.055f).coerceAtLeast(1.8f),
-                    center = Offset(cx, cy)
-                )
             }
         }
     }
@@ -3377,10 +3067,20 @@ private fun AdvisorChatMessageCard(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            ExecutiveAnalyticsRadarVectorCanvas(
-                                modifier = Modifier.size(34.dp),
-                                isAnalyzing = false
-                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = Color(0xFFECFDF5),
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Insights,
+                                        contentDescription = "المستشار الإداري الذكي",
+                                        tint = Color(0xFF065F46),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = message.senderTitle,
