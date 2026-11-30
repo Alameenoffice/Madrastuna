@@ -22,22 +22,33 @@ import android.provider.MediaStore
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -61,8 +72,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -77,6 +91,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.model.*
 import com.example.ui.components.ArabicCalendarDateHelper
+import com.example.ui.components.formatCleanDate
 import com.example.ui.theme.*
 import com.example.viewmodel.SchoolViewModel
 import kotlinx.coroutines.delay
@@ -1217,7 +1232,8 @@ private fun exportMinistryOfficialTablePdf(
         val leftMargin = 36f
         val centerX = pageWidth / 2f
         val totalWidth = rightMargin - leftMargin
-        val todayIso = ArabicCalendarDateHelper.todayIsoDate()
+        val todayIso = formatCleanDate(ArabicCalendarDateHelper.todayIsoDate())
+        val cleanAcademicYear = formatMinistryAcademicYearPlain(academicYear)
 
         // 2. Tri-Part Official Iraqi Header (Right / Center / Left)
         canvas.drawText("جمهورية العراق", rightMargin, 48f, headerRightPaint)
@@ -1234,7 +1250,7 @@ private fun exportMinistryOfficialTablePdf(
         // Left: Sequential Number (العدد), Date, Academic Year
         canvas.drawText("العدد: $resolvedBookNumber", leftMargin, 48f, headerLeftPaint)
         canvas.drawText("التاريخ: $todayIso", leftMargin, 65f, headerLeftPaint)
-        canvas.drawText("العام الدراسي: $academicYear", leftMargin, 82f, headerLeftPaint)
+        canvas.drawText("العام الدراسي: $cleanAcademicYear", leftMargin, 82f, headerLeftPaint)
         canvas.drawText("المرفقات: وثيقة رسمية مصدقة", leftMargin, 98f, Paint(headerLeftPaint).apply {
             textSize = 9f
             color = android.graphics.Color.parseColor("#334155")
@@ -1261,7 +1277,7 @@ private fun exportMinistryOfficialTablePdf(
 
         // 4. Formal Salutation & Letter Body Paragraph
         val effectiveLetterBody = officialLetterBody.ifBlank {
-            "تحية طيبة.. استناداً إلى الضوابط والتعليمات المدرسية والامتحانية النافذة للعام الدراسي ($academicYear)، ندرج لكم أدناه التفاصيل والبيانات الرسمية المعتمدة في سجلات مدرسة ($schoolName) لاتخاذ ما يلزم أصولياً:"
+            "تحية طيبة.. استناداً إلى الضوابط والتعليمات المدرسية والامتحانية النافذة للعام الدراسي ($cleanAcademicYear)، ندرج لكم أدناه التفاصيل والبيانات الرسمية المعتمدة في سجلات مدرسة ($schoolName) لاتخاذ ما يلزم أصولياً:"
         }
         val words = effectiveLetterBody.split(" ")
         var lineBuffer = StringBuilder()
@@ -1505,7 +1521,7 @@ private fun exportMinistryOfficialTablePdf(
             )
         }
 
-        onResult(true, "تم تصدير الوثيقة الرسمية ($documentTitle) بالعدد ($resolvedBookNumber) وأرشفتها تلقائياً ✓")
+        onResult(true, "تم تصدير الوثيقة الرسمية ($documentTitle) بالعدد ($resolvedBookNumber) وأرشفتها تلقائياً بنجاح")
     } catch (e: Exception) {
         onResult(false, "تعذر تصدير PDF: ${e.localizedMessage ?: "خطأ غير متوقع"}")
     }
@@ -1615,13 +1631,13 @@ private fun exportOfficialExamQuestionsPaperPdf(
         // Center Column of Header
         canvas.drawText("بسم الله الرحمن الرحيم", centerX, 52f, headerCenterPaint)
         canvas.drawText(examRound, centerX, 75f, Paint(headerCenterPaint).apply { textSize = 11f })
-        canvas.drawText("للعام الدراسي ($academicYear)", centerX, 97f, Paint(headerCenterPaint).apply {
+        canvas.drawText("للعام الدراسي (${formatMinistryAcademicYearPlain(academicYear)})", centerX, 97f, Paint(headerCenterPaint).apply {
             textSize = 10f
             color = android.graphics.Color.parseColor("#065F46")
         })
 
         // Left Column of Header
-        canvas.drawText("التاريخ: $examDate", leftMargin + 10f, 54f, headerLeftPaint)
+        canvas.drawText("التاريخ: ${formatCleanDate(examDate)}", leftMargin + 10f, 54f, headerLeftPaint)
         canvas.drawText("الزمن: $examDuration", leftMargin + 10f, 76f, headerLeftPaint)
         canvas.drawText("الدرجة الكلية: ($totalMarks) درجة", leftMargin + 10f, 98f, headerLeftPaint)
 
@@ -1803,7 +1819,7 @@ private fun exportOfficialExamQuestionsPaperPdf(
             )
         }
 
-        onResult(true, "تم تصدير ورقة الأسئلة الامتحانية الرسمية لمادة ($examSubject) بالتنسيق العمودي المعتمد ✓")
+        onResult(true, "تم تصدير ورقة الأسئلة الامتحانية الرسمية لمادة ($examSubject) بالتنسيق العمودي المعتمد بنجاح")
     } catch (e: Exception) {
         onResult(false, "تعذر تصدير ورقة الأسئلة: ${e.localizedMessage ?: "خطأ غير متوقع"}")
     }
@@ -1958,7 +1974,7 @@ fun MinistryExecutiveSuiteScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xFFF8FAFC))
+                    .background(Color(0xFFF6FAF8))
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     .imePadding()
@@ -1981,7 +1997,7 @@ fun MinistryExecutiveSuiteScreen(
                 ) {
                     val bannerMsg = feedbackBannerMessage.orEmpty()
                     val bannerBg = if (feedbackBannerIsSuccess) Color(0xFF065F46) else Color(0xFF991B1B)
-                    val bannerBorder = if (feedbackBannerIsSuccess) Color(0xFF34D399) else Color(0xFFF87171)
+                    val bannerBorder = if (feedbackBannerIsSuccess) Color(0xFF34D399) else Color(0xFFFCA5A5)
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1989,8 +2005,8 @@ fun MinistryExecutiveSuiteScreen(
                             .testTag("ministry_action_feedback_banner"),
                         shape = RoundedCornerShape(14.dp),
                         color = bannerBg,
-                        border = BorderStroke(1.5.dp, bannerBorder),
-                        shadowElevation = 6.dp
+                        border = BorderStroke(1.dp, bannerBorder.copy(alpha = 0.7f)),
+                        shadowElevation = 4.dp
                     ) {
                         Row(
                             modifier = Modifier
@@ -2027,122 +2043,139 @@ fun MinistryExecutiveSuiteScreen(
                     }
                 }
 
-                // Active Section Content
+                // Active Section Content with Smooth Fade + Subtle Horizontal Slide Transition
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                 ) {
-                    when (selectedTab) {
-                        0 -> ExamControlCenterSection(
-                            context = context,
-                            viewModel = viewModel,
-                            schoolConfig = schoolConfig,
-                            principalName = principalName,
-                            students = activeStudents,
-                            grades = allGrades,
-                            examSchedules = examSchedules,
-                            thresholds = thresholdsState,
-                            onSaveThresholds = { updated ->
-                                thresholdsState = updated
-                                MinistrySuiteLocalStore.saveThresholds(context, schoolId, updated)
-                                triggerActionBanner("تم حفظ واعتماد الضوابط في قاعدة البيانات بنجاح ✓", true)
-                            },
-                            onCorrespondenceAutoUpdated = refreshCorrespondenceState,
-                            onTriggerBanner = triggerActionBanner
-                        )
+                    AnimatedContent(
+                        targetState = selectedTab,
+                        transitionSpec = {
+                            val movingForward = targetState > initialState
+                            (fadeIn(animationSpec = tween(220)) + slideInHorizontally(
+                                animationSpec = tween(240, easing = FastOutSlowInEasing),
+                                initialOffsetX = { fullWidth -> if (movingForward) -fullWidth / 12 else fullWidth / 12 }
+                            )).togetherWith(
+                                fadeOut(animationSpec = tween(170)) + slideOutHorizontally(
+                                    animationSpec = tween(200, easing = FastOutSlowInEasing),
+                                    targetOffsetX = { fullWidth -> if (movingForward) fullWidth / 12 else -fullWidth / 12 }
+                                )
+                            )
+                        },
+                        label = "ministry_suite_tab_transition"
+                    ) { activeTab ->
+                        when (activeTab) {
+                            0 -> ExamControlCenterSection(
+                                context = context,
+                                viewModel = viewModel,
+                                schoolConfig = schoolConfig,
+                                principalName = principalName,
+                                students = activeStudents,
+                                grades = allGrades,
+                                examSchedules = examSchedules,
+                                thresholds = thresholdsState,
+                                onSaveThresholds = { updated ->
+                                    thresholdsState = updated
+                                    MinistrySuiteLocalStore.saveThresholds(context, schoolId, updated)
+                                    triggerActionBanner("تم حفظ واعتماد الضوابط في قاعدة البيانات بنجاح", true)
+                                },
+                                onCorrespondenceAutoUpdated = refreshCorrespondenceState,
+                                onTriggerBanner = triggerActionBanner
+                            )
 
-                        1 -> OfficialMinistryRecordsSection(
-                            context = context,
-                            viewModel = viewModel,
-                            schoolConfig = schoolConfig,
-                            principalName = principalName,
-                            students = activeStudents,
-                            grades = allGrades,
-                            thresholds = thresholdsState,
-                            onSaveThresholds = { updated ->
-                                thresholdsState = updated
-                                MinistrySuiteLocalStore.saveThresholds(context, schoolId, updated)
-                                triggerActionBanner("تم حفظ واعتماد الضوابط في قاعدة البيانات بنجاح ✓", true)
-                            },
-                            correspondenceList = correspondenceList,
-                            onSaveCorrespondence = { updated ->
-                                correspondenceList = updated
-                                MinistrySuiteLocalStore.saveCorrespondence(context, schoolId, updated)
-                            },
-                            onTriggerBanner = triggerActionBanner
-                        )
+                            1 -> OfficialMinistryRecordsSection(
+                                context = context,
+                                viewModel = viewModel,
+                                schoolConfig = schoolConfig,
+                                principalName = principalName,
+                                students = activeStudents,
+                                grades = allGrades,
+                                thresholds = thresholdsState,
+                                onSaveThresholds = { updated ->
+                                    thresholdsState = updated
+                                    MinistrySuiteLocalStore.saveThresholds(context, schoolId, updated)
+                                    triggerActionBanner("تم حفظ واعتماد الضوابط في قاعدة البيانات بنجاح", true)
+                                },
+                                correspondenceList = correspondenceList,
+                                onSaveCorrespondence = { updated ->
+                                    correspondenceList = updated
+                                    MinistrySuiteLocalStore.saveCorrespondence(context, schoolId, updated)
+                                },
+                                onTriggerBanner = triggerActionBanner
+                            )
 
-                        2 -> StaffHrAndPortfolioSection(
-                            context = context,
-                            viewModel = viewModel,
-                            schoolConfig = schoolConfig,
-                            principalName = principalName,
-                            teachers = realTeachers,
-                            portfoliosMap = staffPortfoliosMap,
-                            onSavePortfolios = { updated ->
-                                staffPortfoliosMap = updated
-                                MinistrySuiteLocalStore.saveStaffPortfolios(context, schoolId, updated)
-                                triggerActionBanner("تم حفظ الإضبارة الوظيفية للمعلم في قاعدة البيانات بنجاح ✓", true)
-                            },
-                            onCorrespondenceAutoUpdated = refreshCorrespondenceState,
-                            onTriggerBanner = triggerActionBanner
-                        )
+                            2 -> StaffHrAndPortfolioSection(
+                                context = context,
+                                viewModel = viewModel,
+                                schoolConfig = schoolConfig,
+                                principalName = principalName,
+                                teachers = realTeachers,
+                                portfoliosMap = staffPortfoliosMap,
+                                onSavePortfolios = { updated ->
+                                    staffPortfoliosMap = updated
+                                    MinistrySuiteLocalStore.saveStaffPortfolios(context, schoolId, updated)
+                                    triggerActionBanner("تم حفظ الإضبارة الوظيفية للمعلم في قاعدة البيانات بنجاح", true)
+                                },
+                                onCorrespondenceAutoUpdated = refreshCorrespondenceState,
+                                onTriggerBanner = triggerActionBanner
+                            )
 
-                        3 -> StudentWelfareAndOrphansSection(
-                            context = context,
-                            viewModel = viewModel,
-                            schoolConfig = schoolConfig,
-                            principalName = principalName,
-                            students = activeStudents,
-                            welfareMap = studentWelfareMap,
-                            onSaveWelfare = { updated ->
-                                studentWelfareMap = updated
-                                MinistrySuiteLocalStore.saveStudentWelfare(context, schoolId, updated)
-                                triggerActionBanner("تم حفظ تصنيف الرعاية والمنحة للطالب بشكل دائم ✓", true)
-                            },
-                            onCorrespondenceAutoUpdated = refreshCorrespondenceState,
-                            onTriggerBanner = triggerActionBanner
-                        )
+                            3 -> StudentWelfareAndOrphansSection(
+                                context = context,
+                                viewModel = viewModel,
+                                schoolConfig = schoolConfig,
+                                principalName = principalName,
+                                students = activeStudents,
+                                welfareMap = studentWelfareMap,
+                                onSaveWelfare = { updated ->
+                                    studentWelfareMap = updated
+                                    MinistrySuiteLocalStore.saveStudentWelfare(context, schoolId, updated)
+                                    triggerActionBanner("تم حفظ تصنيف الرعاية والمنحة للطالب بشكل دائم", true)
+                                },
+                                onCorrespondenceAutoUpdated = refreshCorrespondenceState,
+                                onTriggerBanner = triggerActionBanner
+                            )
 
-                        4 -> YearEndArchivingAndPromotionSection(
-                            context = context,
-                            viewModel = viewModel,
-                            schoolConfig = schoolConfig,
-                            principalName = principalName,
-                            students = activeStudents,
-                            grades = allGrades,
-                            archivedYears = archivedYearsList,
-                            onSaveArchivedYears = { updated ->
-                                archivedYearsList = updated
-                                MinistrySuiteLocalStore.saveArchivedYears(context, schoolId, updated)
-                                triggerActionBanner("تم حفظ وأرشفة السنة الدراسية في قاعدة البيانات بنجاح ✓", true)
-                            },
-                            onCorrespondenceAutoUpdated = refreshCorrespondenceState,
-                            onTriggerBanner = triggerActionBanner
-                        )
+                            4 -> YearEndArchivingAndPromotionSection(
+                                context = context,
+                                viewModel = viewModel,
+                                schoolConfig = schoolConfig,
+                                principalName = principalName,
+                                students = activeStudents,
+                                grades = allGrades,
+                                archivedYears = archivedYearsList,
+                                onSaveArchivedYears = { updated ->
+                                    archivedYearsList = updated
+                                    MinistrySuiteLocalStore.saveArchivedYears(context, schoolId, updated)
+                                    triggerActionBanner("تم حفظ وأرشفة السنة الدراسية في قاعدة البيانات بنجاح", true)
+                                },
+                                onCorrespondenceAutoUpdated = refreshCorrespondenceState,
+                                onTriggerBanner = triggerActionBanner
+                            )
 
-                        5 -> SchoolInventoryAndExpensesSection(
-                            context = context,
-                            viewModel = viewModel,
-                            schoolConfig = schoolConfig,
-                            principalName = principalName,
-                            tuitions = allTuitions,
-                            inventoryList = inventoryList,
-                            onSaveInventory = { updated ->
-                                inventoryList = updated
-                                MinistrySuiteLocalStore.saveInventory(context, schoolId, updated)
-                                triggerActionBanner("تم حفظ سجل الجرد في قاعدة البيانات بنجاح ✓", true)
-                            },
-                            expensesList = expensesList,
-                            onSaveExpenses = { updated ->
-                                expensesList = updated
-                                MinistrySuiteLocalStore.saveExpenses(context, schoolId, updated)
-                                triggerActionBanner("تم حفظ وصل الصرف في قاعدة البيانات بنجاح ✓", true)
-                            },
-                            onCorrespondenceAutoUpdated = refreshCorrespondenceState,
-                            onTriggerBanner = triggerActionBanner
-                        )
+                            5 -> SchoolInventoryAndExpensesSection(
+                                context = context,
+                                viewModel = viewModel,
+                                schoolConfig = schoolConfig,
+                                principalName = principalName,
+                                tuitions = allTuitions,
+                                inventoryList = inventoryList,
+                                onSaveInventory = { updated ->
+                                    inventoryList = updated
+                                    MinistrySuiteLocalStore.saveInventory(context, schoolId, updated)
+                                    triggerActionBanner("تم حفظ سجل الجرد في قاعدة البيانات بنجاح", true)
+                                },
+                                expensesList = expensesList,
+                                onSaveExpenses = { updated ->
+                                    expensesList = updated
+                                    MinistrySuiteLocalStore.saveExpenses(context, schoolId, updated)
+                                    triggerActionBanner("تم حفظ وصل الصرف في قاعدة البيانات بنجاح", true)
+                                },
+                                onCorrespondenceAutoUpdated = refreshCorrespondenceState,
+                                onTriggerBanner = triggerActionBanner
+                            )
+                        }
                     }
                 }
             }
@@ -2151,8 +2184,62 @@ fun MinistryExecutiveSuiteScreen(
 }
 
 // =========================================================================
-// 4. EXECUTIVE HEADER & OFFICIAL DOCUMENT BOOK VECTOR CREST (NO CROSSED LINES)
+// 4. EXECUTIVE HEADER, SHARED EMERALD STYLING HELPERS & CREST
 // =========================================================================
+
+private val MinistryGlassCardBorderColor = Color(0xFFE2ECE8)
+private val MinistryGlassCardBorder = BorderStroke(1.dp, MinistryGlassCardBorderColor)
+private val MinistryInputShape = RoundedCornerShape(14.dp)
+
+private fun formatMinistryAcademicYearClean(raw: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.isBlank()) return "2025\u00A0-\u00A02026"
+    val match = Regex("(\\d{4})\\s*[-/–—]\\s*(\\d{4})").find(trimmed)
+    return if (match != null) {
+        "${match.groupValues[1]}\u00A0-\u00A0${match.groupValues[2]}"
+    } else {
+        trimmed.replace("/", "\u00A0-\u00A0").replace(Regex("\\s*-\\s*"), "\u00A0-\u00A0")
+    }
+}
+
+private fun formatMinistryAcademicYearPlain(raw: String): String {
+    return formatMinistryAcademicYearClean(raw).replace('\u00A0', ' ')
+}
+
+@Composable
+private fun ministryEmeraldFilterChipColors(): SelectableChipColors =
+    FilterChipDefaults.filterChipColors(
+        containerColor = Color(0xFFECFDF5),
+        labelColor = Color(0xFF065F46),
+        iconColor = Color(0xFF059669),
+        selectedContainerColor = Color(0xFF065F46),
+        selectedLabelColor = Color.White,
+        selectedLeadingIconColor = Color(0xFFFDE68A),
+        selectedTrailingIconColor = Color(0xFFFDE68A)
+    )
+
+@Composable
+private fun ministryEmeraldFilterChipBorder(selected: Boolean): BorderStroke =
+    FilterChipDefaults.filterChipBorder(
+        enabled = true,
+        selected = selected,
+        borderColor = Color(0xFF10B981).copy(alpha = 0.42f),
+        selectedBorderColor = Color(0xFF065F46),
+        borderWidth = 1.dp,
+        selectedBorderWidth = 1.dp
+    )
+
+@Composable
+private fun ministryOutlinedTextFieldColors(): TextFieldColors =
+    OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = Color(0xFF059669),
+        unfocusedBorderColor = Color(0xFFCBD9D3),
+        focusedLabelColor = Color(0xFF065F46),
+        unfocusedLabelColor = Color(0xFF475569),
+        cursorColor = Color(0xFF059669),
+        focusedContainerColor = Color.White,
+        unfocusedContainerColor = Color(0xFFFAFCFB)
+    )
 
 @Composable
 private fun MinistrySuiteExecutiveHeader(
@@ -2163,142 +2250,236 @@ private fun MinistrySuiteExecutiveHeader(
     onSelectTab: (Int) -> Unit,
     onBack: (() -> Unit)?
 ) {
-    val waveShape = remember {
+    val curvedHeaderShape = remember {
         GenericShape { size, _ ->
             val w = size.width
             val h = size.height
+            val curveDrop = 20f
             moveTo(0f, 0f)
             lineTo(w, 0f)
-            lineTo(w, h - 14f)
-            cubicTo(
-                w * 0.70f, h + 6f,
-                w * 0.30f, h - 24f,
-                0f, h - 8f
-            )
+            lineTo(w, h - curveDrop)
+            quadraticTo(w * 0.5f, h + 10f, 0f, h - curveDrop)
             close()
         }
     }
 
-    Surface(
+    val tickerMessages = remember {
+        listOf(
+            "اللجنة الامتحانية والكنترول",
+            "السجلات الرسمية والانضباط",
+            "شؤون الملاك والرعاية والأرشفة"
+        )
+    }
+    var tickerIndex by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(3200L)
+            tickerIndex = (tickerIndex + 1) % tickerMessages.size
+        }
+    }
+
+    val cleanYear = remember(academicYear) { formatMinistryAcademicYearClean(academicYear) }
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(6.dp, waveShape),
-        shape = waveShape,
-        color = Color.Transparent
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFF042F24),
-                            Color(0xFF065F46),
-                            Color(0xFF059669)
-                        )
+            .shadow(6.dp, curvedHeaderShape)
+            .clip(curvedHeaderShape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF042F24),
+                        Color(0xFF064E3B),
+                        Color(0xFF065F46)
                     )
                 )
-                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 16.dp)
+            )
+    ) {
+        // Subtle metallic gold curved accent line along the bottom arch
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
+            val curveDrop = 20f
+            val goldArc = Path().apply {
+                moveTo(0f, h - curveDrop - 2f)
+                quadraticTo(w * 0.5f, h + 8f, w, h - curveDrop - 2f)
+            }
+            drawPath(
+                path = goldArc,
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        Color(0xFFFBBF24).copy(alpha = 0.25f),
+                        Color(0xFFFDE68A).copy(alpha = 0.92f),
+                        Color(0xFFFBBF24),
+                        Color(0xFFFDE68A).copy(alpha = 0.92f),
+                        Color(0xFFFBBF24).copy(alpha = 0.25f)
+                    )
+                ),
+                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (onBack != null) {
+                    Surface(
+                        onClick = onBack,
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.13f),
+                        border = BorderStroke(1.dp, Color(0xFFFDE68A).copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .size(36.dp)
+                            .testTag("ministry_suite_back_btn")
                     ) {
-                        if (onBack != null) {
-                            Surface(
-                                onClick = onBack,
-                                shape = CircleShape,
-                                color = Color.White.copy(alpha = 0.14f),
-                                border = BorderStroke(1.dp, Color(0xFFFDE68A).copy(alpha = 0.45f)),
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .testTag("ministry_suite_back_btn")
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                        contentDescription = "رجوع",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        }
-
-                        MinistryExecutiveCrestVectorCanvas(
-                            modifier = Modifier.size(46.dp)
-                        )
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "مركز الإدارة المدرسية واللجنة الامتحانية",
-                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White
-                            )
-                            Text(
-                                text = "$schoolName • المدير: $principalName • العام الدراسي: $academicYear",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
-                                color = Color(0xFFFDE68A),
-                                fontWeight = FontWeight.SemiBold
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "رجوع",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
                 }
 
-                // 6 Official Sections Horizontal Scrollable Tab Bar
-                val tabIcons = listOf(
-                    Icons.Filled.VerifiedUser,
-                    Icons.Filled.Gavel,
-                    Icons.Filled.Badge,
-                    Icons.Filled.VolunteerActivism,
-                    Icons.Filled.School,
-                    Icons.Filled.Inventory
+                MinistryExecutiveCrestVectorCanvas(
+                    modifier = Modifier.size(48.dp)
                 )
 
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    items(MinistrySuiteSectionTab.entries, key = { it.index }) { tab ->
-                        val isSelected = selectedTab == tab.index
+                    Text(
+                        text = "مركز الإدارة المدرسية واللجنة الامتحانية",
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "$schoolName • المدير: $principalName",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                        color = Color(0xFFD1FAE5),
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(top = 2.dp)
+                    ) {
+                        // Single-line Academic Year Badge
                         Surface(
-                            onClick = { onSelectTab(tab.index) },
                             shape = RoundedCornerShape(50),
-                            color = if (isSelected) Color(0xFFFBBF24) else Color.White.copy(alpha = 0.12f),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isSelected) Color(0xFFFDE68A) else Color.White.copy(alpha = 0.28f)
-                            ),
-                            modifier = Modifier.testTag("ministry_suite_tab_${tab.index}")
+                            color = Color(0xFFFBBF24).copy(alpha = 0.16f),
+                            border = BorderStroke(0.9.dp, Color(0xFFFDE68A).copy(alpha = 0.55f))
+                        ) {
+                            Text(
+                                text = "العام الدراسي: $cleanYear",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                color = Color(0xFFFDE68A),
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+
+                        // Crossfade Executive Ticker Strip
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = Color.White.copy(alpha = 0.10f),
+                            border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.20f)),
+                            modifier = Modifier.weight(1f, fill = false)
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                Icon(
-                                    imageVector = tabIcons[tab.index],
-                                    contentDescription = tab.arabicTitle,
-                                    tint = if (isSelected) Color(0xFF042F24) else Color.White,
-                                    modifier = Modifier.size(15.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFFBBF24))
                                 )
-                                Text(
-                                    text = "${tab.index + 1}. ${tab.arabicTitle}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = if (isSelected) Color(0xFF042F24) else Color.White,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
+                                Crossfade(
+                                    targetState = tickerMessages[tickerIndex],
+                                    animationSpec = tween(420),
+                                    label = "ministry_header_ticker"
+                                ) { msg ->
+                                    Text(
+                                        text = msg,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                        color = Color.White.copy(alpha = 0.94f),
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
+                        }
+                    }
+                }
+            }
+
+            // 6 Official Sections Horizontal Scrollable Tab Bar
+            val tabIcons = listOf(
+                Icons.Filled.VerifiedUser,
+                Icons.Filled.Gavel,
+                Icons.Filled.Badge,
+                Icons.Filled.VolunteerActivism,
+                Icons.Filled.School,
+                Icons.Filled.Inventory
+            )
+
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(MinistrySuiteSectionTab.entries, key = { it.index }) { tab ->
+                    val isSelected = selectedTab == tab.index
+                    Surface(
+                        onClick = { onSelectTab(tab.index) },
+                        shape = RoundedCornerShape(50),
+                        color = if (isSelected) Color(0xFFFBBF24) else Color.White.copy(alpha = 0.11f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isSelected) Color(0xFFFDE68A) else Color.White.copy(alpha = 0.24f)
+                        ),
+                        modifier = Modifier.testTag("ministry_suite_tab_${tab.index}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = tabIcons[tab.index],
+                                contentDescription = tab.arabicTitle,
+                                tint = if (isSelected) Color(0xFF042F24) else Color(0xFFECFDF5),
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "${tab.index + 1}. ${tab.arabicTitle}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (isSelected) Color(0xFF042F24) else Color.White,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                     }
                 }
@@ -2311,9 +2492,164 @@ private fun MinistrySuiteExecutiveHeader(
 fun MinistryExecutiveCrestVectorCanvas(
     modifier: Modifier = Modifier
 ) {
-    com.example.ui.components.ManagementCenterAnimatedEmblemCanvas(
-        modifier = modifier
+    val infiniteTransition = rememberInfiniteTransition(label = "ministry_crest_shimmer")
+    val shimmerProgress by infiniteTransition.animateFloat(
+        initialValue = -0.6f,
+        targetValue = 1.6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "crest_diagonal_shimmer"
     )
+    val sealBreath by infiniteTransition.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "crest_seal_breath"
+    )
+
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, Color(0xFFFDE68A).copy(alpha = 0.55f)),
+        shadowElevation = 2.dp
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color(0xFF065F46),
+                            Color(0xFF059669),
+                            Color(0xFF047857)
+                        )
+                    )
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                val cx = w / 2f
+                val cy = h / 2f
+                val unit = minOf(w, h)
+
+                // Soft inner glass top highlight
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.22f),
+                            Color.Transparent
+                        ),
+                        startY = 0f,
+                        endY = h * 0.52f
+                    ),
+                    cornerRadius = CornerRadius(unit * 0.28f, unit * 0.28f)
+                )
+
+                // Geometric Administrative Crest Shield (Clean faceted emerald & gold seal)
+                val shieldW = unit * 0.56f * sealBreath
+                val shieldH = unit * 0.64f * sealBreath
+                val topY = cy - shieldH * 0.50f
+                val midY = cy + shieldH * 0.06f
+                val botY = cy + shieldH * 0.52f
+
+                val shieldPath = Path().apply {
+                    moveTo(cx, topY)
+                    lineTo(cx + shieldW * 0.5f, topY + shieldH * 0.16f)
+                    lineTo(cx + shieldW * 0.44f, midY)
+                    cubicTo(
+                        cx + shieldW * 0.36f, cy + shieldH * 0.34f,
+                        cx + shieldW * 0.14f, botY - shieldH * 0.06f,
+                        cx, botY
+                    )
+                    cubicTo(
+                        cx - shieldW * 0.14f, botY - shieldH * 0.06f,
+                        cx - shieldW * 0.36f, cy + shieldH * 0.34f,
+                        cx - shieldW * 0.44f, midY
+                    )
+                    lineTo(cx - shieldW * 0.5f, topY + shieldH * 0.16f)
+                    close()
+                }
+
+                // Shield glassy emerald fill
+                drawPath(
+                    path = shieldPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0xFFECFDF5).copy(alpha = 0.24f),
+                            Color(0xFF042F24).copy(alpha = 0.42f)
+                        ),
+                        startY = topY,
+                        endY = botY
+                    )
+                )
+
+                // Crisp metallic gold shield frame
+                drawPath(
+                    path = shieldPath,
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color(0xFFFDE68A),
+                            Color(0xFFF59E0B),
+                            Color(0xFFFEF3C7)
+                        ),
+                        start = Offset(cx - shieldW * 0.5f, topY),
+                        end = Offset(cx + shieldW * 0.5f, botY)
+                    ),
+                    style = Stroke(
+                        width = (unit * 0.055f).coerceAtLeast(1.6f),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round
+                    )
+                )
+
+                // Inner architectural executive pillars + golden crown arch (administrative emblem)
+                val barTop = cy - shieldH * 0.16f
+                val barBottom = cy + shieldH * 0.20f
+                val strokeW = (unit * 0.052f).coerceAtLeast(1.5f)
+                val pillarOffsets = listOf(-shieldW * 0.18f, 0f, shieldW * 0.18f)
+                pillarOffsets.forEachIndexed { idx, dx ->
+                    drawLine(
+                        color = if (idx == 1) Color(0xFFFDE68A) else Color.White.copy(alpha = 0.92f),
+                        start = Offset(cx + dx, barTop + (if (idx == 1) -shieldH * 0.04f else 0f)),
+                        end = Offset(cx + dx, barBottom),
+                        strokeWidth = strokeW,
+                        cap = StrokeCap.Round
+                    )
+                }
+                // Horizontal base ledger bar
+                drawLine(
+                    color = Color(0xFFFDE68A),
+                    start = Offset(cx - shieldW * 0.25f, barBottom + shieldH * 0.06f),
+                    end = Offset(cx + shieldW * 0.25f, barBottom + shieldH * 0.06f),
+                    strokeWidth = strokeW,
+                    cap = StrokeCap.Round
+                )
+
+                // Slow diagonal glassy Shimmer Sweep
+                val sweepCenterX = w * shimmerProgress
+                val sweepWidth = unit * 0.34f
+                val shimmerBrush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color.White.copy(alpha = 0.26f),
+                        Color(0xFFFDE68A).copy(alpha = 0.18f),
+                        Color.Transparent
+                    ),
+                    start = Offset(sweepCenterX - sweepWidth, 0f),
+                    end = Offset(sweepCenterX + sweepWidth, h)
+                )
+                drawRect(brush = shimmerBrush)
+            }
+        }
+    }
 }
 
 // =========================================================================
@@ -2463,10 +2799,8 @@ private fun ExamControlCenterSection(
                                 softWrap = false
                             )
                         },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Color(0xFF042F24),
-                            selectedLabelColor = Color(0xFFFDE68A)
-                        ),
+                        colors = ministryEmeraldFilterChipColors(),
+                        border = ministryEmeraldFilterChipBorder(isSel),
                         modifier = Modifier.testTag("exam_control_subtool_$idx")
                     )
                 }
@@ -2481,15 +2815,16 @@ private fun ExamControlCenterSection(
                 item {
                     Card(
                         shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFECFDF5)),
-                        border = BorderStroke(1.5.dp, Color(0xFF059669)),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = MinistryGlassCardBorder,
+                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(
                                 text = "أولاً: محرك الإعفاء العام والفردي التلقائي (قابل للتخصيص من مدير المدرسة)",
@@ -2501,8 +2836,8 @@ private fun ExamControlCenterSection(
 
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = Color.White,
-                                border = BorderStroke(1.dp, Color(0xFFA7F3D0)),
+                                color = Color(0xFFFAFCFB),
+                                border = MinistryGlassCardBorder,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
@@ -2540,7 +2875,8 @@ private fun ExamControlCenterSection(
                                         label = "سقف درجات القرار المسموحة:",
                                         valueText = "$decisionPointsLimit درجات",
                                         onDecrement = { decisionPointsLimit = (decisionPointsLimit - 1).coerceAtLeast(1) },
-                                        onIncrement = { decisionPointsLimit = (decisionPointsLimit + 1).coerceAtMost(25) }
+                                        onIncrement = { decisionPointsLimit = (decisionPointsLimit + 1).coerceAtMost(25) },
+                                        showBottomDivider = false
                                     )
 
                                     Button(
@@ -2554,8 +2890,8 @@ private fun ExamControlCenterSection(
                                                 )
                                             )
                                         },
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
-                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF065F46)),
+                                        shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .testTag("save_exemption_thresholds_btn")
@@ -2572,15 +2908,15 @@ private fun ExamControlCenterSection(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 MinistryMetricPill("إعفاء عام شامل", "${generalExemptList.size} طالب", Modifier.weight(1f))
-                                MinistryMetricPill("إعفاء فردي بالمواد", "${individualExemptList.size} طالب", Modifier.weight(1f))
+                                MinistryMetricPill("إعفاء فردي بالمادة", "${individualExemptList.size} طالب", Modifier.weight(1f))
                                 MinistryMetricPill("مستحقو القرار", "${decisionEligibleList.size} طالب", Modifier.weight(1f))
                             }
 
                             if (generalExemptList.isEmpty() && individualExemptList.isEmpty()) {
                                 Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = Color.White,
-                                    border = BorderStroke(1.dp, Color(0xFFA7F3D0)),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = Color(0xFFECFDF5),
+                                    border = BorderStroke(1.dp, Color(0xFFD1FAE5)),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
@@ -2596,9 +2932,9 @@ private fun ExamControlCenterSection(
                                     val isGen = triple.second.first
                                     val indSubs = triple.second.second
                                     Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = Color.White,
-                                        border = BorderStroke(1.dp, Color(0xFF10B981)),
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = Color(0xFFFAFCFB),
+                                        border = MinistryGlassCardBorder,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Column(
@@ -2689,8 +3025,9 @@ private fun ExamControlCenterSection(
                 item {
                     Card(
                         shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFBEB)),
-                        border = BorderStroke(1.5.dp, Color(0xFFD97706)),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = MinistryGlassCardBorder,
+                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -2709,14 +3046,15 @@ private fun ExamControlCenterSection(
                             Text(
                                 text = "يحدد تلقائياً الطلبة المكملين أو الراسبين الذين ترفعهم درجة القرار المحددة ($decisionPointsLimit درجات) إلى درجة النجاح الصغرى (50%).",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFF78350F),
+                                color = Color(0xFF475569),
                                 modifier = Modifier.fillMaxWidth()
                             )
 
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(listOf(5 to "قرار (5) درجات", 10 to "قرار (10) درجات", 15 to "قرار (15) درجة")) { (pts, label) ->
+                                    val selectedPts = decisionPointsLimit == pts
                                     FilterChip(
-                                        selected = decisionPointsLimit == pts,
+                                        selected = selectedPts,
                                         onClick = { decisionPointsLimit = pts },
                                         label = {
                                             Text(
@@ -2726,6 +3064,8 @@ private fun ExamControlCenterSection(
                                                 softWrap = false
                                             )
                                         },
+                                        colors = ministryEmeraldFilterChipColors(),
+                                        border = ministryEmeraldFilterChipBorder(selectedPts),
                                         modifier = Modifier.widthIn(min = 115.dp)
                                     )
                                 }
@@ -2733,8 +3073,8 @@ private fun ExamControlCenterSection(
 
                             if (decisionEligibleList.isEmpty()) {
                                 Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = Color.White,
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = Color(0xFFFFFBEB),
                                     border = BorderStroke(1.dp, Color(0xFFFDE68A)),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -2751,9 +3091,9 @@ private fun ExamControlCenterSection(
                                     val failingList = triple.third.first
                                     val totalNeeded = triple.third.second
                                     Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = Color.White,
-                                        border = BorderStroke(1.dp, Color(0xFFD97706)),
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = Color(0xFFFFFDF7),
+                                        border = BorderStroke(1.dp, Color(0xFFFDE68A)),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Column(
@@ -2782,10 +3122,10 @@ private fun ExamControlCenterSection(
                                                         val needed = (50 - fg.normalizedPercentage).coerceAtLeast(1)
                                                         viewModel.applyMinistryDecisionGradeBoost(stu.id, fg.subjectName, needed)
                                                     }
-                                                    onTriggerBanner("تم تطبيق درجة القرار واعتماد النجاح ✓", true)
+                                                    onTriggerBanner("تم تطبيق درجة القرار واعتماد النجاح", true)
                                                 },
-                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
-                                                shape = RoundedCornerShape(10.dp),
+                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF065F46)),
+                                                shape = RoundedCornerShape(12.dp),
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
                                                 Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -2815,7 +3155,7 @@ private fun ExamControlCenterSection(
                                             decisionPointsLimit = decisionPointsLimit
                                         )
                                     )
-                                    onTriggerBanner("تم حفظ واعتماد الضوابط في قاعدة البيانات بنجاح ✓", true)
+                                    onTriggerBanner("تم حفظ واعتماد الضوابط في قاعدة البيانات بنجاح", true)
                                 },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = Color(0xFFD97706),
@@ -2842,8 +3182,9 @@ private fun ExamControlCenterSection(
                 item {
                     Card(
                         shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.2.dp, Color(0xFF059669)),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = MinistryGlassCardBorder,
+                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -2877,8 +3218,9 @@ private fun ExamControlCenterSection(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 items(listOf(2, 3, 4, 5, 6, 8)) { hc ->
+                                    val selectedHc = hallsCount == hc
                                     FilterChip(
-                                        selected = hallsCount == hc,
+                                        selected = selectedHc,
                                         onClick = {
                                             hallsCount = hc
                                             if (selectedHallPreview > hc) selectedHallPreview = 1
@@ -2893,6 +3235,8 @@ private fun ExamControlCenterSection(
                                                 modifier = Modifier.fillMaxWidth()
                                             )
                                         },
+                                        colors = ministryEmeraldFilterChipColors(),
+                                        border = ministryEmeraldFilterChipBorder(selectedHc),
                                         modifier = Modifier.widthIn(min = 95.dp)
                                     )
                                 }
@@ -2909,8 +3253,9 @@ private fun ExamControlCenterSection(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 items(listOf(15, 20, 24, 30, 36)) { cap ->
+                                    val selectedCap = hallCapacity == cap
                                     FilterChip(
-                                        selected = hallCapacity == cap,
+                                        selected = selectedCap,
                                         onClick = { hallCapacity = cap },
                                         label = {
                                             Text(
@@ -2922,6 +3267,8 @@ private fun ExamControlCenterSection(
                                                 modifier = Modifier.fillMaxWidth()
                                             )
                                         },
+                                        colors = ministryEmeraldFilterChipColors(),
+                                        border = ministryEmeraldFilterChipBorder(selectedCap),
                                         modifier = Modifier.widthIn(min = 95.dp)
                                     )
                                 }
@@ -2940,9 +3287,9 @@ private fun ExamControlCenterSection(
                                             seatNumber = seat.seatNumber
                                         )
                                     }
-                                    onTriggerBanner("تم توزيع الطلبة وحفظ القاعات والمقاعد في قاعدة البيانات ✓", true)
+                                    onTriggerBanner("تم توزيع الطلبة وحفظ القاعات والمقاعد في قاعدة البيانات", true)
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF065F46)),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -2961,8 +3308,9 @@ private fun ExamControlCenterSection(
                     val hallStudents = generatedSeats.filter { it.hallNumber == selectedHallPreview }
                     Card(
                         shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFECFDF5)),
-                        border = BorderStroke(1.dp, Color(0xFFA7F3D0)),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = MinistryGlassCardBorder,
+                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -2981,8 +3329,9 @@ private fun ExamControlCenterSection(
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items((1..hallsCount).toList()) { hNum ->
                                     val cnt = generatedSeats.count { it.hallNumber == hNum }
+                                    val selectedHall = selectedHallPreview == hNum
                                     FilterChip(
-                                        selected = selectedHallPreview == hNum,
+                                        selected = selectedHall,
                                         onClick = { selectedHallPreview = hNum },
                                         label = {
                                             Text(
@@ -2992,6 +3341,8 @@ private fun ExamControlCenterSection(
                                                 softWrap = false
                                             )
                                         },
+                                        colors = ministryEmeraldFilterChipColors(),
+                                        border = ministryEmeraldFilterChipBorder(selectedHall),
                                         modifier = Modifier.widthIn(min = 120.dp)
                                     )
                                 }
@@ -3100,8 +3451,9 @@ private fun ExamControlCenterSection(
                 item {
                     Card(
                         shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.2.dp, Color(0xFF059669)),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = MinistryGlassCardBorder,
+                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -3121,7 +3473,7 @@ private fun ExamControlCenterSection(
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = Color(0xFFECFDF5),
-                                border = BorderStroke(1.dp, Color(0xFF10B981)),
+                                border = BorderStroke(1.dp, Color(0xFFD1FAE5)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -3149,7 +3501,7 @@ private fun ExamControlCenterSection(
                                         onCheckedChange = { enabled ->
                                             isSmartIdExamPassEnabled = enabled
                                             MinistrySuiteLocalStore.setSmartIdExamPassEnabled(context, schoolId, enabled)
-                                            onTriggerBanner("تم حفظ واعتماد الضوابط في قاعدة البيانات بنجاح ✓", true)
+                                            onTriggerBanner("تم حفظ واعتماد الضوابط في قاعدة البيانات بنجاح", true)
                                         },
                                         modifier = Modifier.testTag("toggle_smart_id_exam_pass")
                                     )
@@ -3158,10 +3510,13 @@ private fun ExamControlCenterSection(
 
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 items(distinctClasses) { cls ->
+                                    val selectedCls = selectedClassForCards == cls
                                     FilterChip(
-                                        selected = selectedClassForCards == cls,
+                                        selected = selectedCls,
                                         onClick = { selectedClassForCards = cls },
-                                        label = { Text(cls, fontWeight = FontWeight.Bold) }
+                                        label = { Text(cls, fontWeight = FontWeight.Bold) },
+                                        colors = ministryEmeraldFilterChipColors(),
+                                        border = ministryEmeraldFilterChipBorder(selectedCls)
                                     )
                                 }
                             }
@@ -3175,7 +3530,7 @@ private fun ExamControlCenterSection(
                                             "${item.student.gradeClass} (${item.student.sectionName})",
                                             item.hallName,
                                             "مقعد ${item.seatNumber} (${item.sectorCode})",
-                                            if (isAllowed) "مشمول بدخول الامتحان ✓" else "محجوب ✗"
+                                            if (isAllowed) "مشمول بدخول الامتحان" else "محجوب"
                                         )
                                     }
                                     exportMinistryOfficialTablePdf(
@@ -3188,7 +3543,7 @@ private fun ExamControlCenterSection(
                                         summaryPills = listOf(
                                             "البطاقات الصادرة" to "${filteredSeatCards.size} بطاقة",
                                             "مشمول بالامتحان" to "${filteredSeatCards.count { examEligibilityMap[it.student.id] != false }}",
-                                            "العام الدراسي" to schoolConfig.academicYear
+                                            "العام الدراسي" to formatMinistryAcademicYearPlain(schoolConfig.academicYear)
                                         ),
                                         headers = listOf("اسم الطالب", "الصف والشعبة", "القاعة", "رقم المقعد", "حالة الدخول"),
                                         rows = rows,
@@ -3233,12 +3588,10 @@ private fun ExamControlCenterSection(
                     }
 
                     Card(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(containerColor = Color.White),
-                        border = BorderStroke(
-                            1.4.dp,
-                            if (isAllowed) Color(0xFF059669) else DangerRed
-                        ),
+                        border = MinistryGlassCardBorder,
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -3256,7 +3609,7 @@ private fun ExamControlCenterSection(
                                     Text(
                                         text = "بطاقة دخول الامتحان المدرسي — ${schoolConfig.schoolName}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (isAllowed) Color(0xFF059669) else DangerRed,
+                                        color = if (isAllowed) Color(0xFF059669) else Color(0xFFE11D48),
                                         fontWeight = FontWeight.ExtraBold
                                     )
                                     Text(
@@ -3281,10 +3634,10 @@ private fun ExamControlCenterSection(
 
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (isAllowed) Color(0xFFECFDF5) else Color(0xFFFEF2F2),
+                                color = if (isAllowed) Color(0xFFECFDF5) else Color(0xFFFFF1F2),
                                 border = BorderStroke(
                                     1.dp,
-                                    if (isAllowed) Color(0xFF10B981) else Color(0xFFF87171)
+                                    if (isAllowed) Color(0xFFD1FAE5) else Color(0xFFFECDD3)
                                 ),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -3296,16 +3649,27 @@ private fun ExamControlCenterSection(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = if (isAllowed) {
-                                                "مشمول بدخول الامتحان ✓"
-                                            } else {
-                                                "غير مشمول / محجوب عن الامتحان ✗"
-                                            },
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = if (isAllowed) Color(0xFF065F46) else Color(0xFF991B1B)
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isAllowed) Icons.Filled.CheckCircle else Icons.Filled.Block,
+                                                contentDescription = null,
+                                                tint = if (isAllowed) Color(0xFF059669) else Color(0xFFE11D48),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = if (isAllowed) {
+                                                    "مشمول بدخول الامتحان"
+                                                } else {
+                                                    "غير مشمول / محجوب عن الامتحان"
+                                                },
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = if (isAllowed) Color(0xFF065F46) else Color(0xFFBE123C)
+                                            )
+                                        }
                                         Text(
                                             text = if (isAllowed) {
                                                 "مخول بدخول الامتحان • قاعة (${seatItem.hallNumber}) - مقعد (${seatItem.seatNumber})"
@@ -3313,7 +3677,7 @@ private fun ExamControlCenterSection(
                                                 "تم حجب تخويل الدخول في الهوية المدرسية الذكية والباركود"
                                             },
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = if (isAllowed) Color(0xFF047857) else Color(0xFFB91C1C),
+                                            color = if (isAllowed) Color(0xFF047857) else Color(0xFFBE123C),
                                             maxLines = 1
                                         )
                                     }
@@ -3356,7 +3720,7 @@ private fun ExamControlCenterSection(
                                                 isUrgent = !newAllowed,
                                                 priority = if (newAllowed) "normal" else "high"
                                             )
-                                            onTriggerBanner("تم تحديث الحالة وحفظها وإشعار ولي الأمر بنجاح ✓", newAllowed)
+                                            onTriggerBanner("تم تحديث الحالة وحفظها وإشعار ولي الأمر بنجاح", newAllowed)
                                         }
                                     )
                                 }
@@ -3364,7 +3728,7 @@ private fun ExamControlCenterSection(
 
                             if (stuExams.isNotEmpty()) {
                                 Text(
-                                    text = "جدول الامتحانات المثبت على البطاقة: " + stuExams.joinToString(" | ") { "${it.subjectName} (${it.examDate})" },
+                                    text = "جدول الامتحانات المثبت على البطاقة: " + stuExams.joinToString(" | ") { "${it.subjectName} (${formatCleanDate(it.examDate)})" },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color(0xFF065F46)
                                 )
@@ -3379,16 +3743,16 @@ private fun ExamControlCenterSection(
                                         principalName = principalName,
                                         academicYear = schoolConfig.academicYear,
                                         documentTitle = "بطاقة دخول الامتحان المدرسي — الطالب: ${seatItem.student.fullNameWithFather}",
-                                        subtitleInfo = "الصف: ${seatItem.student.gradeClass} (${seatItem.student.sectionName}) | ${seatItem.hallName} | مقعد (${seatItem.seatNumber}) | الحالة: ${if (isAllowed) "مشمول بدخول الامتحان ✓" else "غير مشمول ✗"}",
+                                        subtitleInfo = "الصف: ${seatItem.student.gradeClass} (${seatItem.student.sectionName}) | ${seatItem.hallName} | مقعد (${seatItem.seatNumber}) | الحالة: ${if (isAllowed) "مشمول بدخول الامتحان" else "غير مشمول"}",
                                         summaryPills = listOf(
                                             "القاعة الامتحانية" to seatItem.hallName,
                                             "رقم المقعد" to "${seatItem.seatNumber}",
-                                            "حالة الدخول" to if (isAllowed) "مخول ✓" else "محجوب ✗"
+                                            "حالة الدخول" to if (isAllowed) "مخول" else "محجوب"
                                         ),
                                         headers = listOf("المادة الامتحانية", "تاريخ الامتحان", "اليوم / الوقت", "القاعة والمقعد"),
                                         rows = if (stuExams.isNotEmpty()) {
                                             stuExams.map { ex ->
-                                                listOf(ex.subjectName, ex.examDate, ex.timeSlot.ifBlank { "${ex.dayName} • 8:30 صباحاً" }, "${seatItem.hallName} - مقعد ${seatItem.seatNumber}")
+                                                listOf(ex.subjectName, formatCleanDate(ex.examDate), ex.timeSlot.ifBlank { "${ex.dayName} • 8:30 صباحاً" }, "${seatItem.hallName} - مقعد ${seatItem.seatNumber}")
                                             }
                                         } else {
                                             (schoolConfig.registeredSubjects.ifEmpty { listOf("اللغة العربية", "الرياضيات", "اللغة الإنجليزية", "العلوم") }).take(6).map { sub ->
@@ -3402,7 +3766,9 @@ private fun ExamControlCenterSection(
                                         onTriggerBanner(msg, ok)
                                     }
                                 },
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, Color(0xFF065F46).copy(alpha = 0.45f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF065F46)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Icon(Icons.Filled.Badge, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -3422,8 +3788,9 @@ private fun ExamControlCenterSection(
                 item {
                     Card(
                         shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.5.dp, Color(0xFF059669)),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = MinistryGlassCardBorder,
+                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -3449,14 +3816,18 @@ private fun ExamControlCenterSection(
                                     onValueChange = { examSubject = it },
                                     label = { Text("المادة الدراسية") },
                                     singleLine = true,
-                                    modifier = Modifier.weight(1f)
+                                    shape = MinistryInputShape,
+                                    colors = ministryOutlinedTextFieldColors(),
+                                    modifier = Modifier.weight(1f).heightIn(min = 52.dp)
                                 )
                                 OutlinedTextField(
                                     value = examGradeClass,
                                     onValueChange = { examGradeClass = it },
                                     label = { Text("الصف الدراسي") },
                                     singleLine = true,
-                                    modifier = Modifier.weight(1f)
+                                    shape = MinistryInputShape,
+                                    colors = ministryOutlinedTextFieldColors(),
+                                    modifier = Modifier.weight(1f).heightIn(min = 52.dp)
                                 )
                             }
 
@@ -3469,14 +3840,18 @@ private fun ExamControlCenterSection(
                                     onValueChange = { examRound = it },
                                     label = { Text("الدور / الفصل الامتحاني") },
                                     singleLine = true,
-                                    modifier = Modifier.weight(1f)
+                                    shape = MinistryInputShape,
+                                    colors = ministryOutlinedTextFieldColors(),
+                                    modifier = Modifier.weight(1f).heightIn(min = 52.dp)
                                 )
                                 OutlinedTextField(
                                     value = examDuration,
                                     onValueChange = { examDuration = it },
                                     label = { Text("الزمن المحدد") },
                                     singleLine = true,
-                                    modifier = Modifier.weight(1f)
+                                    shape = MinistryInputShape,
+                                    colors = ministryOutlinedTextFieldColors(),
+                                    modifier = Modifier.weight(1f).heightIn(min = 52.dp)
                                 )
                             }
 
@@ -3489,7 +3864,9 @@ private fun ExamControlCenterSection(
                                     onValueChange = { examDateIso = it },
                                     label = { Text("تاريخ الامتحان") },
                                     singleLine = true,
-                                    modifier = Modifier.weight(1f)
+                                    shape = MinistryInputShape,
+                                    colors = ministryOutlinedTextFieldColors(),
+                                    modifier = Modifier.weight(1f).heightIn(min = 52.dp)
                                 )
                                 OutlinedTextField(
                                     value = subjectTeacherName,
@@ -3497,7 +3874,9 @@ private fun ExamControlCenterSection(
                                     label = { Text("معلم / مدرس المادة") },
                                     placeholder = { Text("اكتب اسم معلم المادة...") },
                                     singleLine = true,
-                                    modifier = Modifier.weight(1f)
+                                    shape = MinistryInputShape,
+                                    colors = ministryOutlinedTextFieldColors(),
+                                    modifier = Modifier.weight(1f).heightIn(min = 52.dp)
                                 )
                             }
 
@@ -3506,15 +3885,17 @@ private fun ExamControlCenterSection(
                                 onValueChange = { examInstructionNote = it },
                                 label = { Text("ملاحظة اللجنة الامتحانية تحت الترويسة") },
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                                shape = MinistryInputShape,
+                                colors = ministryOutlinedTextFieldColors(),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                             )
 
                             questionDrafts.forEachIndexed { idx, q ->
                                 val currentBranches = q.effectiveBranches()
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
-                                    color = Color(0xFFF8FAFC),
-                                    border = BorderStroke(1.2.dp, Color(0xFF059669).copy(alpha = 0.45f)),
+                                    color = Color(0xFFFAFCFB),
+                                    border = MinistryGlassCardBorder,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(
@@ -3682,8 +4063,8 @@ private fun ExamControlCenterSection(
                                     )
                                     saveQuestionDraftsState(updated)
                                 },
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF042F24)),
-                                border = BorderStroke(1.5.dp, Color(0xFF059669)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF065F46)),
+                                border = BorderStroke(1.dp, Color(0xFF059669).copy(alpha = 0.55f)),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -3707,7 +4088,7 @@ private fun ExamControlCenterSection(
                                         examGradeClass = examGradeClass,
                                         examRound = examRound,
                                         examDuration = examDuration,
-                                        examDate = examDateIso,
+                                        examDate = formatCleanDate(examDateIso),
                                         examInstructionNote = examInstructionNote,
                                         questions = questionDrafts
                                     ) { ok, msg ->
@@ -3904,8 +4285,9 @@ private fun OfficialMinistryRecordsSection(
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(subTabs, key = { it.first }) { (idx, label) ->
+                    val selectedSub = activeSubTab == idx
                     FilterChip(
-                        selected = activeSubTab == idx,
+                        selected = selectedSub,
                         onClick = { activeSubTab = idx },
                         label = {
                             Text(
@@ -3915,10 +4297,8 @@ private fun OfficialMinistryRecordsSection(
                                 softWrap = false
                             )
                         },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Color(0xFF042F24),
-                            selectedLabelColor = Color(0xFFFDE68A)
-                        ),
+                        colors = ministryEmeraldFilterChipColors(),
+                        border = ministryEmeraldFilterChipBorder(selectedSub),
                         modifier = Modifier.testTag("official_records_subtab_$idx")
                     )
                 }
@@ -3943,12 +4323,18 @@ private fun OfficialMinistryRecordsSection(
                 val tableRows = filteredStudents.mapIndexed { idx, stu ->
                     val stuGrades = grades.filter { it.studentId == stu.id }
                     val avg = if (stuGrades.isNotEmpty()) stuGrades.map { it.normalizedPercentage }.average().roundToInt() else 0
+                    val parentContactDisplay = when {
+                        stu.parentName.isNotBlank() && stu.parentPhone.isNotBlank() -> "${stu.parentName} (${stu.parentPhone})"
+                        stu.parentName.isNotBlank() -> stu.parentName
+                        stu.parentPhone.isNotBlank() -> stu.parentPhone
+                        else -> "—"
+                    }
                     when (selectedRegisterKind) {
                         "سجل القيد العام" -> listOf(
                             "${1001 + idx}",
                             stu.fullNameWithFather,
                             "${stu.gradeClass} (${stu.sectionName})",
-                            "${stu.parentName} (${stu.parentPhone})",
+                            parentContactDisplay,
                             stu.enrollmentStatus.arabicLabel
                         )
                         "السجل الوسطي للدرجات" -> listOf(
@@ -3971,8 +4357,9 @@ private fun OfficialMinistryRecordsSection(
                 item {
                     Card(
                         shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.2.dp, Color(0xFF059669)),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = MinistryGlassCardBorder,
+                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -3991,10 +4378,13 @@ private fun OfficialMinistryRecordsSection(
 
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(listOf("سجل القيد العام", "السجل الوسطي للدرجات", "سجل المستويات الشهرية")) { kind ->
+                                    val selectedKind = selectedRegisterKind == kind
                                     FilterChip(
-                                        selected = selectedRegisterKind == kind,
+                                        selected = selectedKind,
                                         onClick = { selectedRegisterKind = kind },
-                                        label = { Text(kind, fontWeight = FontWeight.ExtraBold) }
+                                        label = { Text(kind, fontWeight = FontWeight.ExtraBold) },
+                                        colors = ministryEmeraldFilterChipColors(),
+                                        border = ministryEmeraldFilterChipBorder(selectedKind)
                                     )
                                 }
                             }
@@ -4003,9 +4393,11 @@ private fun OfficialMinistryRecordsSection(
                                 value = registerSearchQuery,
                                 onValueChange = { registerSearchQuery = it },
                                 label = { Text("بحث في $selectedRegisterKind (الاسم أو الصف)...") },
-                                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Color(0xFF059669)) },
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                                shape = MinistryInputShape,
+                                colors = ministryOutlinedTextFieldColors(),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                             )
 
                             MinistryOfficialPreviewTable(
@@ -4026,7 +4418,7 @@ private fun OfficialMinistryRecordsSection(
                                         summaryPills = listOf(
                                             "نوع السجل" to selectedRegisterKind,
                                             "عدد القيود" to "${filteredStudents.size}",
-                                            "العام الدراسي" to schoolConfig.academicYear
+                                            "العام الدراسي" to formatMinistryAcademicYearPlain(schoolConfig.academicYear)
                                         ),
                                         headers = tableHeaders,
                                         rows = tableRows,
@@ -4062,6 +4454,8 @@ private fun OfficialMinistryRecordsSection(
                                     }
                                 },
                                 shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, Color(0xFF065F46).copy(alpha = 0.45f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF065F46)),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("export_official_register_csv_btn")
@@ -4092,119 +4486,172 @@ private fun OfficialMinistryRecordsSection(
                 item {
                     Card(
                         shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF2F2)),
-                        border = BorderStroke(1.5.dp, Color(0xFFEF4444)),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = MinistryGlassCardBorder,
+                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                .height(IntrinsicSize.Min)
                         ) {
-                            Text(
-                                text = "نظام إنذارات الغياب القانونية (قابل للتخصيص من مدير المدرسة)",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF991B1B),
-                                modifier = Modifier.fillMaxWidth()
+                            // Calm thin coral accent bar on right edge (Start in RTL)
+                            Box(
+                                modifier = Modifier
+                                    .width(4.dp)
+                                    .fillMaxHeight()
+                                    .background(Color(0xFFE11D48))
                             )
-
-                            // Flexible Principal Controls (+/-) for Absence Warning Thresholds (Package 3)
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color.White,
-                                border = BorderStroke(1.dp, Color(0xFFFECACA)),
-                                modifier = Modifier.fillMaxWidth()
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text(
-                                        text = "تخصيص حدود أيام الغياب لإصدار الإنذارات الرسمية:",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color(0xFF991B1B)
-                                    )
-                                    ThresholdStepperRow(
-                                        label = "عتبة الإنذار الأولي:",
-                                        valueText = "$firstWarningDays أيام غياب",
-                                        onDecrement = { firstWarningDays = (firstWarningDays - 1).coerceAtLeast(1) },
-                                        onIncrement = {
-                                            firstWarningDays = (firstWarningDays + 1).coerceAtMost(finalWarningDays - 1)
-                                        }
-                                    )
-                                    ThresholdStepperRow(
-                                        label = "عتبة الإنذار النهائي:",
-                                        valueText = "$finalWarningDays يوم غياب",
-                                        onDecrement = {
-                                            finalWarningDays = (finalWarningDays - 1).coerceAtLeast(firstWarningDays + 1)
-                                        },
-                                        onIncrement = {
-                                            finalWarningDays = (finalWarningDays + 1).coerceAtMost(dismissalWarningDays - 1)
-                                        }
-                                    )
-                                    ThresholdStepperRow(
-                                        label = "الحد القانوني (فصل بالغياب):",
-                                        valueText = "$dismissalWarningDays يوم غياب",
-                                        onDecrement = {
-                                            dismissalWarningDays = (dismissalWarningDays - 1).coerceAtLeast(finalWarningDays + 1)
-                                        },
-                                        onIncrement = { dismissalWarningDays = (dismissalWarningDays + 1).coerceAtMost(90) }
-                                    )
-
-                                    Button(
-                                        onClick = {
-                                            onSaveThresholds(
-                                                thresholds.copy(
-                                                    firstWarningDays = firstWarningDays,
-                                                    finalWarningDays = finalWarningDays,
-                                                    dismissalWarningDays = dismissalWarningDays
-                                                )
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = Color(0xFFFFF1F2),
+                                        border = BorderStroke(1.dp, Color(0xFFFECDD3))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Gavel,
+                                                contentDescription = null,
+                                                tint = Color(0xFFBE123C),
+                                                modifier = Modifier.size(14.dp)
                                             )
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF991B1B)),
-                                        shape = RoundedCornerShape(10.dp),
+                                            Text(
+                                                text = "الانضباط المدرسي",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color(0xFFBE123C)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = "إنذارات الغياب القانونية",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color(0xFF042F24),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+
+                                // Flexible Principal Controls (+/-) for Absence Warning Thresholds (Package 3)
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = Color(0xFFFAFCFB),
+                                    border = MinistryGlassCardBorder,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .testTag("save_absence_warning_thresholds_btn")
+                                            .padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("حفظ واعتماد ضوابط الغياب والإنذارات", fontWeight = FontWeight.ExtraBold)
+                                        Text(
+                                            text = "تخصيص حدود أيام الغياب لإصدار الإنذارات الرسمية:",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color(0xFF042F24)
+                                        )
+                                        ThresholdStepperRow(
+                                            label = "عتبة الإنذار الأولي:",
+                                            valueText = "$firstWarningDays أيام غياب",
+                                            onDecrement = { firstWarningDays = (firstWarningDays - 1).coerceAtLeast(1) },
+                                            onIncrement = {
+                                                firstWarningDays = (firstWarningDays + 1).coerceAtMost(finalWarningDays - 1)
+                                            }
+                                        )
+                                        ThresholdStepperRow(
+                                            label = "عتبة الإنذار النهائي:",
+                                            valueText = "$finalWarningDays يوم غياب",
+                                            onDecrement = {
+                                                finalWarningDays = (finalWarningDays - 1).coerceAtLeast(firstWarningDays + 1)
+                                            },
+                                            onIncrement = {
+                                                finalWarningDays = (finalWarningDays + 1).coerceAtMost(dismissalWarningDays - 1)
+                                            }
+                                        )
+                                        ThresholdStepperRow(
+                                            label = "الحد القانوني (فصل بالغياب):",
+                                            valueText = "$dismissalWarningDays يوم غياب",
+                                            onDecrement = {
+                                                dismissalWarningDays = (dismissalWarningDays - 1).coerceAtLeast(finalWarningDays + 1)
+                                            },
+                                            onIncrement = { dismissalWarningDays = (dismissalWarningDays + 1).coerceAtMost(90) },
+                                            showBottomDivider = false
+                                        )
+
+                                        Button(
+                                            onClick = {
+                                                onSaveThresholds(
+                                                    thresholds.copy(
+                                                        firstWarningDays = firstWarningDays,
+                                                        finalWarningDays = finalWarningDays,
+                                                        dismissalWarningDays = dismissalWarningDays
+                                                    )
+                                                )
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF065F46)),
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("save_absence_warning_thresholds_btn")
+                                        ) {
+                                            Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("حفظ واعتماد ضوابط الغياب والإنذارات", fontWeight = FontWeight.ExtraBold)
+                                        }
                                     }
                                 }
-                            }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                FilterChip(
-                                    selected = showOnlyStudentsWithWarnings,
-                                    onClick = { showOnlyStudentsWithWarnings = true },
-                                    label = {
-                                        Text(
-                                            "المستحقون للإنذار فقط (${studentsReachingWarning.size})",
-                                            fontWeight = FontWeight.ExtraBold
-                                        )
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                FilterChip(
-                                    selected = !showOnlyStudentsWithWarnings,
-                                    onClick = { showOnlyStudentsWithWarnings = false },
-                                    label = {
-                                        Text(
-                                            "جميع الطلبة (${students.size})",
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    FilterChip(
+                                        selected = showOnlyStudentsWithWarnings,
+                                        onClick = { showOnlyStudentsWithWarnings = true },
+                                        label = {
+                                            Text(
+                                                "المستحقون للإنذار (${studentsReachingWarning.size})",
+                                                fontWeight = FontWeight.ExtraBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        colors = ministryEmeraldFilterChipColors(),
+                                        border = ministryEmeraldFilterChipBorder(showOnlyStudentsWithWarnings),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    FilterChip(
+                                        selected = !showOnlyStudentsWithWarnings,
+                                        onClick = { showOnlyStudentsWithWarnings = false },
+                                        label = {
+                                            Text(
+                                                "جميع الطلبة (${students.size})",
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        colors = ministryEmeraldFilterChipColors(),
+                                        border = ministryEmeraldFilterChipBorder(!showOnlyStudentsWithWarnings),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
                             }
                         }
                     }
@@ -4213,9 +4660,10 @@ private fun OfficialMinistryRecordsSection(
                 if (displayedWarningStudents.isEmpty()) {
                     item {
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = Color(0xFFECFDF5),
-                            border = BorderStroke(1.5.dp, Color(0xFF10B981)),
+                            shape = RoundedCornerShape(18.dp),
+                            color = Color.White,
+                            border = MinistryGlassCardBorder,
+                            shadowElevation = 2.dp,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -4223,14 +4671,23 @@ private fun OfficialMinistryRecordsSection(
                                     .fillMaxWidth()
                                     .padding(18.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.VerifiedUser,
-                                    contentDescription = null,
-                                    tint = Color(0xFF059669),
-                                    modifier = Modifier.size(34.dp)
-                                )
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = Color(0xFFECFDF5),
+                                    border = BorderStroke(1.dp, Color(0xFFD1FAE5)),
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Filled.VerifiedUser,
+                                            contentDescription = null,
+                                            tint = Color(0xFF059669),
+                                            modifier = Modifier.size(26.dp)
+                                        )
+                                    }
+                                }
                                 Text(
                                     text = "جميع الطلبة ملتزمون بالدوام الرسمي — لا يوجد أي طالب تجاوز عتبة الإنذار الأولي ($firstWarningDays أيام)",
                                     style = MaterialTheme.typography.titleSmall,
@@ -4269,107 +4726,122 @@ private fun OfficialMinistryRecordsSection(
                         }
 
                         Card(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(18.dp),
                             colors = CardDefaults.cardColors(containerColor = Color.White),
-                            border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.55f)),
+                            border = MinistryGlassCardBorder,
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    .height(IntrinsicSize.Min)
                             ) {
-                                Text(
-                                    text = "${stu.fullNameWithFather} — ${stu.gradeClass} (شعبة ${stu.sectionName})",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFF042F24),
-                                    modifier = Modifier.fillMaxWidth()
+                                Box(
+                                    modifier = Modifier
+                                        .width(4.dp)
+                                        .fillMaxHeight()
+                                        .background(badgeColor)
                                 )
-                                Text(
-                                    text = if (hasWarning) {
-                                        "مجموع الغيابات المسجلة: ($absDays) يوم • الحالة القانونية: $warningLevel"
-                                    } else {
-                                        warningLevel
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = badgeColor,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-
-                                // Only show Warning Dispatch & Official Warning Print buttons if the student actually reached the warning threshold!
-                                if (hasWarning) {
-                                    Button(
-                                        onClick = {
-                                            val msgTitle = "كتاب رسمي: $warningLevel — ${stu.studentName}"
-                                            val msgBody = "إلى / ولي أمر الطالب (${stu.fullNameWithFather}) المحترم — الصف والشعبة (${stu.gradeClass} - ${stu.sectionName}).. تحية طيبة، نود إعلامكم بأن ولدكم قد تغيب عن الدوام الرسمي لمدة ($absDays) أيام، وبذلك يصدر بحقه ($warningLevel) وفق تعليمات الانضباط المدرسي. يرجى مراجعة إدارة المدرسة فوراً."
-                                            viewModel.pushNotification(
-                                                title = msgTitle,
-                                                body = msgBody,
-                                                type = NotificationType.ATTENDANCE,
-                                                targetStudentId = stu.id,
-                                                targetRole = UserRole.PARENT.name,
-                                                isUrgent = true,
-                                                priority = "high"
-                                            )
-                                            viewModel.sendParentReport(
-                                                student = stu,
-                                                reportType = ReportType.PARENT_SUMMONS,
-                                                title = msgTitle,
-                                                details = msgBody,
-                                                senderName = "اللجنة الانضباطية — المدير ($principalName)"
-                                            )
-                                            onTriggerBanner("تم تحديث الحالة وإشعار ولي الأمر بنجاح ✓", true)
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = DangerRed, contentColor = Color.White),
-                                        shape = RoundedCornerShape(10.dp),
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "${stu.fullNameWithFather} — ${stu.gradeClass} (شعبة ${stu.sectionName})",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color(0xFF042F24),
                                         modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("إرسال الإنذار لولي الأمر فوراً", fontWeight = FontWeight.ExtraBold)
-                                    }
-
-                                    OutlinedButton(
-                                        onClick = {
-                                            val letterParagraph = "إلى / ولي أمر الطالب (${stu.fullNameWithFather}) المحترم — الصف والشعبة (${stu.gradeClass} / ${stu.sectionName}).. تحية طيبة، نود إعلامكم بأن ولدكم قد تغيب عن الدوام الرسمي لمدة ($absDays) أيام بدون عذر مشروع، وعليه تقرر توجيه ($warningLevel) استناداً إلى ضوابط الانضباط المدرسي. يرجى حضوركم إلى إدارة المدرسة خلال (48) ساعة."
-                                            exportMinistryOfficialTablePdf(
-                                                context = context,
-                                                schoolName = schoolConfig.schoolName,
-                                                principalName = principalName,
-                                                academicYear = schoolConfig.academicYear,
-                                                documentTitle = "إنذار غياب رسمي ($warningLevel)",
-                                                subtitleInfo = "موجه إلى السيد ولي أمر الطالب (${stu.fullNameWithFather}) المحترم",
-                                                officialLetterBody = letterParagraph,
-                                                summaryPills = listOf(
-                                                    "أيام الغياب" to "$absDays يوم",
-                                                    "نوع الإنذار" to warningLevel,
-                                                    "ولي الأمر" to stu.parentName.ifBlank { "ولي الأمر" }
-                                                ),
-                                                headers = listOf("اسم الطالب الثلاثي", "الصف والشعبة", "أيام الغياب", "الإجراء القانوني المترتب"),
-                                                rows = listOf(
-                                                    listOf(
-                                                        stu.fullNameWithFather,
-                                                        "${stu.gradeClass} (${stu.sectionName})",
-                                                        "$absDays يوم",
-                                                        warningLevel
-                                                    )
-                                                ),
-                                                footerNote = "يرجى حضور ولي الأمر إلى إدارة المدرسة خلال 48 ساعة لضمان عدم تعرض الطالب للفصل بالغياب",
-                                                schoolId = schoolConfig.schoolId.ifBlank { "default_school" },
-                                                onArchivedRecordCreated = onSaveCorrespondence
-                                            ) { ok, msg ->
-                                                onTriggerBanner(msg, ok)
-                                            }
+                                    )
+                                    Text(
+                                        text = if (hasWarning) {
+                                            "مجموع الغيابات المسجلة: ($absDays) يوم • الحالة القانونية: $warningLevel"
+                                        } else {
+                                            warningLevel
                                         },
-                                        shape = RoundedCornerShape(10.dp),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = badgeColor,
                                         modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Icon(Icons.Filled.Print, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("طباعة كتاب الإنذار الرسمي الورقي A4 (PDF)", fontWeight = FontWeight.ExtraBold)
+                                    )
+
+                                    // Only show Warning Dispatch & Official Warning Print buttons if the student actually reached the warning threshold!
+                                    if (hasWarning) {
+                                        Button(
+                                            onClick = {
+                                                val msgTitle = "كتاب رسمي: $warningLevel — ${stu.studentName}"
+                                                val msgBody = "إلى / ولي أمر الطالب (${stu.fullNameWithFather}) المحترم — الصف والشعبة (${stu.gradeClass} - ${stu.sectionName}).. تحية طيبة، نود إعلامكم بأن ولدكم قد تغيب عن الدوام الرسمي لمدة ($absDays) أيام، وبذلك يصدر بحقه ($warningLevel) وفق تعليمات الانضباط المدرسي. يرجى مراجعة إدارة المدرسة فوراً."
+                                                viewModel.pushNotification(
+                                                    title = msgTitle,
+                                                    body = msgBody,
+                                                    type = NotificationType.ATTENDANCE,
+                                                    targetStudentId = stu.id,
+                                                    targetRole = UserRole.PARENT.name,
+                                                    isUrgent = true,
+                                                    priority = "high"
+                                                )
+                                                viewModel.sendParentReport(
+                                                    student = stu,
+                                                    reportType = ReportType.PARENT_SUMMONS,
+                                                    title = msgTitle,
+                                                    details = msgBody,
+                                                    senderName = "اللجنة الانضباطية — المدير ($principalName)"
+                                                )
+                                                onTriggerBanner("تم تحديث الحالة وإشعار ولي الأمر بنجاح", true)
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE11D48), contentColor = Color.White),
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("إرسال الإنذار لولي الأمر فوراً", fontWeight = FontWeight.ExtraBold)
+                                        }
+
+                                        OutlinedButton(
+                                            onClick = {
+                                                val letterParagraph = "إلى / ولي أمر الطالب (${stu.fullNameWithFather}) المحترم — الصف والشعبة (${stu.gradeClass} / ${stu.sectionName}).. تحية طيبة، نود إعلامكم بأن ولدكم قد تغيب عن الدوام الرسمي لمدة ($absDays) أيام بدون عذر مشروع، وعليه تقرر توجيه ($warningLevel) استناداً إلى ضوابط الانضباط المدرسي. يرجى حضوركم إلى إدارة المدرسة خلال (48) ساعة."
+                                                exportMinistryOfficialTablePdf(
+                                                    context = context,
+                                                    schoolName = schoolConfig.schoolName,
+                                                    principalName = principalName,
+                                                    academicYear = schoolConfig.academicYear,
+                                                    documentTitle = "إنذار غياب رسمي ($warningLevel)",
+                                                    subtitleInfo = "موجه إلى السيد ولي أمر الطالب (${stu.fullNameWithFather}) المحترم",
+                                                    officialLetterBody = letterParagraph,
+                                                    summaryPills = listOf(
+                                                        "أيام الغياب" to "$absDays يوم",
+                                                        "نوع الإنذار" to warningLevel,
+                                                        "ولي الأمر" to stu.parentName.ifBlank { "ولي الأمر" }
+                                                    ),
+                                                    headers = listOf("اسم الطالب الثلاثي", "الصف والشعبة", "أيام الغياب", "الإجراء القانوني المترتب"),
+                                                    rows = listOf(
+                                                        listOf(
+                                                            stu.fullNameWithFather,
+                                                            "${stu.gradeClass} (${stu.sectionName})",
+                                                            "$absDays يوم",
+                                                            warningLevel
+                                                        )
+                                                    ),
+                                                    footerNote = "يرجى حضور ولي الأمر إلى إدارة المدرسة خلال 48 ساعة لضمان عدم تعرض الطالب للفصل بالغياب",
+                                                    schoolId = schoolConfig.schoolId.ifBlank { "default_school" },
+                                                    onArchivedRecordCreated = onSaveCorrespondence
+                                                ) { ok, msg ->
+                                                    onTriggerBanner(msg, ok)
+                                                }
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            border = BorderStroke(1.dp, Color(0xFF065F46).copy(alpha = 0.45f)),
+                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF065F46)),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Icon(Icons.Filled.Print, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("طباعة كتاب الإنذار الرسمي الورقي A4 (PDF)", fontWeight = FontWeight.ExtraBold)
+                                        }
                                     }
                                 }
                             }
@@ -4389,8 +4861,9 @@ private fun OfficialMinistryRecordsSection(
                     }
                     Card(
                         shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.2.dp, Color(0xFF059669)),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = MinistryGlassCardBorder,
+                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -4412,10 +4885,13 @@ private fun OfficialMinistryRecordsSection(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 listOf("صادر", "وارد", "أمر إداري").forEach { t ->
+                                    val selectedType = corType == t
                                     FilterChip(
-                                        selected = corType == t,
+                                        selected = selectedType,
                                         onClick = { corType = t },
                                         label = { Text(t, fontWeight = FontWeight.ExtraBold) },
+                                        colors = ministryEmeraldFilterChipColors(),
+                                        border = ministryEmeraldFilterChipBorder(selectedType),
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -4432,7 +4908,9 @@ private fun OfficialMinistryRecordsSection(
                                     label = { Text("رقم الكتاب (التلقائي: إداري / $nextSeqPreview)") },
                                     placeholder = { Text("اتركه فارغاً للترقيم التسلسلي (إداري / $nextSeqPreview)") },
                                     singleLine = true,
-                                    modifier = Modifier.weight(1f)
+                                    shape = MinistryInputShape,
+                                    colors = ministryOutlinedTextFieldColors(),
+                                    modifier = Modifier.weight(1f).heightIn(min = 52.dp)
                                 )
 
                                 // Package 5: Interactive Calendar Date Picker Field
@@ -4443,7 +4921,7 @@ private fun OfficialMinistryRecordsSection(
                                         .testTag("correspondence_date_picker_field")
                                 ) {
                                     OutlinedTextField(
-                                        value = corDate,
+                                        value = formatCleanDate(corDate),
                                         onValueChange = {},
                                         readOnly = true,
                                         enabled = false,
@@ -4455,14 +4933,16 @@ private fun OfficialMinistryRecordsSection(
                                                 tint = Color(0xFF059669)
                                             )
                                         },
+                                        shape = MinistryInputShape,
                                         colors = OutlinedTextFieldDefaults.colors(
                                             disabledTextColor = Color(0xFF042F24),
-                                            disabledBorderColor = Color(0xFF059669),
+                                            disabledBorderColor = Color(0xFFCBD9D3),
                                             disabledLabelColor = Color(0xFF065F46),
-                                            disabledTrailingIconColor = Color(0xFF059669)
+                                            disabledTrailingIconColor = Color(0xFF059669),
+                                            disabledContainerColor = Color(0xFFFAFCFB)
                                         ),
                                         singleLine = true,
-                                        modifier = Modifier.fillMaxWidth()
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                                     )
                                 }
                             }
@@ -4472,7 +4952,9 @@ private fun OfficialMinistryRecordsSection(
                                 onValueChange = { corEntity = it },
                                 label = { Text("الجهة الصادر إليها / الوارد منها") },
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                                shape = MinistryInputShape,
+                                colors = ministryOutlinedTextFieldColors(),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                             )
 
                             OutlinedTextField(
@@ -4480,7 +4962,9 @@ private fun OfficialMinistryRecordsSection(
                                 onValueChange = { corSubject = it },
                                 label = { Text("موضوع الكتاب الرسمي") },
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                                shape = MinistryInputShape,
+                                colors = ministryOutlinedTextFieldColors(),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                             )
 
                             OutlinedTextField(
@@ -4488,14 +4972,16 @@ private fun OfficialMinistryRecordsSection(
                                 onValueChange = { corNotes = it },
                                 label = { Text("الملاحظات والهامش الإداري") },
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                                shape = MinistryInputShape,
+                                colors = ministryOutlinedTextFieldColors(),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                             )
 
                             // Package 5: Attach Scanned Official Document Image
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = Color(0xFFF0FDF4),
-                                border = BorderStroke(1.dp, Color(0xFF10B981)),
+                                color = Color(0xFFECFDF5),
+                                border = BorderStroke(1.dp, Color(0xFFD1FAE5)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
@@ -4525,6 +5011,8 @@ private fun OfficialMinistryRecordsSection(
                                         OutlinedButton(
                                             onClick = { correspondenceImageLauncher.launch("image/*") },
                                             shape = RoundedCornerShape(10.dp),
+                                            border = BorderStroke(1.dp, Color(0xFF065F46).copy(alpha = 0.45f)),
+                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF065F46)),
                                             modifier = Modifier.testTag("attach_correspondence_image_btn")
                                         ) {
                                             Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -4541,7 +5029,7 @@ private fun OfficialMinistryRecordsSection(
                                         Surface(
                                             shape = RoundedCornerShape(12.dp),
                                             color = Color.White,
-                                            border = BorderStroke(1.5.dp, Color(0xFFFBBF24)),
+                                            border = BorderStroke(1.dp, Color(0xFFFBBF24)),
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clickable {
@@ -4566,7 +5054,7 @@ private fun OfficialMinistryRecordsSection(
                                                 )
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Text(
-                                                        text = "تم إرفاق الصورة الضوئية للكتاب الرسمي ✓",
+                                                        text = "تم إرفاق الصورة الضوئية للكتاب الرسمي",
                                                         style = MaterialTheme.typography.labelMedium,
                                                         fontWeight = FontWeight.ExtraBold,
                                                         color = Color(0xFF065F46)
@@ -4581,7 +5069,7 @@ private fun OfficialMinistryRecordsSection(
                                                     Icon(
                                                         imageVector = Icons.Filled.DeleteOutline,
                                                         contentDescription = "حذف المرفق",
-                                                        tint = DangerRed
+                                                        tint = Color(0xFFE11D48)
                                                     )
                                                 }
                                             }
@@ -4613,9 +5101,9 @@ private fun OfficialMinistryRecordsSection(
                                     corSubject = ""
                                     corNotes = ""
                                     corImageBase64 = ""
-                                    onTriggerBanner("تم تسجيل وأرشفة الكتاب الرسمي برقم ($finalNumber) في السجل بنجاح ✓", true)
+                                    onTriggerBanner("تم تسجيل وأرشفة الكتاب الرسمي برقم ($finalNumber) في السجل بنجاح", true)
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF065F46)),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -4641,7 +5129,8 @@ private fun OfficialMinistryRecordsSection(
                     Card(
                         shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(containerColor = Color.White),
-                        border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                        border = MinistryGlassCardBorder,
+                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -4654,33 +5143,27 @@ private fun OfficialMinistryRecordsSection(
                                 value = corSearch,
                                 onValueChange = { corSearch = it },
                                 label = { Text("بحث فوري برقم الكتاب أو الموضوع أو التاريخ أو الجهة...") },
-                                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = Color(0xFF059669)) },
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                                shape = MinistryInputShape,
+                                colors = ministryOutlinedTextFieldColors(),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                             )
 
                             if (filteredCor.isEmpty()) {
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = Color(0xFFF8FAFC),
-                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = "سجل الصادرة والواردة فارغ حالياً — يتم أرشفة كل كتاب رسمي صادر أو مطبوع تلقائياً هنا مع رقمه الإداري المتسلسل.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Color(0xFF475569),
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(14.dp)
-                                    )
-                                }
+                                MinistryEmptyStateGlassCard(
+                                    icon = Icons.Filled.MarkEmailRead,
+                                    title = "سجل الصادرة والواردة فارغ حالياً",
+                                    subtitle = "يتم أرشفة كل كتاب رسمي صادر أو مطبوع تلقائياً هنا مع رقمه الإداري المتسلسل."
+                                )
                             } else {
                                 filteredCor.forEach { item ->
                                     val itemBmp = remember(item.imageBase64) { decodeBase64ToBitmapSafe(item.imageBase64) }
+                                    val cleanItemDate = formatCleanDate(item.dateIso)
                                     Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = Color(0xFFF8FAFC),
-                                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = Color(0xFFFAFCFB),
+                                        border = MinistryGlassCardBorder,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Column(
@@ -4695,7 +5178,7 @@ private fun OfficialMinistryRecordsSection(
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Text(
-                                                    text = "[${item.type}] رقم الكتاب: ${item.bookNumber} • التاريخ: ${item.dateIso}",
+                                                    text = "[${item.type}] رقم الكتاب: ${item.bookNumber} • التاريخ: $cleanItemDate",
                                                     style = MaterialTheme.typography.labelLarge,
                                                     fontWeight = FontWeight.ExtraBold,
                                                     color = Color(0xFF042F24),
@@ -4710,7 +5193,7 @@ private fun OfficialMinistryRecordsSection(
                                                     Icon(
                                                         imageVector = Icons.Filled.DeleteOutline,
                                                         contentDescription = "حذف القيد",
-                                                        tint = DangerRed,
+                                                        tint = Color(0xFFE11D48),
                                                         modifier = Modifier.size(18.dp)
                                                     )
                                                 }
@@ -4734,7 +5217,7 @@ private fun OfficialMinistryRecordsSection(
                                                 Surface(
                                                     shape = RoundedCornerShape(10.dp),
                                                     color = Color.White,
-                                                    border = BorderStroke(1.dp, Color(0xFF10B981)),
+                                                    border = BorderStroke(1.dp, Color(0xFFD1FAE5)),
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .clickable {
@@ -4782,15 +5265,15 @@ private fun OfficialMinistryRecordsSection(
                                                         documentTitle = item.subject,
                                                         subtitleInfo = "نوع الوثيقة: كتاب (${item.type}) — الجهة المعنية: ${item.entityName}",
                                                         bookNumberLabel = item.bookNumber,
-                                                        officialLetterBody = "إلى / ${item.entityName}.. تحية طيبة، إشارة إلى كتابكم / مذكرتنا الإدارية المرقمة (${item.bookNumber}) بتاريخ (${item.dateIso}) والخاصة بموضوع (${item.subject})، ندرج لكم أدناه خلاصة القيد والهامش الإداري المعتمد: ${item.notes.ifBlank { "للتفضل بالاطلاع واتخاذ ما يلزم أصولياً." }}",
+                                                        officialLetterBody = "إلى / ${item.entityName}.. تحية طيبة، إشارة إلى كتابكم / مذكرتنا الإدارية المرقمة (${item.bookNumber}) بتاريخ ($cleanItemDate) والخاصة بموضوع (${item.subject})، ندرج لكم أدناه خلاصة القيد والهامش الإداري المعتمد: ${item.notes.ifBlank { "للتفضل بالاطلاع واتخاذ ما يلزم أصولياً." }}",
                                                         summaryPills = listOf(
                                                             "نوع الكتاب" to item.type,
                                                             "العدد" to item.bookNumber,
-                                                            "التاريخ" to item.dateIso
+                                                            "التاريخ" to cleanItemDate
                                                         ),
                                                         headers = listOf("النوع", "رقم الكتاب", "التاريخ", "الجهة", "الموضوع والهامش"),
                                                         rows = listOf(
-                                                            listOf(item.type, item.bookNumber, item.dateIso, item.entityName, "${item.subject} (${item.notes})")
+                                                            listOf(item.type, item.bookNumber, cleanItemDate, item.entityName, "${item.subject} (${item.notes})")
                                                         ),
                                                         attachedImageBase64 = item.imageBase64,
                                                         schoolId = activeSchoolId,
@@ -4800,6 +5283,8 @@ private fun OfficialMinistryRecordsSection(
                                                     }
                                                 },
                                                 shape = RoundedCornerShape(10.dp),
+                                                border = BorderStroke(1.dp, Color(0xFF065F46).copy(alpha = 0.45f)),
+                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF065F46)),
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
                                                 Icon(Icons.Filled.Print, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -4834,7 +5319,7 @@ private fun OfficialMinistryRecordsSection(
                                         ),
                                         headers = listOf("النوع", "رقم الكتاب", "التاريخ", "الجهة", "الموضوع"),
                                         rows = filteredCor.map {
-                                            listOf(it.type, it.bookNumber, it.dateIso, it.entityName, it.subject)
+                                            listOf(it.type, it.bookNumber, formatCleanDate(it.dateIso), it.entityName, it.subject)
                                         },
                                         attachedImageBase64 = filteredCor.firstOrNull { it.imageBase64.isNotBlank() }?.imageBase64.orEmpty(),
                                         schoolId = activeSchoolId,
@@ -5156,6 +5641,8 @@ private fun StaffHrAndPortfolioSection(
                         label = { Text("المواد والاختصاص المسموح رصد درجاته") },
                         placeholder = { Text("مثال: اللغة العربية والتربية الإسلامية") },
                         singleLine = true,
+                        shape = MinistryInputShape,
+                        colors = ministryOutlinedTextFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -5164,6 +5651,8 @@ private fun StaffHrAndPortfolioSection(
                         label = { Text("الصفوف والشعب المخصصة (مفصولة بـ |)") },
                         placeholder = { Text("مثال: الأول الابتدائي|الثاني الابتدائي") },
                         singleLine = true,
+                        shape = MinistryInputShape,
+                        colors = ministryOutlinedTextFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -5172,6 +5661,8 @@ private fun StaffHrAndPortfolioSection(
                         label = { Text("الشهادة والتحصيل الدراسي") },
                         placeholder = { Text("مثال: بكالوريوس تربية / دبلوم معلمين") },
                         singleLine = true,
+                        shape = MinistryInputShape,
+                        colors = ministryOutlinedTextFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
                     Box(
@@ -5180,7 +5671,7 @@ private fun StaffHrAndPortfolioSection(
                             .clickable { showStartDatePicker = true }
                     ) {
                         OutlinedTextField(
-                            value = startDateDraft,
+                            value = if (startDateDraft.isNotBlank()) formatCleanDate(startDateDraft) else "",
                             onValueChange = {},
                             readOnly = true,
                             enabled = false,
@@ -5189,10 +5680,12 @@ private fun StaffHrAndPortfolioSection(
                             trailingIcon = {
                                 Icon(Icons.Filled.CalendarMonth, contentDescription = null, tint = Color(0xFF059669))
                             },
+                            shape = MinistryInputShape,
                             colors = OutlinedTextFieldDefaults.colors(
                                 disabledTextColor = Color(0xFF042F24),
                                 disabledBorderColor = Color(0xFF059669),
-                                disabledLabelColor = Color(0xFF065F46)
+                                disabledLabelColor = Color(0xFF065F46),
+                                disabledContainerColor = Color(0xFFFAFCFB)
                             ),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
@@ -5204,6 +5697,8 @@ private fun StaffHrAndPortfolioSection(
                         label = { Text("العنوان الوظيفي") },
                         placeholder = { Text("مثال: معلم جامعي / مدرس أول") },
                         singleLine = true,
+                        shape = MinistryInputShape,
+                        colors = ministryOutlinedTextFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -5212,6 +5707,8 @@ private fun StaffHrAndPortfolioSection(
                         label = { Text("الدرجة والمرحلة الوظيفية") },
                         placeholder = { Text("مثال: الدرجة الخامسة / المرحلة الثانية") },
                         singleLine = true,
+                        shape = MinistryInputShape,
+                        colors = ministryOutlinedTextFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -5220,6 +5717,8 @@ private fun StaffHrAndPortfolioSection(
                         label = { Text("رقم الأمر الإداري") },
                         placeholder = { Text("مثال: أمر إداري / 215") },
                         singleLine = true,
+                        shape = MinistryInputShape,
+                        colors = ministryOutlinedTextFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -5424,10 +5923,13 @@ private fun StudentWelfareAndOrphansSection(
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(listOf("الكل", "الأيتام", "مشمولو المنحة والرعاية", "ذوو الاحتياجات والمتعففون")) { f ->
+                    val selectedF = selectedFilter == f
                     FilterChip(
-                        selected = selectedFilter == f,
+                        selected = selectedF,
                         onClick = { selectedFilter = f },
-                        label = { Text(f, fontWeight = FontWeight.Bold) }
+                        label = { Text(f, fontWeight = FontWeight.Bold) },
+                        colors = ministryEmeraldFilterChipColors(),
+                        border = ministryEmeraldFilterChipBorder(selectedF)
                     )
                 }
             }
@@ -5435,17 +5937,19 @@ private fun StudentWelfareAndOrphansSection(
 
         items(filteredStudents, key = { it.id }) { stu ->
             val w = welfareMap[stu.id] ?: StudentWelfareRecord(stu.id)
+            val isOrphan = w.orphanStatus != "غير يتيم"
             Card(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                border = MinistryGlassCardBorder,
+                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
                         text = "${stu.fullNameWithFather} — ${stu.gradeClass} (شعبة ${stu.sectionName})",
@@ -5454,17 +5958,46 @@ private fun StudentWelfareAndOrphansSection(
                         color = Color(0xFF042F24),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Text(
-                        text = "حالة اليُتم: ${w.orphanStatus}  |  المنحة الاجتماعية: ${if (w.isSocialSecurityGrant) "مشمول (${w.monthlyGrantIqd} د.ع)" else "غير مشمول"}  |  احتياجات خاصة/متعفف: ${if (w.isSpecialNeedsOrLowIncome) "نعم" else "لا"}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF065F46),
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+
+                    // 3 Compact Semantic Pill Badges (اليُتم | المنحة | الاحتياجات)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        WelfareStatusBadge(
+                            title = "اليُتم",
+                            value = w.orphanStatus,
+                            isHighlighted = isOrphan,
+                            highlightBg = Color(0xFFFEF3C7),
+                            highlightText = Color(0xFF92400E),
+                            highlightBorder = Color(0xFFFDE68A),
+                            modifier = Modifier.weight(1f)
+                        )
+                        WelfareStatusBadge(
+                            title = "المنحة",
+                            value = if (w.isSocialSecurityGrant) "مشمول" else "غير مشمول",
+                            isHighlighted = w.isSocialSecurityGrant,
+                            highlightBg = Color(0xFFECFDF5),
+                            highlightText = Color(0xFF065F46),
+                            highlightBorder = Color(0xFFA7F3D0),
+                            modifier = Modifier.weight(1f)
+                        )
+                        WelfareStatusBadge(
+                            title = "الاحتياجات",
+                            value = if (w.isSpecialNeedsOrLowIncome) "نعم" else "لا",
+                            isHighlighted = w.isSpecialNeedsOrLowIncome,
+                            highlightBg = Color(0xFFFFF7ED),
+                            highlightText = Color(0xFF9A3412),
+                            highlightBorder = Color(0xFFFED7AA),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
 
                     OutlinedButton(
                         onClick = { editingStudent = stu },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, Color(0xFF065F46).copy(alpha = 0.45f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF065F46)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Filled.VolunteerActivism, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -5492,10 +6025,13 @@ private fun StudentWelfareAndOrphansSection(
                     Text("1. حالة اليُتم:", fontWeight = FontWeight.Bold)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(listOf("غير يتيم", "يتيم الأب", "يتيم الأم", "يتيم الأبوين")) { st ->
+                            val selectedOrphan = orphanDraft == st
                             FilterChip(
-                                selected = orphanDraft == st,
+                                selected = selectedOrphan,
                                 onClick = { orphanDraft = st },
-                                label = { Text(st) }
+                                label = { Text(st) },
+                                colors = ministryEmeraldFilterChipColors(),
+                                border = ministryEmeraldFilterChipBorder(selectedOrphan)
                             )
                         }
                     }
@@ -5523,7 +6059,9 @@ private fun StudentWelfareAndOrphansSection(
                         onValueChange = { ssnDraft = it },
                         label = { Text("رقم البطاقة الذكية / كتاب الرعاية الاجتماعية") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        shape = MinistryInputShape,
+                        colors = ministryOutlinedTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                     )
 
                     OutlinedTextField(
@@ -5531,7 +6069,9 @@ private fun StudentWelfareAndOrphansSection(
                         onValueChange = { notesDraft = it },
                         label = { Text("ملاحظات الباحث الاجتماعي / الإدارة") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        shape = MinistryInputShape,
+                        colors = ministryOutlinedTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                     )
                 }
             },
@@ -5554,14 +6094,14 @@ private fun StudentWelfareAndOrphansSection(
                         onSaveWelfare(updated)
                         editingStudent = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669))
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF065F46))
                 ) {
                     Text("حفظ التصنيف", fontWeight = FontWeight.ExtraBold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { editingStudent = null }) {
-                    Text("إلغاء")
+                    Text("إلغاء", color = Color(0xFF065F46))
                 }
             }
         )
@@ -5589,6 +6129,9 @@ private fun YearEndArchivingAndPromotionSection(
         viewModel.buildAnnualPromotionPreviewReport()
     }
     var showStrictPromotionConfirmCard by remember { mutableStateOf(false) }
+    val cleanYear = remember(schoolConfig.academicYear) {
+        formatMinistryAcademicYearClean(schoolConfig.academicYear)
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -5600,15 +6143,16 @@ private fun YearEndArchivingAndPromotionSection(
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFECFDF5)),
-                border = BorderStroke(1.5.dp, Color(0xFF059669)),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                border = MinistryGlassCardBorder,
+                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
                         text = "أولاً: محرك ترحيل الطلاب الذكي ونقل الخريجين",
@@ -5618,32 +6162,42 @@ private fun YearEndArchivingAndPromotionSection(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Text(
-                        text = "ينقل الطلاب الناجحين تلقائياً إلى الصف الدراسي الأعلى، ويبقي المعيدين في صفوفهم، ويرحّل طلاب المرحلة المنتهية إلى (سجل الخريجين).",
+                        text = "ينقل الطلاب الناجحين تلقائياً إلى الصف الدراسي الأعلى، ويفصل بدقة بين الطلبة قيد الرصد والمعيدين، ويرحّل خريجي المرحلة المنتهية إلى سجل الخريجين.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF065F46),
+                        color = Color(0xFF475569),
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        MinistryMetricPill("ناجح ومرحّل", "${promotionPreview.totalPromotedCount}", Modifier.weight(1f))
-                        MinistryMetricPill("خريجو المرحلة", "${promotionPreview.graduatedCount}", Modifier.weight(1f))
-                        MinistryMetricPill("معيد / قيد الرصد", "${promotionPreview.totalRepeatingCount + promotionPreview.totalPendingGradesCount}", Modifier.weight(1f))
+                    // 4 Distinct Stat Cards (2x2 Grid): Separating "قيد الرصد" and "معيد" clearly
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            MinistryMetricPill("ناجح ومرحّل", "${promotionPreview.totalPromotedCount}", Modifier.weight(1f))
+                            MinistryMetricPill("خريجو المرحلة", "${promotionPreview.graduatedCount}", Modifier.weight(1f))
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            MinistryMetricPill("قيد الرصد", "${promotionPreview.totalPendingGradesCount}", Modifier.weight(1f))
+                            MinistryMetricPill("معيد", "${promotionPreview.totalRepeatingCount}", Modifier.weight(1f))
+                        }
                     }
 
                     if (promotionPreview.classBreakdowns.isNotEmpty()) {
                         MinistryOfficialPreviewTable(
-                            title = "ملخص الترحيل حسب الصفوف الدراسية (${schoolConfig.academicYear})",
-                            headers = listOf("الصف الحالي", "الصف القادم", "العدد", "ناجح", "معيد/قيد الرصد"),
+                            title = "ملخص الترحيل حسب الصفوف ($cleanYear)",
+                            headers = listOf("الصف", "القادم", "العدد", "ناجح", "قيد الرصد", "معيد"),
                             rows = promotionPreview.classBreakdowns.map { cb ->
                                 listOf(
                                     cb.gradeClass,
                                     cb.nextGradeClass,
                                     "${cb.totalStudents}",
                                     "${cb.passedCount}",
-                                    "${cb.failedCount + cb.pendingGradesCount}"
+                                    "${cb.pendingGradesCount}",
+                                    "${cb.failedCount}"
                                 )
                             }
                         )
@@ -5669,7 +6223,7 @@ private fun YearEndArchivingAndPromotionSection(
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = Color(0xFFFFFBEB),
-                            border = BorderStroke(1.5.dp, Color(0xFFD97706)),
+                            border = BorderStroke(1.dp, Color(0xFFFDE68A)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -5685,7 +6239,7 @@ private fun YearEndArchivingAndPromotionSection(
                                     color = Color(0xFF92400E)
                                 )
                                 Text(
-                                    text = "سيتم ترحيل (${promotionPreview.totalPromotedCount}) طالب ناجح إلى الصف الأعلى، وتخريج (${promotionPreview.graduatedCount}) طالب إلى سجل الخريجين، وإبقاء (${promotionPreview.totalRepeatingCount}) في صفوفهم.",
+                                    text = "سيتم ترحيل (${promotionPreview.totalPromotedCount}) طالب ناجح إلى الصف الأعلى، وتخريج (${promotionPreview.graduatedCount}) طالب إلى سجل الخريجين، وإبقاء (${promotionPreview.totalRepeatingCount}) معيد، بينما يوجد (${promotionPreview.totalPendingGradesCount}) طالب قيد الرصد.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0xFF78350F)
                                 )
@@ -5708,15 +6262,17 @@ private fun YearEndArchivingAndPromotionSection(
                                             onSaveArchivedYears(listOf(snap) + archivedYears)
                                         }
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
-                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF065F46)),
+                                    shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text("تأكيد واعتماد الترحيل الرسمي الآن", fontWeight = FontWeight.ExtraBold)
                                 }
                                 OutlinedButton(
                                     onClick = { showStrictPromotionConfirmCard = false },
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, Color(0xFFD97706).copy(alpha = 0.5f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF92400E)),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text("إلغاء الترحيل")
@@ -5732,8 +6288,9 @@ private fun YearEndArchivingAndPromotionSection(
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.2.dp, Color(0xFF059669)),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                border = MinistryGlassCardBorder,
+                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -5743,14 +6300,14 @@ private fun YearEndArchivingAndPromotionSection(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "ثانياً: ختم وأرشفة السنة الدراسية وسجل الخريجين (${schoolConfig.academicYear})",
+                        text = "ثانياً: ختم وأرشفة السنة الدراسية وسجل الخريجين ($cleanYear)",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color(0xFF042F24),
                         modifier = Modifier.fillMaxWidth()
                     )
                     Text(
-                        text = "حفظ نسخة أرشيفية كاملة ومختومة من بيانات العام الدراسي الحالي (${schoolConfig.academicYear}) للرجوع إليها في أي وقت.",
+                        text = "حفظ نسخة أرشيفية كاملة ومختومة من بيانات العام الدراسي الحالي ($cleanYear) للرجوع إليها في أي وقت.",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFF475569),
                         modifier = Modifier.fillMaxWidth()
@@ -5770,11 +6327,11 @@ private fun YearEndArchivingAndPromotionSection(
                                 repeatingCount = promotionPreview.totalRepeatingCount,
                                 graduatedCount = grads.size,
                                 graduatesNames = grads,
-                                summaryNotes = "نسخة أرشيفية مختومة للعام الدراسي ${schoolConfig.academicYear}"
+                                summaryNotes = "نسخة أرشيفية مختومة للعام الدراسي ${formatMinistryAcademicYearPlain(schoolConfig.academicYear)}"
                             )
                             onSaveArchivedYears(listOf(snapshot) + archivedYears)
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF065F46)),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -5782,24 +6339,26 @@ private fun YearEndArchivingAndPromotionSection(
                     ) {
                         Icon(Icons.Filled.Verified, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("ختم وأرشفة السنة الدراسية (${schoolConfig.academicYear})", fontWeight = FontWeight.ExtraBold)
+                        Text("ختم وأرشفة السنة الدراسية ($cleanYear)", fontWeight = FontWeight.ExtraBold)
                     }
 
                     archivedYears.forEach { arch ->
+                        val cleanArchYear = formatMinistryAcademicYearClean(arch.academicYear)
+                        val cleanArchYearPlain = formatMinistryAcademicYearPlain(arch.academicYear)
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFF8FAFC),
-                            border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color(0xFFFAFCFB),
+                            border = MinistryGlassCardBorder,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Text(
-                                    text = "أرشيف العام الدراسي: ${arch.academicYear} • تاريخ الختم: ${arch.sealedDateIso}",
+                                    text = "أرشيف العام الدراسي: $cleanArchYear • تاريخ الختم: ${formatCleanDate(arch.sealedDateIso)}",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = Color(0xFF042F24)
@@ -5823,16 +6382,16 @@ private fun YearEndArchivingAndPromotionSection(
                                             schoolName = schoolConfig.schoolName,
                                             principalName = arch.sealedByPrincipal,
                                             academicYear = arch.academicYear,
-                                            documentTitle = "وثيقة الأرشيف السنوي المختوم وسجل الخريجين (${arch.academicYear})",
+                                            documentTitle = "وثيقة الأرشيف السنوي المختوم وسجل الخريجين ($cleanArchYearPlain)",
                                             subtitleInfo = arch.summaryNotes,
                                             summaryPills = listOf(
-                                                "العام المؤرشف" to arch.academicYear,
+                                                "العام المؤرشف" to cleanArchYearPlain,
                                                 "الطلبة" to "${arch.totalStudents}",
                                                 "الخريجون" to "${arch.graduatedCount}"
                                             ),
                                             headers = listOf("ت", "اسم الخريج / الطالب", "العام الدراسي", "حالة التخرج"),
                                             rows = arch.graduatesNames.ifEmpty { students.map { it.fullNameWithFather } }.mapIndexed { i, name ->
-                                                listOf("${i + 1}", name, arch.academicYear, "مؤرشف ومصدق")
+                                                listOf("${i + 1}", name, cleanArchYearPlain, "مؤرشف ومصدق")
                                             },
                                             schoolId = schoolConfig.schoolId.ifBlank { "default_school" },
                                             onArchivedRecordCreated = onCorrespondenceAutoUpdated
@@ -5841,6 +6400,8 @@ private fun YearEndArchivingAndPromotionSection(
                                         }
                                     },
                                     shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, Color(0xFF065F46).copy(alpha = 0.45f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF065F46)),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Icon(Icons.Filled.Print, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -5922,13 +6483,31 @@ private fun SchoolInventoryAndExpensesSection(
                 FilterChip(
                     selected = activeSubTab == 0,
                     onClick = { activeSubTab = 0 },
-                    label = { Text("1. سجل جرد الأثاث والممتلكات", fontWeight = FontWeight.ExtraBold) },
+                    label = {
+                        Text(
+                            "1. سجل جرد الأثاث والممتلكات",
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    colors = ministryEmeraldFilterChipColors(),
+                    border = ministryEmeraldFilterChipBorder(activeSubTab == 0),
                     modifier = Modifier.weight(1f)
                 )
                 FilterChip(
                     selected = activeSubTab == 1,
                     onClick = { activeSubTab = 1 },
-                    label = { Text("2. سجل المصروفات والحسابات", fontWeight = FontWeight.ExtraBold) },
+                    label = {
+                        Text(
+                            "2. سجل المصروفات والحسابات",
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    colors = ministryEmeraldFilterChipColors(),
+                    border = ministryEmeraldFilterChipBorder(activeSubTab == 1),
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -5938,8 +6517,9 @@ private fun SchoolInventoryAndExpensesSection(
             item {
                 Card(
                     shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.2.dp, Color(0xFF059669)),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    border = MinistryGlassCardBorder,
+                    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -5958,10 +6538,13 @@ private fun SchoolInventoryAndExpensesSection(
 
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(listOf("مقاعد دراسية", "سبورات", "أجهزة حاسوب", "مختبرات", "مبردات/مكيفات", "أثاث إداري")) { cat ->
+                                val selectedCat = invCategory == cat
                                 FilterChip(
-                                    selected = invCategory == cat,
+                                    selected = selectedCat,
                                     onClick = { invCategory = cat },
-                                    label = { Text(cat) }
+                                    label = { Text(cat, fontWeight = FontWeight.Bold) },
+                                    colors = ministryEmeraldFilterChipColors(),
+                                    border = ministryEmeraldFilterChipBorder(selectedCat)
                                 )
                             }
                         }
@@ -5975,14 +6558,18 @@ private fun SchoolInventoryAndExpensesSection(
                                 onValueChange = { invName = it },
                                 label = { Text("اسم المادة / الممتلكات") },
                                 singleLine = true,
-                                modifier = Modifier.weight(1.4f)
+                                shape = MinistryInputShape,
+                                colors = ministryOutlinedTextFieldColors(),
+                                modifier = Modifier.weight(1.4f).heightIn(min = 52.dp)
                             )
                             OutlinedTextField(
                                 value = invQty,
                                 onValueChange = { invQty = it },
                                 label = { Text("العدد") },
                                 singleLine = true,
-                                modifier = Modifier.weight(0.6f)
+                                shape = MinistryInputShape,
+                                colors = ministryOutlinedTextFieldColors(),
+                                modifier = Modifier.weight(0.6f).heightIn(min = 52.dp)
                             )
                         }
 
@@ -5991,10 +6578,20 @@ private fun SchoolInventoryAndExpensesSection(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             listOf("صالح", "يحتاج صيانة", "مستهلك").forEach { cond ->
+                                val selectedCond = invCondition == cond
                                 FilterChip(
-                                    selected = invCondition == cond,
+                                    selected = selectedCond,
                                     onClick = { invCondition = cond },
-                                    label = { Text(cond, fontWeight = FontWeight.Bold) },
+                                    label = {
+                                        Text(
+                                            cond,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    colors = ministryEmeraldFilterChipColors(),
+                                    border = ministryEmeraldFilterChipBorder(selectedCond),
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -6005,7 +6602,9 @@ private fun SchoolInventoryAndExpensesSection(
                             onValueChange = { invLocation = it },
                             label = { Text("الموقع / القاعة") },
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            shape = MinistryInputShape,
+                            colors = ministryOutlinedTextFieldColors(),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                         )
 
                         Button(
@@ -6025,7 +6624,7 @@ private fun SchoolInventoryAndExpensesSection(
                                 onSaveInventory(listOf(item) + inventoryList)
                                 invName = ""
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF065F46)),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -6035,20 +6634,11 @@ private fun SchoolInventoryAndExpensesSection(
                         }
 
                         if (inventoryList.isEmpty()) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = Color(0xFFF8FAFC),
-                                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = "سجل الجرد فارغ حالياً — لا توجد مواد افتراضية مسبقة. أضف ممتلكات المدرسة الفعلية من النموذج أعلاه.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFF475569),
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.padding(14.dp)
-                                )
-                            }
+                            MinistryEmptyStateGlassCard(
+                                icon = Icons.Filled.Inventory2,
+                                title = "سجل جرد الأثاث والممتلكات فارغ حالياً",
+                                subtitle = "أضف ممتلكات المدرسة الفعلية من النموذج أعلاه ليتم إدراجها في كشف الجرد السنوي وتصديرها بصيغة PDF."
+                            )
                         } else {
                             MinistryOfficialPreviewTable(
                                 title = "كشف الجرد السنوي لممتلكات المدرسة (${inventoryList.size} مادة)",
@@ -6160,7 +6750,7 @@ private fun SchoolInventoryAndExpensesSection(
                                             "${idx + 1}",
                                             String.format(Locale.US, "%,d", ex.amountIqd),
                                             ex.category,
-                                            ex.dateIso,
+                                            formatCleanDate(ex.dateIso),
                                             ex.recipientName,
                                             ex.receiptNumber
                                         )
@@ -6191,8 +6781,9 @@ private fun SchoolInventoryAndExpensesSection(
             item {
                 Card(
                     shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    border = MinistryGlassCardBorder,
+                    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -6210,10 +6801,13 @@ private fun SchoolInventoryAndExpensesSection(
 
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(listOf("قرطاسية ومطبوعات", "صيانة وترميم", "كهرباء ووقود", "أنشطة ومختبرات", "نثريات عامة")) { cat ->
+                                val selectedExpCat = expCategory == cat
                                 FilterChip(
-                                    selected = expCategory == cat,
+                                    selected = selectedExpCat,
                                     onClick = { expCategory = cat },
-                                    label = { Text(cat) }
+                                    label = { Text(cat, fontWeight = FontWeight.Bold) },
+                                    colors = ministryEmeraldFilterChipColors(),
+                                    border = ministryEmeraldFilterChipBorder(selectedExpCat)
                                 )
                             }
                         }
@@ -6227,14 +6821,18 @@ private fun SchoolInventoryAndExpensesSection(
                                 onValueChange = { expAmount = it },
                                 label = { Text("المبلغ (د.ع)") },
                                 singleLine = true,
-                                modifier = Modifier.weight(1f)
+                                shape = MinistryInputShape,
+                                colors = ministryOutlinedTextFieldColors(),
+                                modifier = Modifier.weight(1f).heightIn(min = 52.dp)
                             )
                             OutlinedTextField(
                                 value = expReceiptNo,
                                 onValueChange = { expReceiptNo = it },
                                 label = { Text("رقم الوصل") },
                                 singleLine = true,
-                                modifier = Modifier.weight(1f)
+                                shape = MinistryInputShape,
+                                colors = ministryOutlinedTextFieldColors(),
+                                modifier = Modifier.weight(1f).heightIn(min = 52.dp)
                             )
                         }
 
@@ -6244,7 +6842,7 @@ private fun SchoolInventoryAndExpensesSection(
                                 .clickable { showExpDatePicker = true }
                         ) {
                             OutlinedTextField(
-                                value = expDate,
+                                value = formatCleanDate(expDate),
                                 onValueChange = {},
                                 readOnly = true,
                                 enabled = false,
@@ -6252,13 +6850,16 @@ private fun SchoolInventoryAndExpensesSection(
                                 trailingIcon = {
                                     Icon(Icons.Filled.CalendarMonth, contentDescription = null, tint = Color(0xFF059669))
                                 },
+                                shape = MinistryInputShape,
                                 colors = OutlinedTextFieldDefaults.colors(
                                     disabledTextColor = Color(0xFF042F24),
-                                    disabledBorderColor = Color(0xFF059669),
-                                    disabledLabelColor = Color(0xFF065F46)
+                                    disabledBorderColor = Color(0xFFCBD9D3),
+                                    disabledLabelColor = Color(0xFF065F46),
+                                    disabledTrailingIconColor = Color(0xFF059669),
+                                    disabledContainerColor = Color(0xFFFAFCFB)
                                 ),
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                             )
                         }
 
@@ -6267,7 +6868,9 @@ private fun SchoolInventoryAndExpensesSection(
                             onValueChange = { expRecipient = it },
                             label = { Text("اسم المستلم / الجهة المجهزة") },
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            shape = MinistryInputShape,
+                            colors = ministryOutlinedTextFieldColors(),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                         )
 
                         OutlinedTextField(
@@ -6275,7 +6878,9 @@ private fun SchoolInventoryAndExpensesSection(
                             onValueChange = { expNotes = it },
                             label = { Text("تفاصيل الصرف والغرض") },
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            shape = MinistryInputShape,
+                            colors = ministryOutlinedTextFieldColors(),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                         )
 
                         Button(
@@ -6299,7 +6904,7 @@ private fun SchoolInventoryAndExpensesSection(
                                 expReceiptNo = ""
                                 expNotes = ""
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF065F46)),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -6309,20 +6914,11 @@ private fun SchoolInventoryAndExpensesSection(
                         }
 
                         if (expensesList.isEmpty()) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = Color(0xFFF8FAFC),
-                                border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = "سجل المصروفات فارغ حالياً — لا توجد وصولات وهمية مسجلة مسبقاً. أضف وصولات الصرف الفعلية من النموذج أعلاه.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFF475569),
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.padding(14.dp)
-                                )
-                            }
+                            MinistryEmptyStateGlassCard(
+                                icon = Icons.Filled.ReceiptLong,
+                                title = "سجل المصروفات والحسابات فارغ حالياً",
+                                subtitle = "سجّل وصولات الصرف الفعلية من النموذج أعلاه لتحديث الموقف المالي وتصدير التقرير الرسمي."
+                            )
                         } else {
                             MinistryOfficialPreviewTable(
                                 title = "سجل المصروفات والنثريات المسجلة (${expensesList.size} وصل)",
@@ -6331,7 +6927,7 @@ private fun SchoolInventoryAndExpensesSection(
                                     listOf(
                                         "${String.format(Locale.US, "%,d", it.amountIqd)} د.ع",
                                         it.category,
-                                        it.dateIso,
+                                        formatCleanDate(it.dateIso),
                                         it.recipientName,
                                         it.receiptNumber
                                     )
@@ -6350,65 +6946,273 @@ private fun SchoolInventoryAndExpensesSection(
 // =========================================================================
 
 @Composable
+private fun StaffPortfolioFieldTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    val isFilled = value.isNotBlank()
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = Color(0xFFFAFCFB),
+        border = MinistryGlassCardBorder
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFF64748B),
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (isFilled) {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color(0xFF042F24),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = Color(0xFFF1F5F9),
+                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                ) {
+                    Text(
+                        text = "غير مدخل",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF64748B),
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WelfareStatusBadge(
+    title: String,
+    value: String,
+    isHighlighted: Boolean,
+    highlightBg: Color,
+    highlightText: Color,
+    highlightBorder: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = if (isHighlighted) highlightBg else Color(0xFFF8FAFC),
+        border = BorderStroke(1.dp, if (isHighlighted) highlightBorder else Color(0xFFE2E8F0))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                color = if (isHighlighted) highlightText.copy(alpha = 0.85f) else Color(0xFF64748B),
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                color = if (isHighlighted) highlightText else Color(0xFF334155),
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+private fun MinistryEmptyStateGlassCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xFFFAFCFB),
+        border = MinistryGlassCardBorder,
+        shadowElevation = 2.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = Color(0xFFECFDF5),
+                border = BorderStroke(1.dp, Color(0xFFD1FAE5)),
+                modifier = Modifier.size(50.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = Color(0xFF059669),
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color(0xFF042F24),
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFF64748B),
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
 private fun ThresholdStepperRow(
     label: String,
     valueText: String,
     onDecrement: () -> Unit,
-    onIncrement: () -> Unit
+    onIncrement: () -> Unit,
+    showBottomDivider: Boolean = true
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Bold,
-            color = Color(0xFF1E293B),
-            modifier = Modifier.weight(1f)
-        )
+    val decInteraction = remember { MutableInteractionSource() }
+    val decPressed by decInteraction.collectIsPressedAsState()
+    val decScale by animateFloatAsState(
+        targetValue = if (decPressed) 0.86f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "stepper_dec_bounce"
+    )
+
+    val incInteraction = remember { MutableInteractionSource() }
+    val incPressed by incInteraction.collectIsPressedAsState()
+    val incScale by animateFloatAsState(
+        targetValue = if (incPressed) 0.86f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "stepper_inc_bounce"
+    )
+
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Surface(
-                onClick = onDecrement,
-                shape = CircleShape,
-                color = Color(0xFFF1F5F9),
-                border = BorderStroke(1.dp, Color(0xFF94A3B8)),
-                modifier = Modifier.size(32.dp)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF1E293B),
+                modifier = Modifier.weight(1f)
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Remove, contentDescription = "إنقاص", modifier = Modifier.size(16.dp), tint = Color(0xFF0F172A))
+                Surface(
+                    onClick = onDecrement,
+                    interactionSource = decInteraction,
+                    shape = CircleShape,
+                    color = Color(0xFFF1F5F9),
+                    border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                    modifier = Modifier
+                        .size(34.dp)
+                        .graphicsLayer {
+                            scaleX = decScale
+                            scaleY = decScale
+                        }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Filled.Remove,
+                            contentDescription = "إنقاص",
+                            modifier = Modifier.size(16.dp),
+                            tint = Color(0xFF042F24)
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFFECFDF5),
+                    border = BorderStroke(1.dp, Color(0xFFA7F3D0)),
+                    modifier = Modifier.widthIn(min = 86.dp)
+                ) {
+                    Text(
+                        text = valueText,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFF042F24),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+                Surface(
+                    onClick = onIncrement,
+                    interactionSource = incInteraction,
+                    shape = CircleShape,
+                    color = Color(0xFFECFDF5),
+                    border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .size(34.dp)
+                        .graphicsLayer {
+                            scaleX = incScale
+                            scaleY = incScale
+                        }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Filled.Add,
+                            contentDescription = "زيادة",
+                            modifier = Modifier.size(16.dp),
+                            tint = Color(0xFF065F46)
+                        )
+                    }
                 }
             }
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = Color(0xFFECFDF5),
-                border = BorderStroke(1.dp, Color(0xFF059669)),
-                modifier = Modifier.widthIn(min = 84.dp)
-            ) {
-                Text(
-                    text = valueText,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color(0xFF042F24),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                )
-            }
-            Surface(
-                onClick = onIncrement,
-                shape = CircleShape,
-                color = Color(0xFFECFDF5),
-                border = BorderStroke(1.dp, Color(0xFF059669)),
-                modifier = Modifier.size(32.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Add, contentDescription = "زيادة", modifier = Modifier.size(16.dp), tint = Color(0xFF042F24))
-                }
-            }
+        }
+        if (showBottomDivider) {
+            HorizontalDivider(
+                color = MinistryGlassCardBorderColor,
+                thickness = 0.8.dp,
+                modifier = Modifier.padding(top = 4.dp)
+            )
         }
     }
 }
@@ -6457,6 +7261,7 @@ private fun MinistryCalendarDatePickerDialog(
     }
     if (selectedDay > maxDaysInMonth) selectedDay = maxDaysInMonth
     val previewIso = String.format(Locale.US, "%04d-%02d-%02d", selectedYear, selectedMonth, selectedDay)
+    val cleanPreviewDate = formatCleanDate(previewIso)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -6484,11 +7289,11 @@ private fun MinistryCalendarDatePickerDialog(
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = Color(0xFFECFDF5),
-                    border = BorderStroke(1.dp, Color(0xFF10B981)),
+                    border = BorderStroke(1.dp, Color(0xFFD1FAE5)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "التاريخ المحدد: $previewIso",
+                        text = "التاريخ المحدد: $cleanPreviewDate",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color(0xFF042F24),
@@ -6501,7 +7306,8 @@ private fun MinistryCalendarDatePickerDialog(
                     label = "السنة:",
                     valueText = "$selectedYear",
                     onDecrement = { selectedYear = (selectedYear - 1).coerceAtLeast(1990) },
-                    onIncrement = { selectedYear = (selectedYear + 1).coerceAtMost(2035) }
+                    onIncrement = { selectedYear = (selectedYear + 1).coerceAtMost(2035) },
+                    showBottomDivider = false
                 )
 
                 Text(
@@ -6512,8 +7318,9 @@ private fun MinistryCalendarDatePickerDialog(
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(arabicMonths) { (mNum, mLabel) ->
+                        val selectedM = selectedMonth == mNum
                         FilterChip(
-                            selected = selectedMonth == mNum,
+                            selected = selectedM,
                             onClick = { selectedMonth = mNum },
                             label = {
                                 Text(
@@ -6522,7 +7329,9 @@ private fun MinistryCalendarDatePickerDialog(
                                     maxLines = 1,
                                     softWrap = false
                                 )
-                            }
+                            },
+                            colors = ministryEmeraldFilterChipColors(),
+                            border = ministryEmeraldFilterChipBorder(selectedM)
                         )
                     }
                 }
@@ -6544,10 +7353,10 @@ private fun MinistryCalendarDatePickerDialog(
                                 Surface(
                                     onClick = { selectedDay = dNum },
                                     shape = RoundedCornerShape(8.dp),
-                                    color = if (isSel) Color(0xFF042F24) else Color(0xFFF1F5F9),
+                                    color = if (isSel) Color(0xFF065F46) else Color(0xFFF6FAF8),
                                     border = BorderStroke(
                                         1.dp,
-                                        if (isSel) Color(0xFFFBBF24) else Color(0xFFCBD5E1)
+                                        if (isSel) Color(0xFFFBBF24) else MinistryGlassCardBorderColor
                                     ),
                                     modifier = Modifier.weight(1f)
                                 ) {
@@ -6555,7 +7364,7 @@ private fun MinistryCalendarDatePickerDialog(
                                         text = "$dNum",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = if (isSel) Color(0xFFFDE68A) else Color(0xFF0F172A),
+                                        color = if (isSel) Color(0xFFFDE68A) else Color(0xFF042F24),
                                         textAlign = TextAlign.Center,
                                         modifier = Modifier.padding(vertical = 7.dp)
                                     )
@@ -6572,14 +7381,14 @@ private fun MinistryCalendarDatePickerDialog(
         confirmButton = {
             Button(
                 onClick = { onDateSelected(previewIso) },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669))
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF065F46))
             ) {
-                Text("اعتماد التاريخ ($previewIso)", fontWeight = FontWeight.ExtraBold)
+                Text("اعتماد التاريخ ($cleanPreviewDate)", fontWeight = FontWeight.ExtraBold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("إلغاء")
+                Text("إلغاء", color = Color(0xFF065F46))
             }
         }
     )
@@ -6629,7 +7438,7 @@ private fun OfficialDocumentLightboxDialog(
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = Color.White,
-                        border = BorderStroke(2.dp, Color(0xFFFBBF24)),
+                        border = BorderStroke(1.5.dp, Color(0xFFFBBF24)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
@@ -6669,28 +7478,37 @@ private fun MinistryMetricPill(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFA7F3D0))
+        modifier = modifier.height(78.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = Color(0xFFFAFCFB),
+        border = BorderStroke(1.dp, Color(0xFFD1FAE5)),
+        shadowElevation = 1.dp
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
                 color = Color(0xFF065F46),
-                maxLines = 1,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = value,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp),
                 fontWeight = FontWeight.ExtraBold,
                 color = Color(0xFF042F24),
-                maxLines = 1
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -6703,36 +7521,43 @@ private fun MinistryOfficialPreviewTable(
     rows: List<List<String>>
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = Color(0xFFF8FAFC),
-        border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+        shape = RoundedCornerShape(16.dp),
+        color = Color.White,
+        border = MinistryGlassCardBorder,
+        shadowElevation = 2.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF042F24))
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(Color(0xFF042F24), Color(0xFF065F46))
+                        )
+                    )
+                    .padding(horizontal = 12.dp, vertical = 9.dp)
             ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.ExtraBold,
-                    color = Color(0xFFFDE68A)
+                    color = Color(0xFFFDE68A),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(Color(0xFFECFDF5))
-                    .padding(horizontal = 6.dp, vertical = 7.dp),
+                    .padding(horizontal = 6.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 headers.forEach { h ->
                     Text(
                         text = h,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                         fontWeight = FontWeight.ExtraBold,
                         color = Color(0xFF065F46),
                         textAlign = TextAlign.Center,
@@ -6741,18 +7566,18 @@ private fun MinistryOfficialPreviewTable(
                 }
             }
             rows.forEachIndexed { rIdx, row ->
-                HorizontalDivider(color = Color(0xFFE2E8F0))
+                HorizontalDivider(color = MinistryGlassCardBorderColor)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(if (rIdx % 2 == 0) Color.White else Color(0xFFF8FAFC))
-                        .padding(horizontal = 6.dp, vertical = 7.dp),
+                        .background(if (rIdx % 2 == 0) Color.White else Color(0xFFFAFCFB))
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     row.forEachIndexed { cIdx, cell ->
                         Text(
                             text = cell,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                             fontWeight = if (cIdx == 0) FontWeight.Bold else FontWeight.Medium,
                             color = Color(0xFF1E293B),
                             textAlign = TextAlign.Center,

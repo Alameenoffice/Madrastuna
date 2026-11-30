@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -151,11 +152,11 @@ private fun DrawerPrincipalMinistrySuiteMenuItem() {
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
-                modifier = Modifier.size(34.dp),
+                modifier = Modifier.size(38.dp),
                 contentAlignment = Alignment.Center
             ) {
                 MinistryExecutiveCrestVectorCanvas(
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(36.dp)
                 )
             }
 
@@ -167,12 +168,17 @@ private fun DrawerPrincipalMinistrySuiteMenuItem() {
                     text = "مركز الإدارة المدرسية واللجنة الامتحانية",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = if (isMinistrySuiteOpen) FontWeight.ExtraBold else FontWeight.SemiBold,
-                    color = if (isMinistrySuiteOpen) activeTextColor else inactiveTextColor
+                    color = if (isMinistrySuiteOpen) activeTextColor else inactiveTextColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
                 androidx.compose.material3.Text(
                     text = "الكنترول والإعفاء والسجلات والملاك والرعاية والجرد",
                     style = MaterialTheme.typography.labelSmall,
-                    color = subtitleColor
+                    lineHeight = 15.sp,
+                    color = subtitleColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -227,17 +233,17 @@ private fun DrawerPrincipalAiAdvisorMenuItem() {
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Box(
-                modifier = Modifier.size(34.dp),
+                modifier = Modifier.size(38.dp),
                 contentAlignment = Alignment.Center
             ) {
                 ExecutiveAnalyticsRadarVectorCanvas(
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(36.dp)
                 )
             }
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(1.dp)
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 androidx.compose.material3.Text(
                     text = "المستشار الإداري الذكي",
@@ -250,8 +256,9 @@ private fun DrawerPrincipalAiAdvisorMenuItem() {
                 androidx.compose.material3.Text(
                     text = "التحليل التنفيذي والتقارير الإدارية ومركز الإشعارات",
                     style = MaterialTheme.typography.labelSmall,
+                    lineHeight = 15.sp,
                     color = subtitleColor,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }

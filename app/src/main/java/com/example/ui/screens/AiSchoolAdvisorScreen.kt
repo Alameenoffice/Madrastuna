@@ -20,18 +20,31 @@ import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import android.provider.MediaStore
 import android.content.ContentValues
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -59,7 +72,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -74,10 +89,12 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.model.*
 import com.example.ui.components.ArabicCalendarDateHelper
+import com.example.ui.components.formatCleanDate
 import com.example.ui.theme.*
 import com.example.util.ExternalIntents
 import com.example.viewmodel.SchoolViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -174,8 +191,40 @@ data class AdvisorChartBarItem(
     val label: String,
     val valuePercent: Int,
     val valueDisplay: String,
-    val isWarning: Boolean = false
+    val isWarning: Boolean = false,
+    val isNeutral: Boolean = false
 )
+
+private fun formatAcademicYearClean(raw: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.isBlank()) return "2025 - 2026"
+    return trimmed
+        .replace("/", " - ")
+        .replace("–", " - ")
+        .replace("—", " - ")
+        .replace(Regex("\\s*-\\s*"), " - ")
+        .trim()
+}
+
+private fun effectiveRecordedScorePercent(grade: SubjectGrade): Int? {
+    val nonZeroScores = buildList {
+        if (grade.dailyScore > 0) add(grade.dailyScore)
+        if (grade.month1Score > 0) add(grade.month1Score)
+        if (grade.month2Score > 0) add(grade.month2Score)
+        if (grade.midYearScore > 0) add(grade.midYearScore)
+        if (grade.finalExamScore > 0) add(grade.finalExamScore)
+        grade.extraDailyScores.filter { it > 0 }.forEach { add(it) }
+        grade.extraMonthlyScores.filter { it > 0 }.forEach { add(it) }
+    }
+    if (nonZeroScores.isEmpty()) return null
+    val scale = if (grade.maxScoreScale == 10) 10 else 100
+    val rawPct = if (grade.finalExamScore > 0 && grade.normalizedPercentage > 0) {
+        grade.normalizedPercentage
+    } else {
+        ((nonZeroScores.average() / scale.toDouble()) * 100.0).roundToInt()
+    }
+    return rawPct.coerceIn(0, 100)
+}
 
 data class AdvisorChatMessage(
     val id: String = "msg_${UUID.randomUUID().toString().take(8)}",
@@ -223,6 +272,7 @@ data class ClassStatisticalItem(
     val excusedToday: Int,
     val unrecordedToday: Int,
     val attendanceRatePercent: Int,
+    val isAttendanceRecordedToday: Boolean = false,
     val recordedGradesCount: Int,
     val averageGradePercent: Int,
     val passRatePercent: Int
@@ -262,6 +312,7 @@ data class RealSchoolAnalyticalSnapshot(
     val excusedTodayCount: Int,
     val unrecordedTodayCount: Int,
     val overallAttendanceRatePercent: Int,
+    val isAttendanceRecordedToday: Boolean = false,
     val absentTodayStudents: List<StudentRecord>,
     val lateTodayStudents: List<StudentRecord>,
     val repeatedAbsenceStudents: List<Pair<StudentRecord, Int>>,
@@ -352,15 +403,15 @@ fun buildRealSchoolContextSnapshot(viewModel: SchoolViewModel): RealSchoolAnalyt
     }.sortedByDescending { it.second }
 
     val recordedTodayTotal = presentCount + absentToday.size + excusedCount
-    val overallAttendancePercent = if (recordedTodayTotal > 0) {
+    val isAttendanceRecordedToday = recordedTodayTotal > 0
+    val overallAttendancePercent = if (isAttendanceRecordedToday) {
         ((presentCount.toDouble() / recordedTodayTotal.toDouble()) * 100.0).roundToInt().coerceIn(0, 100)
-    } else if (allStudents.isNotEmpty()) {
-        val totalPresAll = allStudents.sumOf { viewModel.getTotalPresentDays(it.id) }
-        val totalAbsAll = allStudents.sumOf { viewModel.getTotalAbsenceDays(it.id) }
-        if (totalPresAll + totalAbsAll > 0) {
-            ((totalPresAll.toDouble() / (totalPresAll + totalAbsAll).toDouble()) * 100.0).roundToInt().coerceIn(0, 100)
-        } else 100
-    } else 100
+    } else 0
+
+    // Strictly count ONLY grades that have at least one actually recorded non-zero score
+    val recordedGradesWithPercent = allGrades.mapNotNull { g ->
+        effectiveRecordedScorePercent(g)?.let { pct -> g to pct }
+    }
 
     val distinctClasses = (config.registeredClasses + allStudents.map { it.gradeClass })
         .map { ArabicTextNormalizer.cleanPureClassName(it) }
@@ -388,18 +439,20 @@ fun buildRealSchoolContextSnapshot(viewModel: SchoolViewModel): RealSchoolAnalyt
             }
         }
         val cRecTotal = cPres + cAbs + cExc
-        val cAttRate = if (cRecTotal > 0) {
+        val cAttRecorded = cRecTotal > 0
+        val cAttRate = if (cAttRecorded) {
             ((cPres.toDouble() / cRecTotal.toDouble()) * 100.0).roundToInt().coerceIn(0, 100)
-        } else {
-            val histPres = clsStudents.sumOf { viewModel.getTotalPresentDays(it.id) }
-            val histAbs = clsStudents.sumOf { viewModel.getTotalAbsenceDays(it.id) }
-            if (histPres + histAbs > 0) ((histPres.toDouble() / (histPres + histAbs)) * 100.0).roundToInt() else 100
-        }
+        } else 0
+
         val studentIds = clsStudents.map { it.id }.toSet()
-        val clsGrades = allGrades.filter { it.studentId in studentIds || ArabicTextNormalizer.matchesClass(it.gradeClass, cls) }
-        val avgGrade = if (clsGrades.isNotEmpty()) clsGrades.map { it.normalizedPercentage }.average().roundToInt() else 0
+        val clsGrades = recordedGradesWithPercent.filter { (g, _) ->
+            g.studentId in studentIds || ArabicTextNormalizer.matchesClass(g.gradeClass, cls)
+        }
+        val avgGrade = if (clsGrades.isNotEmpty()) {
+            clsGrades.map { it.second }.average().roundToInt()
+        } else 0
         val passRate = if (clsGrades.isNotEmpty()) {
-            ((clsGrades.count { it.normalizedPercentage >= 50 }.toDouble() / clsGrades.size.toDouble()) * 100.0).roundToInt()
+            ((clsGrades.count { it.second >= 50 }.toDouble() / clsGrades.size.toDouble()) * 100.0).roundToInt()
         } else 0
 
         ClassStatisticalItem(
@@ -411,17 +464,19 @@ fun buildRealSchoolContextSnapshot(viewModel: SchoolViewModel): RealSchoolAnalyt
             excusedToday = cExc,
             unrecordedToday = cUnrec,
             attendanceRatePercent = cAttRate,
+            isAttendanceRecordedToday = cAttRecorded,
             recordedGradesCount = clsGrades.size,
             averageGradePercent = avgGrade,
             passRatePercent = passRate
         )
     }
 
-    val subjectStats = allGrades.groupBy { it.subjectName.trim() }
+    val subjectStats = recordedGradesWithPercent
+        .groupBy { it.first.subjectName.trim() }
         .filterKeys { it.isNotBlank() }
         .map { (subName, subGrades) ->
-            val avg = subGrades.map { it.normalizedPercentage }.average().roundToInt()
-            val pass = ((subGrades.count { it.normalizedPercentage >= 50 }.toDouble() / subGrades.size.toDouble()) * 100.0).roundToInt()
+            val avg = subGrades.map { it.second }.average().roundToInt()
+            val pass = ((subGrades.count { it.second >= 50 }.toDouble() / subGrades.size.toDouble()) * 100.0).roundToInt()
             SubjectStatisticalItem(
                 subjectName = subName,
                 recordsCount = subGrades.size,
@@ -431,17 +486,17 @@ fun buildRealSchoolContextSnapshot(viewModel: SchoolViewModel): RealSchoolAnalyt
         }
         .sortedBy { it.averagePercent }
 
-    val overallAcademicAvg = if (allGrades.isNotEmpty()) {
-        allGrades.map { it.normalizedPercentage }.average().roundToInt()
+    val overallAcademicAvg = if (recordedGradesWithPercent.isNotEmpty()) {
+        recordedGradesWithPercent.map { it.second }.average().roundToInt()
     } else 0
 
-    val overallPassRate = if (allGrades.isNotEmpty()) {
-        ((allGrades.count { it.normalizedPercentage >= 50 }.toDouble() / allGrades.size.toDouble()) * 100.0).roundToInt()
+    val overallPassRate = if (recordedGradesWithPercent.isNotEmpty()) {
+        ((recordedGradesWithPercent.count { it.second >= 50 }.toDouble() / recordedGradesWithPercent.size.toDouble()) * 100.0).roundToInt()
     } else 0
 
     val honorStudents = allStudents.filter { stu ->
-        stu.isOnHonorRoll || allGrades.filter { it.studentId == stu.id }.let { g ->
-            g.isNotEmpty() && g.map { it.normalizedPercentage }.average() >= 90.0
+        stu.isOnHonorRoll || recordedGradesWithPercent.filter { it.first.studentId == stu.id }.let { g ->
+            g.isNotEmpty() && g.map { it.second }.average() >= 90.0
         }
     }
 
@@ -465,25 +520,29 @@ fun buildRealSchoolContextSnapshot(viewModel: SchoolViewModel): RealSchoolAnalyt
     val totalRemIqd = tuitions.sumOf { it.remainingAmount }
     val totalFeeIqd = tuitions.sumOf { it.totalFee }
     val pendingLeaves = leaveReqs.count { it.status == LeaveRequestStatus.PENDING }
+    val cleanTodayDate = formatCleanDate(todayIso)
+    val cleanAcademicYear = formatAcademicYearClean(config.academicYear)
 
-    // Proactive Problem Detection based strictly on real data
+    // Proactive Problem Detection based strictly on genuinely recorded data
     val problems = mutableListOf<String>()
     if (absentToday.isNotEmpty()) {
-        problems.add("تسجيل غياب (${absentToday.size}) طالب اليوم ($todayIso): ${absentToday.take(5).joinToString("، ") { "${it.studentName} (${it.gradeClass})" }}.")
+        problems.add("تسجيل غياب (${absentToday.size}) طالب اليوم ($cleanTodayDate): ${absentToday.take(5).joinToString("، ") { "${it.studentName} (${it.gradeClass})" }}.")
     }
-    if (unrecordedCount > 0 && holidayLabel == null && allStudents.isNotEmpty()) {
+    if (!isAttendanceRecordedToday && holidayLabel == null && allStudents.isNotEmpty()) {
+        problems.add("لم يُرصد دوام اليوم ($cleanTodayDate) بعد لـ (${allStudents.size}) طالب — المؤشر بانتظار تسجيل الحضور.")
+    } else if (unrecordedCount > 0 && holidayLabel == null && allStudents.isNotEmpty()) {
         problems.add("يوجد ($unrecordedCount) طالب لم يُحسم رصد حضورهم اليوم حتى هذه اللحظة.")
     }
     if (repeatedAbsences.isNotEmpty()) {
         val topRep = repeatedAbsences.take(4).joinToString("، ") { "${it.first.studentName} (${it.second} أيام غياب)" }
-        problems.add("إنذار غياب متكرر لـ (${repeatedAbsences.size}) طلبة يحتاجون متابعة مع أولياء أمورهم: $topRep.")
+        problems.add("متابعة غياب متكرر لـ (${repeatedAbsences.size}) طلبة يحتاجون تواصل مع أولياء أمورهم: $topRep.")
     }
-    val lowAttendanceClasses = classStats.filter { it.attendanceRatePercent < 85 && (it.presentToday + it.absentToday) > 0 }
+    val lowAttendanceClasses = classStats.filter { it.isAttendanceRecordedToday && it.attendanceRatePercent < 85 }
     if (lowAttendanceClasses.isNotEmpty()) {
-        problems.add("انخفاض نسبة الحضور في: ${lowAttendanceClasses.joinToString("، ") { "${it.gradeClass} (${it.attendanceRatePercent}%)" }}.")
+        problems.add("انخفاض نسبة الحضور اليوم في: ${lowAttendanceClasses.joinToString("، ") { "${it.gradeClass} (${it.attendanceRatePercent}%)" }}.")
     }
-    if (allGrades.isEmpty()) {
-        problems.add("لم يتم رصد درجات الامتحانات في السجل الأكاديمي بعد — يُنصح بتوجيه الكادر التدريسي لاستكمال الرصد.")
+    if (recordedGradesWithPercent.isEmpty()) {
+        problems.add("السجل الأكاديمي قيد الرصد حالياً — لم تُسجَّل درجات امتحانات بعد ولن تُحتسب كرسوب.")
     } else {
         val weakSubjects = subjectStats.filter { it.averagePercent < 65 }
         if (weakSubjects.isNotEmpty()) {
@@ -502,10 +561,13 @@ fun buildRealSchoolContextSnapshot(viewModel: SchoolViewModel): RealSchoolAnalyt
     if (absentToday.isNotEmpty()) {
         recommendations.add("إرسال إشعار فوري لأولياء أمور الطلبة المتغيبين اليوم (${absentToday.size} طالب) عبر مركز التواصل الذكي للاستفسار عن سبب الغياب.")
     }
+    if (!isAttendanceRecordedToday && allStudents.isNotEmpty()) {
+        recommendations.add("تذكير الكادر التدريسي بمباشرة رصد الحضور والغياب اليومي لتفعيل مؤشرات الدوام الفورية.")
+    }
     if (repeatedAbsences.isNotEmpty()) {
         recommendations.add("توجيه تنبيه رسمي أو استدعاء ولي أمر للطلبة ذوي الغياب المتكرر (${repeatedAbsences.first().first.studentName} وزملائه) للحد من التسرب.")
     }
-    if (allGrades.isEmpty()) {
+    if (recordedGradesWithPercent.isEmpty()) {
         recommendations.add("إصدار تعميم للكادر التدريسي (${teachers.size} معلم/مدرس) للبدء برصد درجات التقييم اليومي والشهري لتفعيل المؤشرات الأكاديمية.")
     } else {
         val topClass = classStats.filter { it.recordedGradesCount > 0 }.maxByOrNull { it.averageGradePercent }
@@ -524,31 +586,46 @@ fun buildRealSchoolContextSnapshot(viewModel: SchoolViewModel): RealSchoolAnalyt
         recommendations.add("جدولة تذكير ودي لأولياء الأمور بخصوص الأقساط الدراسية المتبقية (${String.format(Locale.US, "%,d", totalRemIqd)} د.ع).")
     }
 
-    val healthComponents = mutableListOf(overallAttendancePercent)
-    if (allGrades.isNotEmpty()) {
+    // Health Score: NEVER penalize for unrecorded attendance or unrecorded grades!
+    val healthComponents = mutableListOf<Int>()
+    if (isAttendanceRecordedToday) {
+        healthComponents.add(overallAttendancePercent)
+    }
+    if (recordedGradesWithPercent.isNotEmpty()) {
         healthComponents.add(overallPassRate)
         healthComponents.add(overallAcademicAvg)
     }
     if (teacherStats.isNotEmpty()) {
-        healthComponents.add(teacherStats.map { it.commitmentPercent }.average().roundToInt().coerceAtLeast(75))
+        healthComponents.add(teacherStats.map { it.commitmentPercent }.average().roundToInt().coerceAtLeast(80))
     }
-    val healthScore = healthComponents.average().roundToInt().coerceIn(0, 100)
+    val hasLiveRecordedPerformance = isAttendanceRecordedToday || recordedGradesWithPercent.isNotEmpty()
+    val healthScore = if (healthComponents.isNotEmpty()) {
+        healthComponents.average().roundToInt().coerceIn(0, 100)
+    } else {
+        92
+    }
     val healthLabel = when {
+        !hasLiveRecordedPerformance -> "مستقر (بانتظار الرصد)"
         healthScore >= 85 -> "مستقر ومتميز"
-        healthScore >= 70 -> "جيد (يحتاج متابعة جزئية)"
-        else -> "يحتاج تدخلاً إدارياً عاجلاً"
+        healthScore >= 70 -> "جيد (متابعة اعتيادية)"
+        else -> "يحتاج متابعة إدارية"
     }
 
     val principalDisplayName = currentUser?.fullName?.ifBlank { config.principalFullName } ?: config.principalFullName
+    val todayAttendanceSummaryText = if (isAttendanceRecordedToday) {
+        "حاضر=$presentCount، غائب=${absentToday.size}، متأخر=${lateToday.size}، مجاز=$excusedCount، غير مرصود=$unrecordedCount، نسبة الحضور اليوم=$overallAttendancePercent%"
+    } else {
+        "لم يُرصد اليوم بعد (حاضر=0، غائب=0، بانتظار تسجيل الدوام)"
+    }
 
     val contextBuilder = StringBuilder().apply {
-        appendLine("أنت المستشار الإداري والأكاديمي الذكي الرسمي لـ (${config.schoolName}) للعام الدراسي (${config.academicYear}).")
+        appendLine("أنت المستشار الإداري والأكاديمي الذكي الرسمي لـ (${config.schoolName}) للعام الدراسي ($cleanAcademicYear).")
         appendLine("تخاطب الآن مدير المدرسة: ($principalDisplayName).")
-        appendLine("نوع المدرسة: ${config.schoolType.arabicLabel} | المرحلة: ${config.schoolStage.arabicLabel} | التاريخ اليوم: $todayIso.")
+        appendLine("نوع المدرسة: ${config.schoolType.arabicLabel} | المرحلة: ${config.schoolStage.arabicLabel} | التاريخ اليوم: $cleanTodayDate.")
         appendLine("تفهم وتستجيب بطلاقة تامة لجميع الأسئلة والأوامر المكتوبة باللغة العربية الفصحى أو باللهجة العراقية الدارجة (العامية العراقية).")
         appendLine("قاعدة صارمة جداً: اعتمد حصرياً على الأرقام والأسماء الحقيقية التالية من قاعدة بيانات المدرسة، ولا تخترع أي أرقام أو أسماء غير موجودة:")
         appendLine("- إجمالي الطلبة الفعليين: ${allStudents.size} طالب موزعين على ${classStats.size} صفوف.")
-        appendLine("- الحضور اليوم ($todayIso): حاضر=$presentCount، غائب=${absentToday.size}، متأخر=${lateToday.size}، مجاز=$excusedCount، غير مرصود=$unrecordedCount، نسبة الحضور العامة=$overallAttendancePercent%.")
+        appendLine("- الحضور اليوم ($cleanTodayDate): $todayAttendanceSummaryText.")
         if (absentToday.isNotEmpty()) {
             appendLine("- أسماء الطلبة المتغيبين اليوم: ${absentToday.joinToString("، ") { "${it.studentName} (${it.gradeClass} - شعبة ${it.sectionName})" }}.")
         }
@@ -560,21 +637,22 @@ fun buildRealSchoolContextSnapshot(viewModel: SchoolViewModel): RealSchoolAnalyt
             val todaySt = viewModel.getStudentStatusForDate(stu, todayIso).arabicLabel
             val presDays = viewModel.getTotalPresentDays(stu.id)
             val absDays = viewModel.getTotalAbsenceDays(stu.id)
-            val stuGrades = allGrades.filter { it.studentId == stu.id }
+            val stuGrades = recordedGradesWithPercent.filter { it.first.studentId == stu.id }
             val gradesSummary = if (stuGrades.isNotEmpty()) {
-                val avg = stuGrades.map { it.normalizedPercentage }.average().roundToInt()
-                "المعدل=$avg% (" + stuGrades.joinToString("، ") { "${it.subjectName}:${it.normalizedPercentage}%" } + ")"
+                val avg = stuGrades.map { it.second }.average().roundToInt()
+                "المعدل=$avg% (" + stuGrades.joinToString("، ") { "${it.first.subjectName}:${it.second}%" } + ")"
             } else {
                 "الدرجات قيد الرصد"
             }
             val busInfo = if (stu.isBusSubscribed) "مشترك خط (${stu.busRouteName.ifBlank { "الخط المدرسي" }})" else "غير مشترك بالنقل"
             appendLine("  * الطالب: ${stu.studentName} | الصف: ${stu.gradeClass} (شعبة ${stu.sectionName}) | ولي الأمر: ${stu.parentName} (${stu.parentPhone}) | اليوم: $todaySt | حضور تراكمي: $presDays يوم | غياب تراكمي: $absDays يوم | $gradesSummary | $busInfo")
         }
-        appendLine("- إجمالي الدرجات المرصودة: ${allGrades.size} سجل درجة | المعدل الأكاديمي العام: ${if (allGrades.isNotEmpty()) "$overallAcademicAvg%" else "لم ترصد درجات بعد"} | نسبة النجاح: ${if (allGrades.isNotEmpty()) "$overallPassRate%" else "قيد الرصد"}.")
+        appendLine("- إجمالي الدرجات المرصودة فعلياً: ${recordedGradesWithPercent.size} سجل درجة | المعدل الأكاديمي العام: ${if (recordedGradesWithPercent.isNotEmpty()) "$overallAcademicAvg%" else "قيد الرصد"} | نسبة النجاح: ${if (recordedGradesWithPercent.isNotEmpty()) "$overallPassRate%" else "قيد الرصد"}.")
         appendLine("- عدد الطلبة المتفوقين (لوحة الشرف / امتياز): ${honorStudents.size} طالب (${honorStudents.take(12).joinToString("، ") { it.studentName }}).")
         appendLine("- إحصائيات الصفوف الدراسية:")
         classStats.forEach { cs ->
-            appendLine("  * ${cs.gradeClass}: عدد الطلبة=${cs.totalStudents}، حضور اليوم=${cs.presentToday}، غياب اليوم=${cs.absentToday}، نسبة المواظبة=${cs.attendanceRatePercent}%، معدل الدرجات=${if (cs.recordedGradesCount > 0) "${cs.averageGradePercent}%" else "قيد الرصد"}، نسبة النجاح=${if (cs.recordedGradesCount > 0) "${cs.passRatePercent}%" else "قيد الرصد"}.")
+            val attTxt = if (cs.isAttendanceRecordedToday) "${cs.attendanceRatePercent}%" else "لم يُرصد اليوم"
+            appendLine("  * ${cs.gradeClass}: عدد الطلبة=${cs.totalStudents}، حضور اليوم=${cs.presentToday}، غياب اليوم=${cs.absentToday}، نسبة المواظبة=$attTxt، معدل الدرجات=${if (cs.recordedGradesCount > 0) "${cs.averageGradePercent}%" else "قيد الرصد"}، نسبة النجاح=${if (cs.recordedGradesCount > 0) "${cs.passRatePercent}%" else "قيد الرصد"}.")
         }
         if (subjectStats.isNotEmpty()) {
             appendLine("- إحصائيات المواد الدراسية:")
@@ -596,7 +674,7 @@ fun buildRealSchoolContextSnapshot(viewModel: SchoolViewModel): RealSchoolAnalyt
     return RealSchoolAnalyticalSnapshot(
         schoolName = config.schoolName,
         principalName = principalDisplayName,
-        academicYear = config.academicYear,
+        academicYear = cleanAcademicYear,
         schoolTypeLabel = config.schoolType.arabicLabel,
         schoolStageLabel = config.schoolStage.arabicLabel,
         todayIso = todayIso,
@@ -609,13 +687,14 @@ fun buildRealSchoolContextSnapshot(viewModel: SchoolViewModel): RealSchoolAnalyt
         excusedTodayCount = excusedCount,
         unrecordedTodayCount = unrecordedCount,
         overallAttendanceRatePercent = overallAttendancePercent,
+        isAttendanceRecordedToday = isAttendanceRecordedToday,
         absentTodayStudents = absentToday,
         lateTodayStudents = lateToday,
         repeatedAbsenceStudents = repeatedAbsences,
         honorStudents = honorStudents,
         classStats = classStats,
         subjectStats = subjectStats,
-        totalGradesRecorded = allGrades.size,
+        totalGradesRecorded = recordedGradesWithPercent.size,
         overallAcademicAveragePercent = overallAcademicAvg,
         overallPassRatePercent = overallPassRate,
         teacherStats = teacherStats,
@@ -695,8 +774,9 @@ private fun parseSmartCommunicationCommand(
             snapshot.repeatedAbsenceStudents.map { it.first }
         }
         val effectiveList = absentList.ifEmpty { allStudents.take(3) }
+        val cleanDate = formatCleanDate(snapshot.todayIso)
         val audienceTitle = if (snapshot.absentTodayStudents.isNotEmpty()) {
-            "أولياء أمور الطلبة المتغيبين اليوم (${snapshot.todayIso})"
+            "أولياء أمور الطلبة المتغيبين اليوم ($cleanDate)"
         } else if (snapshot.repeatedAbsenceStudents.isNotEmpty()) {
             "أولياء أمور الطلبة المسجل بحقهم غياب في السجل"
         } else {
@@ -714,7 +794,7 @@ private fun parseSmartCommunicationCommand(
             recipients = recipients,
             category = SmartAdvisorCommunicationCategory.ABSENCE,
             suggestedTitle = "تنبيه مواظبة وغياب يومي — ${snapshot.schoolName}",
-            suggestedBody = "تحية طيبة لولي أمر الطالب، نود إعلامكم بتسجيل غياب ابنكم عن الدوام الرسمي ليوم (${snapshot.todayIso}). يرجى بيان سبب الغياب أو التواصل مع إدارة المدرسة لضمان انتظام دوامه.",
+            suggestedBody = "تحية طيبة لولي أمر الطالب، نود إعلامكم بتسجيل غياب ابنكم عن الدوام الرسمي ليوم ($cleanDate). يرجى بيان سبب الغياب أو التواصل مع إدارة المدرسة لضمان انتظام دوامه.",
             defaultChannel = SmartDeliveryChannel.IN_APP_AND_CLOUD
         )
     }
@@ -754,7 +834,7 @@ private fun parseSmartCommunicationCommand(
         )
         val matchedName = candidateClasses.firstOrNull { norm.contains(ArabicTextNormalizer.normalizeText(it)) }
         if (matchedName != null) {
-            ClassStatisticalItem(matchedName, 0, 0, 0, 0, 0, 0, 100, 0, 0, 0)
+            ClassStatisticalItem(matchedName, 0, 0, 0, 0, 0, 0, 0, false, 0, 0, 0)
         } else null
     }
 
@@ -1088,9 +1168,14 @@ private fun buildSmartConversationalArabicResponse(
 
     // 6. Questions about Attendance / Absences
     if (norm.contains("غياب") || norm.contains("غائب") || norm.contains("متغيب") || norm.contains("حضور") || norm.contains("مواظب") || norm.contains("داوم")) {
+        val cleanDate = formatCleanDate(snapshot.todayIso)
         return buildString {
-            appendLine("سيادة المدير ($principal)، إليك خلاصة موقف الدوام والحضور في (${snapshot.schoolName}) ليوم (${snapshot.todayIso}):")
-            appendLine("• نسبة الحضور العامة: ${snapshot.overallAttendanceRatePercent}% (الحاضرون: ${snapshot.presentTodayCount} من أصل ${snapshot.totalStudents} طالب، الغائبون اليوم: ${snapshot.absentTodayCount}، المجازون: ${snapshot.excusedTodayCount}).")
+            appendLine("سيادة المدير ($principal)، إليك خلاصة موقف الدوام والحضور في (${snapshot.schoolName}) ليوم ($cleanDate):")
+            if (snapshot.isAttendanceRecordedToday) {
+                appendLine("• نسبة الحضور اليوم: ${snapshot.overallAttendanceRatePercent}% (الحاضرون: ${snapshot.presentTodayCount} من أصل ${snapshot.totalStudents} طالب، الغائبون اليوم: ${snapshot.absentTodayCount}، المجازون: ${snapshot.excusedTodayCount}).")
+            } else {
+                appendLine("• موقف الحضور اليوم: لم يُرصد اليوم بعد (الحاضرون: 0 | الغائبون: 0 من أصل ${snapshot.totalStudents} طالب).")
+            }
             if (snapshot.absentTodayStudents.isNotEmpty()) {
                 appendLine("• الطلبة الغائبون اليوم: ${snapshot.absentTodayStudents.joinToString("، ") { "${it.studentName} (${it.gradeClass})" }}.")
             } else {
@@ -1162,7 +1247,8 @@ private fun buildSmartConversationalArabicResponse(
     }
 
     // 12. Conversational summary tailored to any other question
-    return "أهلاً بك سيادة المدير ($principal). بخصوص سؤالك في (${snapshot.schoolName}): يبلغ عدد طلبتنا الفعليين حالياً (${snapshot.totalStudents}) طالباً وعدد الكادر التدريسي (${snapshot.totalTeachersCount}) معلماً، ونسبة الحضور اليوم (${snapshot.overallAttendanceRatePercent}%) بمؤشر استقرار عام (${snapshot.overallSchoolHealthScore}% - ${snapshot.overallHealthLabel}).\n" +
+    val attLabel = if (snapshot.isAttendanceRecordedToday) "${snapshot.overallAttendanceRatePercent}%" else "لم يُرصد اليوم"
+    return "أهلاً بك سيادة المدير ($principal). بخصوص سؤالك في (${snapshot.schoolName}): يبلغ عدد طلبتنا الفعليين حالياً (${snapshot.totalStudents}) طالباً وعدد الكادر التدريسي (${snapshot.totalTeachersCount}) معلماً، وموقف الحضور اليوم ($attLabel) بمؤشر استقرار عام (${snapshot.overallSchoolHealthScore}% - ${snapshot.overallHealthLabel}).\n" +
         "يمكنك سؤالي مباشرة عن اسم أي طالب أو صف معين، أو طلب تقرير مفصل عن الغياب أو الدرجات، أو توجيهي لإرسال إشعار فوري لأولياء الأمور."
 }
 
@@ -1257,7 +1343,7 @@ private suspend fun generateAdvisorAnalyticalReply(
     val explicitMetrics = listOf(
         "مؤشر المدرسة" to "${snapshot.overallSchoolHealthScore}% (${snapshot.overallHealthLabel})",
         "إجمالي الطلبة" to "${snapshot.totalStudents} طالب",
-        "نسبة الحضور" to "${snapshot.overallAttendanceRatePercent}%"
+        "الحضور اليوم" to if (snapshot.isAttendanceRecordedToday) "${snapshot.overallAttendanceRatePercent}%" else "لم يُرصد اليوم"
     )
 
     val tableRows = snapshot.classStats.map { cs ->
@@ -1266,16 +1352,27 @@ private suspend fun generateAdvisorAnalyticalReply(
             "${cs.totalStudents}",
             "${cs.presentToday}",
             "${cs.absentToday}",
-            "${cs.attendanceRatePercent}%"
+            if (cs.isAttendanceRecordedToday) "${cs.attendanceRatePercent}%" else "لم يُرصد اليوم"
         )
     }
     val bars = snapshot.classStats.map { cs ->
-        AdvisorChartBarItem(
-            label = cs.gradeClass,
-            valuePercent = cs.attendanceRatePercent,
-            valueDisplay = "${cs.attendanceRatePercent}% (حاضر ${cs.presentToday}/${cs.totalStudents})",
-            isWarning = cs.attendanceRatePercent < 85
-        )
+        if (cs.isAttendanceRecordedToday) {
+            AdvisorChartBarItem(
+                label = cs.gradeClass,
+                valuePercent = cs.attendanceRatePercent,
+                valueDisplay = "${cs.attendanceRatePercent}% (حاضر ${cs.presentToday}/${cs.totalStudents})",
+                isWarning = cs.attendanceRatePercent < 85,
+                isNeutral = false
+            )
+        } else {
+            AdvisorChartBarItem(
+                label = cs.gradeClass,
+                valuePercent = 0,
+                valueDisplay = "لم يُرصد اليوم",
+                isWarning = false,
+                isNeutral = true
+            )
+        }
     }
 
     return AdvisorChatMessage(
@@ -1326,29 +1423,60 @@ fun buildOfficialSmartReportDocument(
     snapshot: RealSchoolAnalyticalSnapshot
 ): GeneratedOfficialReportDocument {
     val hasGrades = snapshot.totalGradesRecorded > 0
-    val defaultClassHeaders = listOf("الصف الدراسي", "عدد الطلبة", "الحضور", "الغياب", "المعدل الأكاديمي")
+    val cleanDate = formatCleanDate(snapshot.todayIso)
+    val cleanYear = formatAcademicYearClean(snapshot.academicYear)
+    val attDisplayShort = if (snapshot.isAttendanceRecordedToday) "${snapshot.overallAttendanceRatePercent}%" else "لم يُرصد اليوم"
+    val attSummarySentence = if (snapshot.isAttendanceRecordedToday) {
+        "بلغ عدد الحاضرين (${snapshot.presentTodayCount}) طالباً من أصل (${snapshot.totalStudents}) بنسبة حضور (${snapshot.overallAttendanceRatePercent}%)، بينما سُجل غياب (${snapshot.absentTodayCount}) طالباً وتأخر (${snapshot.lateTodayCount}) طالباً"
+    } else {
+        "لم يُرصد دوام اليوم بعد لطلبة المدرسة (${snapshot.totalStudents} طالب)، وتظهر المؤشرات بحالة حيادية لحين مباشرة الرصد اليومي"
+    }
+
+    val defaultClassHeaders = listOf("الصف الدراسي", "الطلبة", "الحضور", "الغياب", "المعدل")
     val defaultClassRows = snapshot.classStats.map { cs ->
         listOf(
             cs.gradeClass,
             "${cs.totalStudents}",
-            "${cs.attendanceRatePercent}% (${cs.presentToday})",
+            if (cs.isAttendanceRecordedToday) "${cs.attendanceRatePercent}%" else "لم يُرصد اليوم",
             "${cs.absentToday}",
-            if (cs.recordedGradesCount > 0) "${cs.averageGradePercent}% (نجاح ${cs.passRatePercent}%)" else "قيد الرصد"
+            if (cs.recordedGradesCount > 0) "${cs.averageGradePercent}%" else "قيد الرصد"
         )
+    }
+
+    fun classAttendanceBars(detailBuilder: (ClassStatisticalItem) -> String = { "${it.attendanceRatePercent}% (حاضر ${it.presentToday}/${it.totalStudents})" }): List<AdvisorChartBarItem> {
+        return snapshot.classStats.map { cs ->
+            if (cs.isAttendanceRecordedToday) {
+                AdvisorChartBarItem(
+                    label = cs.gradeClass,
+                    valuePercent = cs.attendanceRatePercent,
+                    valueDisplay = detailBuilder(cs),
+                    isWarning = cs.attendanceRatePercent < 85,
+                    isNeutral = false
+                )
+            } else {
+                AdvisorChartBarItem(
+                    label = cs.gradeClass,
+                    valuePercent = 0,
+                    valueDisplay = "لم يُرصد اليوم",
+                    isWarning = false,
+                    isNeutral = true
+                )
+            }
+        }
     }
 
     return when (kind) {
         OfficialSmartReportKind.DAILY_REPORT -> GeneratedOfficialReportDocument(
             kind = kind,
-            title = "التقرير الإداري اليومي الشامل (${snapshot.todayIso})",
+            title = "التقرير الإداري اليومي الشامل ($cleanDate)",
             schoolName = snapshot.schoolName,
             principalName = snapshot.principalName,
-            academicYear = snapshot.academicYear,
-            issueDate = snapshot.todayIso,
-            executiveSummary = "يوثق هذا التقرير الرسمي موقف الدوام اليومي في (${snapshot.schoolName}) ليوم (${snapshot.todayIso}). بلغ عدد الحاضرين (${snapshot.presentTodayCount}) طالباً من أصل (${snapshot.totalStudents}) بنسبة حضور (${snapshot.overallAttendanceRatePercent}%)، بينما سُجل غياب (${snapshot.absentTodayCount}) طالباً وتأخر (${snapshot.lateTodayCount}) طالباً، مع نشر (${snapshot.homeworksCount}) واجباً يومياً.",
+            academicYear = cleanYear,
+            issueDate = cleanDate,
+            executiveSummary = "يوثق هذا التقرير الرسمي موقف الدوام اليومي في (${snapshot.schoolName}) ليوم ($cleanDate). $attSummarySentence، مع نشر (${snapshot.homeworksCount}) واجباً يومياً.",
             kpiCards = listOf(
                 "إجمالي الطلبة" to "${snapshot.totalStudents} طالب",
-                "الحضور اليوم" to "${snapshot.presentTodayCount} (${snapshot.overallAttendanceRatePercent}%)",
+                "الحضور اليوم" to if (snapshot.isAttendanceRecordedToday) "${snapshot.presentTodayCount} (${snapshot.overallAttendanceRatePercent}%)" else "لم يُرصد اليوم",
                 "الغياب اليوم" to "${snapshot.absentTodayCount} طالب",
                 "الواجبات اليومية" to "${snapshot.homeworksCount} واجب"
             ),
@@ -1356,9 +1484,7 @@ fun buildOfficialSmartReportDocument(
             tableHeaders = defaultClassHeaders,
             tableRows = defaultClassRows,
             chartTitle = "نسب الحضور اليومي للصفوف الدراسية",
-            chartBars = snapshot.classStats.map {
-                AdvisorChartBarItem(it.gradeClass, it.attendanceRatePercent, "${it.attendanceRatePercent}% (حاضر ${it.presentToday})", it.attendanceRatePercent < 85)
-            },
+            chartBars = classAttendanceBars(),
             findingsAndProblems = snapshot.proactiveProblems,
             officialRecommendations = snapshot.strategicRecommendations
         )
@@ -1368,12 +1494,12 @@ fun buildOfficialSmartReportDocument(
             title = "التقرير الأسبوعي للانضباط والتحضير والمتابعة",
             schoolName = snapshot.schoolName,
             principalName = snapshot.principalName,
-            academicYear = snapshot.academicYear,
-            issueDate = snapshot.todayIso,
+            academicYear = cleanYear,
+            issueDate = cleanDate,
             executiveSummary = "يستعرض التقرير الأسبوعي حصيلة انتظام الدوام المدرسي ومتابعة التحضير اليومي والسلوك الطلابي. بلغ مؤشر الاستقرار العام (${snapshot.overallSchoolHealthScore}%) مع رصد (${snapshot.repeatedAbsenceStudents.size}) حالة غياب متكرر تحتاج متابعة أسبوعية مع أولياء الأمور.",
             kpiCards = listOf(
-                "معدل المواظبة الأسبوعي" to "${snapshot.overallAttendanceRatePercent}%",
-                "حالات الغياب المتكرر" to "${snapshot.repeatedAbsenceStudents.size} طالب",
+                "معدل المواظبة" to attDisplayShort,
+                "الغياب المتكرر" to "${snapshot.repeatedAbsenceStudents.size} طالب",
                 "الواجبات المنشورة" to "${snapshot.homeworksCount} واجب",
                 "البلاغات الإدارية" to "${snapshot.parentReportsCount} بلاغ"
             ),
@@ -1381,9 +1507,7 @@ fun buildOfficialSmartReportDocument(
             tableHeaders = defaultClassHeaders,
             tableRows = defaultClassRows,
             chartTitle = "مؤشر انتظام الصفوف خلال الأسبوع الدراسي",
-            chartBars = snapshot.classStats.map {
-                AdvisorChartBarItem(it.gradeClass, it.attendanceRatePercent, "${it.attendanceRatePercent}%", it.attendanceRatePercent < 85)
-            },
+            chartBars = classAttendanceBars { "${it.attendanceRatePercent}%" },
             findingsAndProblems = snapshot.proactiveProblems,
             officialRecommendations = snapshot.strategicRecommendations
         )
@@ -1393,12 +1517,12 @@ fun buildOfficialSmartReportDocument(
             title = "التقرير الشهري للأداء الإداري والأكاديمي",
             schoolName = snapshot.schoolName,
             principalName = snapshot.principalName,
-            academicYear = snapshot.academicYear,
-            issueDate = snapshot.todayIso,
-            executiveSummary = "يقدم التقرير الشهري قراءة متكاملة لأداء الصفوف والكادر التدريسي والتحصيل العلمي. بلغت نسبة المواظبة الشهرية (${snapshot.overallAttendanceRatePercent}%)، ${if (hasGrades) "وبلغ متوسط التحصيل الأكاديمي (${snapshot.overallAcademicAveragePercent}%) بنسبة نجاح (${snapshot.overallPassRatePercent}%)" else "وتجري متابعة استكمال رصد درجات الاختبارات الشهرية من قِبل الكادر التدريسي"}.",
+            academicYear = cleanYear,
+            issueDate = cleanDate,
+            executiveSummary = "يقدم التقرير الشهري قراءة متكاملة لأداء الصفوف والكادر التدريسي والتحصيل العلمي. موقف المواظبة ($attDisplayShort)، ${if (hasGrades) "وبلغ متوسط التحصيل الأكاديمي (${snapshot.overallAcademicAveragePercent}%) بنسبة نجاح (${snapshot.overallPassRatePercent}%)" else "وتجري متابعة استكمال رصد درجات الاختبارات الشهرية من قِبل الكادر التدريسي"}.",
             kpiCards = listOf(
-                "مؤشر كفاءة المدرسة" to "${snapshot.overallSchoolHealthScore}%",
-                "نسبة المواظبة" to "${snapshot.overallAttendanceRatePercent}%",
+                "مؤشر الكفاءة" to "${snapshot.overallSchoolHealthScore}%",
+                "نسبة المواظبة" to attDisplayShort,
                 "المعدل الشهري" to if (hasGrades) "${snapshot.overallAcademicAveragePercent}%" else "قيد الرصد",
                 "الكادر التدريسي" to "${snapshot.totalTeachersCount} معلم"
             ),
@@ -1406,9 +1530,12 @@ fun buildOfficialSmartReportDocument(
             tableHeaders = defaultClassHeaders,
             tableRows = defaultClassRows,
             chartTitle = "مقارنة أداء الصفوف خلال الشهر",
-            chartBars = snapshot.classStats.map {
-                val v = if (it.recordedGradesCount > 0) it.averageGradePercent else it.attendanceRatePercent
-                AdvisorChartBarItem(it.gradeClass, v, "$v%", v < 75)
+            chartBars = snapshot.classStats.map { cs ->
+                when {
+                    cs.recordedGradesCount > 0 -> AdvisorChartBarItem(cs.gradeClass, cs.averageGradePercent, "${cs.averageGradePercent}%", cs.averageGradePercent < 70, false)
+                    cs.isAttendanceRecordedToday -> AdvisorChartBarItem(cs.gradeClass, cs.attendanceRatePercent, "${cs.attendanceRatePercent}%", cs.attendanceRatePercent < 85, false)
+                    else -> AdvisorChartBarItem(cs.gradeClass, 0, "قيد الرصد", false, true)
+                }
             },
             findingsAndProblems = snapshot.proactiveProblems,
             officialRecommendations = snapshot.strategicRecommendations
@@ -1419,8 +1546,8 @@ fun buildOfficialSmartReportDocument(
             title = "التقرير الفصلي لنتائج الصفوف والمواد الدراسية",
             schoolName = snapshot.schoolName,
             principalName = snapshot.principalName,
-            academicYear = snapshot.academicYear,
-            issueDate = snapshot.todayIso,
+            academicYear = cleanYear,
+            issueDate = cleanDate,
             executiveSummary = "يركز التقرير الفصلي على تقييم مخرجات التعلم لكل صف ومادة دراسية. ${if (hasGrades) "تم رصد (${snapshot.totalGradesRecorded}) درجة فصلية بمتوسط عام (${snapshot.overallAcademicAveragePercent}%) ونسبة نجاح (${snapshot.overallPassRatePercent}%)، مع تميز (${snapshot.honorStudents.size}) طالباً في لوحة الشرف." else "لم يتم إغلاق رصد درجات الفصل الدراسي بعد، ويوصى باستكمال إدخال الدرجات لاعتماد النتائج الفصلية."}",
             kpiCards = listOf(
                 "سجلات الدرجات" to "${snapshot.totalGradesRecorded}",
@@ -1429,7 +1556,7 @@ fun buildOfficialSmartReportDocument(
                 "المتفوقون" to "${snapshot.honorStudents.size} طالب"
             ),
             tableTitle = "جدول نتائج المواد الدراسية المرصودة",
-            tableHeaders = listOf("المادة الدراسية", "عدد السجلات", "متوسط الدرجات", "نسبة النجاح", "التقييم"),
+            tableHeaders = if (snapshot.subjectStats.isNotEmpty()) listOf("المادة", "السجلات", "المعدل", "النجاح", "التقييم") else defaultClassHeaders,
             tableRows = if (snapshot.subjectStats.isNotEmpty()) {
                 snapshot.subjectStats.map { ss ->
                     listOf(
@@ -1437,19 +1564,17 @@ fun buildOfficialSmartReportDocument(
                         "${ss.recordsCount}",
                         "${ss.averagePercent}%",
                         "${ss.passRatePercent}%",
-                        if (ss.averagePercent >= 80) "متميز" else if (ss.averagePercent >= 65) "جيد" else "يحتاج دعماً"
+                        if (ss.averagePercent >= 80) "متميز" else if (ss.averagePercent >= 65) "جيد" else "دعم"
                     )
                 }
             } else defaultClassRows,
             chartTitle = "مؤشر نسب النجاح والتحصيل الفصلي",
             chartBars = if (snapshot.subjectStats.isNotEmpty()) {
                 snapshot.subjectStats.map {
-                    AdvisorChartBarItem(it.subjectName, it.averagePercent, "المعدل ${it.averagePercent}% (نجاح ${it.passRatePercent}%)", it.averagePercent < 65)
+                    AdvisorChartBarItem(it.subjectName, it.averagePercent, "المعدل ${it.averagePercent}%", it.averagePercent < 65, false)
                 }
             } else {
-                snapshot.classStats.map {
-                    AdvisorChartBarItem(it.gradeClass, it.attendanceRatePercent, "مواظبة ${it.attendanceRatePercent}%", false)
-                }
+                classAttendanceBars { "مواظبة ${it.attendanceRatePercent}%" }
             },
             findingsAndProblems = snapshot.proactiveProblems,
             officialRecommendations = snapshot.strategicRecommendations
@@ -1457,14 +1582,14 @@ fun buildOfficialSmartReportDocument(
 
         OfficialSmartReportKind.ANNUAL_REPORT -> GeneratedOfficialReportDocument(
             kind = kind,
-            title = "التقرير السنوي الاستراتيجي للمدرسة (${snapshot.academicYear})",
+            title = "التقرير السنوي الاستراتيجي للمدرسة ($cleanYear)",
             schoolName = snapshot.schoolName,
             principalName = snapshot.principalName,
-            academicYear = snapshot.academicYear,
-            issueDate = snapshot.todayIso,
-            executiveSummary = "يمثل هذا التقرير الوثيقة السنوية لمؤشرات (${snapshot.schoolName}) للعام الدراسي (${snapshot.academicYear})، شاملاً الملاك الطلابي (${snapshot.totalStudents} طالب)، الكادر التدريسي (${snapshot.totalTeachersCount} معلم)، السعي السنوي، النقل المدرسي (${snapshot.busSubscribersCount} مشترك)، والأقساط الدراسية.",
+            academicYear = cleanYear,
+            issueDate = cleanDate,
+            executiveSummary = "يمثل هذا التقرير الوثيقة السنوية لمؤشرات (${snapshot.schoolName}) للعام الدراسي ($cleanYear)، شاملاً الملاك الطلابي (${snapshot.totalStudents} طالب)، الكادر التدريسي (${snapshot.totalTeachersCount} معلم)، السعي السنوي، النقل المدرسي (${snapshot.busSubscribersCount} مشترك)، والأقساط الدراسية.",
             kpiCards = listOf(
-                "العام الدراسي" to snapshot.academicYear,
+                "العام الدراسي" to cleanYear,
                 "إجمالي الطلبة" to "${snapshot.totalStudents} طالب",
                 "الكادر التدريسي" to "${snapshot.totalTeachersCount} معلم",
                 "المؤشر العام" to "${snapshot.overallSchoolHealthScore}%"
@@ -1473,9 +1598,7 @@ fun buildOfficialSmartReportDocument(
             tableHeaders = defaultClassHeaders,
             tableRows = defaultClassRows,
             chartTitle = "مؤشر الأداء السنوي المتكامل حسب الصفوف",
-            chartBars = snapshot.classStats.map {
-                AdvisorChartBarItem(it.gradeClass, it.attendanceRatePercent, "${it.totalStudents} طالب • مواظبة ${it.attendanceRatePercent}%", it.attendanceRatePercent < 80)
-            },
+            chartBars = classAttendanceBars { "${it.totalStudents} طالب • ${it.attendanceRatePercent}%" },
             findingsAndProblems = snapshot.proactiveProblems,
             officialRecommendations = snapshot.strategicRecommendations
         )
@@ -1485,24 +1608,28 @@ fun buildOfficialSmartReportDocument(
             title = "تقرير الحضور والغياب والانضباط التفصيلي",
             schoolName = snapshot.schoolName,
             principalName = snapshot.principalName,
-            academicYear = snapshot.academicYear,
-            issueDate = snapshot.todayIso,
-            executiveSummary = "تقرير متخصص برصد حركة الحضور والغياب والتأخر الصباحي والإجازات الرسمية. نسبة الحضور العامة (${snapshot.overallAttendanceRatePercent}%)، عدد الغائبين اليوم (${snapshot.absentTodayCount})، وعدد الطلبة ذوي الغياب المتكرر (${snapshot.repeatedAbsenceStudents.size}).",
+            academicYear = cleanYear,
+            issueDate = cleanDate,
+            executiveSummary = "تقرير متخصص برصد حركة الحضور والغياب والتأخر الصباحي والإجازات الرسمية. موقف الحضور اليوم ($attDisplayShort)، عدد الغائبين اليوم (${snapshot.absentTodayCount})، وعدد الطلبة ذوي الغياب المتكرر (${snapshot.repeatedAbsenceStudents.size}).",
             kpiCards = listOf(
-                "نسبة المواظبة" to "${snapshot.overallAttendanceRatePercent}%",
+                "نسبة المواظبة" to attDisplayShort,
                 "الحاضرون اليوم" to "${snapshot.presentTodayCount} طالب",
                 "الغائبون اليوم" to "${snapshot.absentTodayCount} طالب",
                 "تكرار الغياب" to "${snapshot.repeatedAbsenceStudents.size} طالب"
             ),
             tableTitle = "كشف الحضور والغياب التفصيلي لكل صف",
-            tableHeaders = listOf("الصف الدراسي", "الطلبة", "حاضر اليوم", "غائب اليوم", "نسبة المواظبة"),
+            tableHeaders = listOf("الصف الدراسي", "الطلبة", "حاضر", "غائب", "المواظبة"),
             tableRows = snapshot.classStats.map { cs ->
-                listOf(cs.gradeClass, "${cs.totalStudents}", "${cs.presentToday}", "${cs.absentToday}", "${cs.attendanceRatePercent}%")
+                listOf(
+                    cs.gradeClass,
+                    "${cs.totalStudents}",
+                    "${cs.presentToday}",
+                    "${cs.absentToday}",
+                    if (cs.isAttendanceRecordedToday) "${cs.attendanceRatePercent}%" else "لم يُرصد اليوم"
+                )
             },
             chartTitle = "نسب المواظبة والالتزام بالدوام لكل صف",
-            chartBars = snapshot.classStats.map {
-                AdvisorChartBarItem(it.gradeClass, it.attendanceRatePercent, "${it.attendanceRatePercent}% (غياب: ${it.absentToday})", it.attendanceRatePercent < 85)
-            },
+            chartBars = classAttendanceBars { "${it.attendanceRatePercent}% (غياب: ${it.absentToday})" },
             findingsAndProblems = snapshot.proactiveProblems,
             officialRecommendations = snapshot.strategicRecommendations
         )
@@ -1512,12 +1639,12 @@ fun buildOfficialSmartReportDocument(
             title = "التقرير الأكاديمي الشامل ومؤشرات التحصيل العلمي",
             schoolName = snapshot.schoolName,
             principalName = snapshot.principalName,
-            academicYear = snapshot.academicYear,
-            issueDate = snapshot.todayIso,
+            academicYear = cleanYear,
+            issueDate = cleanDate,
             executiveSummary = if (hasGrades) {
                 "يحلل هذا التقرير المستوى العلمي للطلبة استناداً إلى (${snapshot.totalGradesRecorded}) درجة مرصودة. بلغ المعدل العام (${snapshot.overallAcademicAveragePercent}%) ونسبة النجاح (${snapshot.overallPassRatePercent}%)، مع وجود (${snapshot.honorStudents.size}) طالباً متفوقاً في لوحة الشرف."
             } else {
-                "يوضح هذا التقرير الموقف الأكاديمي الحالي: لم يتم إدخال درجات الامتحانات في السجل بعد (0 درجة مرصودة)، بينما تم نشر (${snapshot.homeworksCount}) واجباً وجدولة (${snapshot.upcomingExamsCount}) امتحاناً."
+                "يوضح هذا التقرير الموقف الأكاديمي الحالي: السجل الأكاديمي قيد الرصد حالياً (لم تُسجَّل درجات امتحانات بعد)، بينما تم نشر (${snapshot.homeworksCount}) واجباً وجدولة (${snapshot.upcomingExamsCount}) امتحاناً."
             },
             kpiCards = listOf(
                 "الدرجات المرصودة" to "${snapshot.totalGradesRecorded}",
@@ -1526,7 +1653,7 @@ fun buildOfficialSmartReportDocument(
                 "لوحة الشرف" to "${snapshot.honorStudents.size} متفوق"
             ),
             tableTitle = "جدول التحصيل الأكاديمي ونسب النجاح حسب الصفوف",
-            tableHeaders = listOf("الصف الدراسي", "عدد الطلبة", "السجلات المرصودة", "متوسط الدرجات", "نسبة النجاح"),
+            tableHeaders = listOf("الصف الدراسي", "الطلبة", "السجلات", "المعدل", "النجاح"),
             tableRows = snapshot.classStats.map { cs ->
                 listOf(
                     cs.gradeClass,
@@ -1538,13 +1665,23 @@ fun buildOfficialSmartReportDocument(
             },
             chartTitle = "مقارنة متوسط الدرجات بين الصفوف",
             chartBars = snapshot.classStats.map {
-                val pct = if (it.recordedGradesCount > 0) it.averageGradePercent else 0
-                AdvisorChartBarItem(
-                    it.gradeClass,
-                    pct,
-                    if (it.recordedGradesCount > 0) "${it.averageGradePercent}% (نجاح ${it.passRatePercent}%)" else "بانتظار الرصد",
-                    it.recordedGradesCount > 0 && it.averageGradePercent < 65
-                )
+                if (it.recordedGradesCount > 0) {
+                    AdvisorChartBarItem(
+                        label = it.gradeClass,
+                        valuePercent = it.averageGradePercent,
+                        valueDisplay = "${it.averageGradePercent}% (نجاح ${it.passRatePercent}%)",
+                        isWarning = it.averageGradePercent < 65,
+                        isNeutral = false
+                    )
+                } else {
+                    AdvisorChartBarItem(
+                        label = it.gradeClass,
+                        valuePercent = 0,
+                        valueDisplay = "قيد الرصد",
+                        isWarning = false,
+                        isNeutral = true
+                    )
+                }
             },
             findingsAndProblems = snapshot.proactiveProblems,
             officialRecommendations = snapshot.strategicRecommendations
@@ -1555,8 +1692,8 @@ fun buildOfficialSmartReportDocument(
             title = "تقرير تقييم الكادر التدريسي ومؤشرات الإنجاز",
             schoolName = snapshot.schoolName,
             principalName = snapshot.principalName,
-            academicYear = snapshot.academicYear,
-            issueDate = snapshot.todayIso,
+            academicYear = cleanYear,
+            issueDate = cleanDate,
             executiveSummary = "يستعرض التقرير كفاءة الكادر التدريسي الفعلي (${snapshot.totalTeachersCount} معلم/مدرس) بناءً على رصد الحضور، نشر الواجبات، رصد الدرجات، وتقييمات أولياء الأمور الموثقة.",
             kpiCards = listOf(
                 "الكادر التدريسي" to "${snapshot.totalTeachersCount} معلم",
@@ -1565,19 +1702,19 @@ fun buildOfficialSmartReportDocument(
                 "متوسط الالتزام" to "${if (snapshot.teacherStats.isNotEmpty()) snapshot.teacherStats.map { it.commitmentPercent }.average().roundToInt() else 100}%"
             ),
             tableTitle = "جدول تقييم أعضاء الهيئة التدريسية",
-            tableHeaders = listOf("اسم المعلم", "الاختصاص", "الالتزام", "النشاط التفاعلي", "تقييم الأهالي"),
+            tableHeaders = listOf("اسم المعلم", "الاختصاص", "الالتزام", "النشاط", "التقييم"),
             tableRows = snapshot.teacherStats.map { ts ->
                 listOf(
                     ts.teacherName,
                     ts.specialty,
                     "${ts.commitmentPercent}%",
                     "${ts.activityPercent}%",
-                    if (ts.ratingsCount > 0) String.format(Locale.US, "%.1f / 5 (%d)", ts.averageStars, ts.ratingsCount) else "لم يقيّم بعد"
+                    if (ts.ratingsCount > 0) String.format(Locale.US, "%.1f/5", ts.averageStars) else "قيد التقييم"
                 )
             },
             chartTitle = "مؤشر التزام ونشاط الكادر التدريسي",
             chartBars = snapshot.teacherStats.map {
-                AdvisorChartBarItem(it.teacherName, it.commitmentPercent, "التزام ${it.commitmentPercent}% • نشاط ${it.activityPercent}%", it.commitmentPercent < 70)
+                AdvisorChartBarItem(it.teacherName, it.commitmentPercent, "التزام ${it.commitmentPercent}%", it.commitmentPercent < 70, false)
             },
             findingsAndProblems = snapshot.proactiveProblems,
             officialRecommendations = snapshot.strategicRecommendations
@@ -1588,8 +1725,8 @@ fun buildOfficialSmartReportDocument(
             title = "تقرير المشكلات المرصودة والتوصيات الاستباقية",
             schoolName = snapshot.schoolName,
             principalName = snapshot.principalName,
-            academicYear = snapshot.academicYear,
-            issueDate = snapshot.todayIso,
+            academicYear = cleanYear,
+            issueDate = cleanDate,
             executiveSummary = "تقرير تشخيصي استباقي يرصد نقاط الضعف والتحديات اليومية والأكاديمية في (${snapshot.schoolName}) ويقترح خطة عمل تنفيذية لمعالجتها فوراً.",
             kpiCards = listOf(
                 "الحالة العامة" to snapshot.overallHealthLabel,
@@ -1598,22 +1735,20 @@ fun buildOfficialSmartReportDocument(
                 "التوصيات المقترحة" to "${snapshot.strategicRecommendations.size}"
             ),
             tableTitle = "جدول الطلبة ذوي الغياب المتكرر أو الحالات الحرجة",
-            tableHeaders = listOf("اسم الطالب", "الصف والشعبة", "أيام الغياب", "ولي الأمر", "الإجراء المقترح"),
+            tableHeaders = if (snapshot.repeatedAbsenceStudents.isNotEmpty()) listOf("الطالب", "الصف", "الغياب", "ولي الأمر", "الإجراء") else defaultClassHeaders,
             tableRows = if (snapshot.repeatedAbsenceStudents.isNotEmpty()) {
                 snapshot.repeatedAbsenceStudents.map { (stu, absDays) ->
                     listOf(
                         stu.studentName,
-                        "${stu.gradeClass} (${stu.sectionName})",
+                        stu.gradeClass,
                         "$absDays يوم",
                         stu.parentName,
-                        if (absDays >= 4) "استدعاء ولي أمر" else "إرسال تنبيه مواظبة"
+                        if (absDays >= 4) "استدعاء" else "تنبيه"
                     )
                 }
             } else defaultClassRows,
             chartTitle = "مؤشر الانضباط والاستقرار حسب الصفوف",
-            chartBars = snapshot.classStats.map {
-                AdvisorChartBarItem(it.gradeClass, it.attendanceRatePercent, "${it.attendanceRatePercent}%", it.attendanceRatePercent < 85)
-            },
+            chartBars = classAttendanceBars { "${it.attendanceRatePercent}%" },
             findingsAndProblems = snapshot.proactiveProblems,
             officialRecommendations = snapshot.strategicRecommendations
         )
@@ -1623,22 +1758,20 @@ fun buildOfficialSmartReportDocument(
             title = "التقرير التنفيذي الشامل للمدرسة (${snapshot.schoolName})",
             schoolName = snapshot.schoolName,
             principalName = snapshot.principalName,
-            academicYear = snapshot.academicYear,
-            issueDate = snapshot.todayIso,
-            executiveSummary = "التقرير التنفيذي الشامل لمدير المدرسة، يجمع كافة مؤشرات الطلبة (${snapshot.totalStudents})، الكادر التدريسي (${snapshot.totalTeachersCount})، الحضور والغياب (${snapshot.overallAttendanceRatePercent}%)، التحصيل الأكاديمي، الأقساط الدراسية، والنقل المدرسي في وثيقة رسمية واحدة.",
+            academicYear = cleanYear,
+            issueDate = cleanDate,
+            executiveSummary = "التقرير التنفيذي الشامل لمدير المدرسة، يجمع كافة مؤشرات الطلبة (${snapshot.totalStudents})، الكادر التدريسي (${snapshot.totalTeachersCount})، الحضور والغياب ($attDisplayShort)، التحصيل الأكاديمي، الأقساط الدراسية، والنقل المدرسي في وثيقة رسمية واحدة.",
             kpiCards = listOf(
-                "مؤشر المدرسة العام" to "${snapshot.overallSchoolHealthScore}% (${snapshot.overallHealthLabel})",
+                "مؤشر المدرسة" to "${snapshot.overallSchoolHealthScore}%",
                 "الطلبة والكادر" to "${snapshot.totalStudents} طالب • ${snapshot.totalTeachersCount} معلم",
-                "نسبة المواظبة" to "${snapshot.overallAttendanceRatePercent}%",
+                "نسبة المواظبة" to attDisplayShort,
                 "الأقساط الواصلة" to "${String.format(Locale.US, "%,d", snapshot.totalTuitionPaidIqd)} د.ع"
             ),
             tableTitle = "المصفوفة الشاملة لأداء الصفوف الدراسية",
             tableHeaders = defaultClassHeaders,
             tableRows = defaultClassRows,
             chartTitle = "المؤشر الشامل لأداء الصفوف في المدرسة",
-            chartBars = snapshot.classStats.map {
-                AdvisorChartBarItem(it.gradeClass, it.attendanceRatePercent, "مواظبة ${it.attendanceRatePercent}% • طلبة: ${it.totalStudents}", it.attendanceRatePercent < 85)
-            },
+            chartBars = classAttendanceBars { "مواظبة ${it.attendanceRatePercent}% • ${it.totalStudents} طالب" },
             findingsAndProblems = snapshot.proactiveProblems,
             officialRecommendations = snapshot.strategicRecommendations
         )
@@ -1709,10 +1842,10 @@ fun exportOfficialAdvisorReportToPdf(
         canvas.drawText(report.schoolName, rightMargin, 32f, titlePaint)
         canvas.drawText(report.title, rightMargin, 56f, subHeaderPaint)
         canvas.drawText(
-            "المدير: ${report.principalName}  |  العام الدراسي: ${report.academicYear}  |  تاريخ الإصدار: ${report.issueDate}",
+            "المدير: ${report.principalName}  |  العام الدراسي: ${formatAcademicYearClean(report.academicYear)}  |  تاريخ الإصدار: ${formatCleanDate(report.issueDate)}",
             rightMargin,
             76f,
-             bodyPaint.apply { color = android.graphics.Color.WHITE }
+            bodyPaint.apply { color = android.graphics.Color.WHITE }
         )
         bodyPaint.color = android.graphics.Color.parseColor("#1E293B")
 
@@ -2070,7 +2203,8 @@ fun AiSchoolAdvisorScreen(
     ) {
         val cleanTitle = editedTitle.trim().ifBlank { proposal.suggestedTitle }
         val cleanBody = editedBody.trim().ifBlank { proposal.suggestedBody }
-        val nowStamp = SimpleDateFormat("yyyy-MM-dd hh:mm a", Locale("ar")).format(Date())
+        val cleanDateNow = formatCleanDate(ArabicCalendarDateHelper.todayIsoDate())
+        val nowStamp = "$cleanDateNow • ${SimpleDateFormat("hh:mm a", Locale("ar")).format(Date())}"
 
         var successCount = 0
         val failedList = mutableListOf<SmartRecipientTarget>()
@@ -2179,10 +2313,11 @@ fun AiSchoolAdvisorScreen(
                     .navigationBarsPadding()
                     .imePadding()
             ) {
-                // Top Royal Emerald & Gold Wavy Executive Hero Header + 4 Integrated Tabs
+                // Top Royal Emerald & Gold Curved Executive Hero Header + Ticker + 4 Integrated Tabs
                 AdvisorWavyExecutiveHeader(
                     schoolName = snapshot.schoolName,
                     principalName = snapshot.principalName,
+                    academicYear = snapshot.academicYear,
                     healthLabel = snapshot.overallHealthLabel,
                     healthScore = snapshot.overallSchoolHealthScore,
                     selectedTab = selectedTab,
@@ -2197,131 +2332,152 @@ fun AiSchoolAdvisorScreen(
                     onBack = onBack
                 )
 
-                // Main Content Area by Selected Tab
+                // Main Content Area with Smooth AnimatedContent Transitions (Fade + Subtle Horizontal Slide)
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                 ) {
-                when (selectedTab) {
-                    0 -> AdvisorInteractiveChatTab(
-                        snapshot = snapshot,
-                        messages = chatMessages,
-                        userInput = userInputText,
-                        isAnalyzing = isAnalyzingQuery,
-                        onUserInputChange = { userInputText = it },
-                        onSendPrompt = { submitAdvisorQuery(it) },
-                        onNewChat = {
-                            chatMessages = listOf(welcomeMessage)
-                            viewModel.showToastAlert("تم بدء محادثة جديدة", isSuccess = true)
+                    AnimatedContent(
+                        targetState = selectedTab,
+                        transitionSpec = {
+                            val slideDir = if (targetState > initialState) 1 else -1
+                            (fadeIn(animationSpec = tween(240)) +
+                                slideInHorizontally(animationSpec = tween(260)) { fullWidth ->
+                                    (fullWidth / 10) * slideDir
+                                }) togetherWith
+                                (fadeOut(animationSpec = tween(180)) +
+                                    slideOutHorizontally(animationSpec = tween(220)) { fullWidth ->
+                                        -(fullWidth / 10) * slideDir
+                                    })
                         },
-                        onApproveProposal = { msgId, prop, title, body, cat, chan ->
-                            executeApprovedNotificationProposal(msgId, prop, title, body, cat, chan)
-                        },
-                        onCancelProposal = { msgId ->
-                            chatMessages = chatMessages.map { msg ->
-                                if (msg.id == msgId) msg.copy(pendingNotificationProposal = null) else msg
-                            }
-                            viewModel.showToastAlert("تم إلغاء مسودة الإشعار بناءً على توجيه المدير", isSuccess = true)
-                        },
-                        onExportMessagePdf = { msg ->
-                            val customDoc = GeneratedOfficialReportDocument(
-                                kind = OfficialSmartReportKind.COMPREHENSIVE_SCHOOL_REPORT,
-                                title = msg.headline.ifBlank { "تقرير المستشار الإداري الذكي" },
-                                schoolName = snapshot.schoolName,
-                                principalName = snapshot.principalName,
-                                academicYear = snapshot.academicYear,
-                                issueDate = snapshot.todayIso,
-                                executiveSummary = msg.bodyText,
-                                kpiCards = msg.keyMetrics.ifEmpty {
-                                    listOf(
-                                        "إجمالي الطلبة" to "${snapshot.totalStudents}",
-                                        "نسبة الحضور" to "${snapshot.overallAttendanceRatePercent}%",
-                                        "الحالة العامة" to snapshot.overallHealthLabel
+                        label = "advisor_tabs_animated_content"
+                    ) { activeTab ->
+                        when (activeTab) {
+                            0 -> AdvisorInteractiveChatTab(
+                                snapshot = snapshot,
+                                messages = chatMessages,
+                                userInput = userInputText,
+                                isAnalyzing = isAnalyzingQuery,
+                                onUserInputChange = { userInputText = it },
+                                onSendPrompt = { submitAdvisorQuery(it) },
+                                onNewChat = {
+                                    chatMessages = listOf(welcomeMessage)
+                                    viewModel.showToastAlert("تم بدء محادثة جديدة", isSuccess = true)
+                                },
+                                onApproveProposal = { msgId, prop, title, body, cat, chan ->
+                                    executeApprovedNotificationProposal(msgId, prop, title, body, cat, chan)
+                                },
+                                onCancelProposal = { msgId ->
+                                    chatMessages = chatMessages.map { msg ->
+                                        if (msg.id == msgId) msg.copy(pendingNotificationProposal = null) else msg
+                                    }
+                                    viewModel.showToastAlert("تم إلغاء مسودة الإشعار بناءً على توجيه المدير", isSuccess = true)
+                                },
+                                onExportMessagePdf = { msg ->
+                                    val cleanDate = formatCleanDate(snapshot.todayIso)
+                                    val customDoc = GeneratedOfficialReportDocument(
+                                        kind = OfficialSmartReportKind.COMPREHENSIVE_SCHOOL_REPORT,
+                                        title = msg.headline.ifBlank { "تقرير المستشار الإداري الذكي" },
+                                        schoolName = snapshot.schoolName,
+                                        principalName = snapshot.principalName,
+                                        academicYear = formatAcademicYearClean(snapshot.academicYear),
+                                        issueDate = cleanDate,
+                                        executiveSummary = msg.bodyText,
+                                        kpiCards = msg.keyMetrics.ifEmpty {
+                                            listOf(
+                                                "إجمالي الطلبة" to "${snapshot.totalStudents}",
+                                                "الحضور اليوم" to if (snapshot.isAttendanceRecordedToday) "${snapshot.overallAttendanceRatePercent}%" else "لم يُرصد اليوم",
+                                                "الحالة العامة" to snapshot.overallHealthLabel
+                                            )
+                                        },
+                                        tableTitle = msg.tableSection?.title ?: "ملخص الصفوف الدراسية",
+                                        tableHeaders = msg.tableSection?.headers ?: listOf("الصف", "الطلبة", "الحضور"),
+                                        tableRows = msg.tableSection?.rows ?: snapshot.classStats.map {
+                                            listOf(
+                                                it.gradeClass,
+                                                "${it.totalStudents}",
+                                                if (it.isAttendanceRecordedToday) "${it.attendanceRatePercent}%" else "لم يُرصد اليوم"
+                                            )
+                                        },
+                                        chartTitle = msg.chartTitle,
+                                        chartBars = msg.chartBars,
+                                        findingsAndProblems = snapshot.proactiveProblems,
+                                        officialRecommendations = msg.recommendations.ifEmpty { snapshot.strategicRecommendations }
                                     )
+                                    exportOfficialAdvisorReportToPdf(context, customDoc) { ok, statusMsg ->
+                                        viewModel.showToastAlert(statusMsg, isSuccess = ok)
+                                    }
                                 },
-                                tableTitle = msg.tableSection?.title ?: "ملخص الصفوف الدراسية",
-                                tableHeaders = msg.tableSection?.headers ?: listOf("الصف", "الطلبة", "الحضور"),
-                                tableRows = msg.tableSection?.rows ?: snapshot.classStats.map {
-                                    listOf(it.gradeClass, "${it.totalStudents}", "${it.attendanceRatePercent}%")
-                                },
-                                chartTitle = msg.chartTitle,
-                                chartBars = msg.chartBars,
-                                findingsAndProblems = snapshot.proactiveProblems,
-                                officialRecommendations = msg.recommendations.ifEmpty { snapshot.strategicRecommendations }
+                                onCopyMessage = { msgText ->
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    clipboard?.setPrimaryClip(ClipData.newPlainText("إجابة المستشار الذكي", msgText))
+                                    viewModel.showToastAlert("تم نسخ إجابة المستشار الذكي إلى الحافظة", isSuccess = true)
+                                }
                             )
-                            exportOfficialAdvisorReportToPdf(context, customDoc) { ok, statusMsg ->
-                                viewModel.showToastAlert(statusMsg, isSuccess = ok)
-                            }
-                        },
-                        onCopyMessage = { msgText ->
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            clipboard?.setPrimaryClip(ClipData.newPlainText("إجابة المستشار الذكي", msgText))
-                            viewModel.showToastAlert("تم نسخ إجابة المستشار الذكي إلى الحافظة", isSuccess = true)
-                        }
-                    )
 
-                    1 -> AdvisorSmartDashboardIndicatorsTab(
-                        snapshot = snapshot,
-                        onAskFollowUpInChat = { promptText ->
-                            selectedTab = 0
-                            submitAdvisorQuery(promptText)
-                        },
-                        onOpenReportKind = { reportKind ->
-                            selectedReportKind = reportKind
-                            selectedTab = 2
-                        }
-                    )
+                            1 -> AdvisorSmartDashboardIndicatorsTab(
+                                snapshot = snapshot,
+                                onAskFollowUpInChat = { promptText ->
+                                    selectedTab = 0
+                                    submitAdvisorQuery(promptText)
+                                },
+                                onOpenReportKind = { reportKind ->
+                                    selectedReportKind = reportKind
+                                    selectedTab = 2
+                                }
+                            )
 
-                    2 -> AdvisorTenOfficialReportsTab(
-                        snapshot = snapshot,
-                        selectedKind = selectedReportKind,
-                        onSelectKind = { selectedReportKind = it },
-                        onExportReportPdf = { doc ->
-                            exportOfficialAdvisorReportToPdf(context, doc) { ok, statusMsg ->
-                                viewModel.showToastAlert(statusMsg, isSuccess = ok)
-                            }
-                        }
-                    )
+                            2 -> AdvisorTenOfficialReportsTab(
+                                snapshot = snapshot,
+                                selectedKind = selectedReportKind,
+                                onSelectKind = { selectedReportKind = it },
+                                onExportReportPdf = { doc ->
+                                    exportOfficialAdvisorReportToPdf(context, doc) { ok, statusMsg ->
+                                        viewModel.showToastAlert(statusMsg, isSuccess = ok)
+                                    }
+                                }
+                            )
 
-                    3 -> AdvisorSentNotificationsLogTab(
-                        auditLogs = dispatchAuditLogs,
-                        onRetryFailed = { logEntry ->
-                            val targetsToRetry = logEntry.failedRecipients
-                            var retriedCount = 0
-                            targetsToRetry.forEach { target ->
-                                viewModel.pushNotification(
-                                    title = logEntry.messageTitle,
-                                    body = logEntry.messageBody,
-                                    type = NotificationType.REPORT,
-                                    targetStudentId = target.student.id,
-                                    isUrgent = true,
-                                    priority = "high"
-                                )
-                                retriedCount++
-                            }
-                            dispatchAuditLogs = dispatchAuditLogs.map { item ->
-                                if (item.id == logEntry.id) {
-                                    item.copy(
-                                        successCount = item.totalTargeted,
-                                        failedCount = 0,
-                                        failedRecipients = emptyList(),
-                                        statusLabel = "تم التسليم بالكامل (بعد إعادة المحاولة)"
-                                    )
-                                } else item
-                            }
-                            viewModel.showToastAlert("تمت إعادة إرسال الإشعار بنجاح إلى ($retriedCount) مستلم", isSuccess = true)
-                        },
-                        onCreateNewSmartAlert = {
-                            selectedTab = 0
-                            submitAdvisorQuery("أبلغ أولياء أمور الطلبة المتغيبين اليوم")
+                            3 -> AdvisorSentNotificationsLogTab(
+                                auditLogs = dispatchAuditLogs,
+                                onRetryFailed = { logEntry ->
+                                    val targetsToRetry = logEntry.failedRecipients
+                                    var retriedCount = 0
+                                    targetsToRetry.forEach { target ->
+                                        viewModel.pushNotification(
+                                            title = logEntry.messageTitle,
+                                            body = logEntry.messageBody,
+                                            type = NotificationType.REPORT,
+                                            targetStudentId = target.student.id,
+                                            isUrgent = true,
+                                            priority = "high"
+                                        )
+                                        retriedCount++
+                                    }
+                                    dispatchAuditLogs = dispatchAuditLogs.map { item ->
+                                        if (item.id == logEntry.id) {
+                                            item.copy(
+                                                successCount = item.totalTargeted,
+                                                failedCount = 0,
+                                                failedRecipients = emptyList(),
+                                                statusLabel = "تم التسليم بالكامل (بعد إعادة المحاولة)"
+                                            )
+                                        } else item
+                                    }
+                                    viewModel.showToastAlert("تمت إعادة إرسال الإشعار بنجاح إلى ($retriedCount) مستلم", isSuccess = true)
+                                },
+                                onCreateNewSmartAlert = {
+                                    selectedTab = 0
+                                    submitAdvisorQuery("أبلغ أولياء أمور الطلبة المتغيبين اليوم")
+                                }
+                            )
                         }
-                    )
+                    }
                 }
             }
         }
     }
-}
 }
 
 // =========================================================================
@@ -2332,6 +2488,7 @@ fun AiSchoolAdvisorScreen(
 private fun AdvisorWavyExecutiveHeader(
     schoolName: String,
     principalName: String,
+    academicYear: String,
     healthLabel: String,
     healthScore: Int,
     selectedTab: Int,
@@ -2341,18 +2498,30 @@ private fun AdvisorWavyExecutiveHeader(
     onNewChat: () -> Unit,
     onBack: (() -> Unit)?
 ) {
-    val waveShape = remember {
+    val cleanYear = remember(academicYear) { formatAcademicYearClean(academicYear) }
+    val tickerMessages = remember {
+        listOf(
+            "تحليل فوري لبيانات المدرسة",
+            "تقارير رسمية معتمدة PDF",
+            "توجيه إداري وإشعارات ذكية"
+        )
+    }
+    var tickerIndex by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(3200L)
+            tickerIndex = (tickerIndex + 1) % tickerMessages.size
+        }
+    }
+
+    val curveShape = remember {
         GenericShape { size, _ ->
             val w = size.width
             val h = size.height
             moveTo(0f, 0f)
             lineTo(w, 0f)
-            lineTo(w, h - 16f)
-            cubicTo(
-                w * 0.72f, h + 6f,
-                w * 0.28f, h - 26f,
-                0f, h - 8f
-            )
+            lineTo(w, h - 18f)
+            quadraticTo(w * 0.5f, h + 10f, 0f, h - 18f)
             close()
         }
     }
@@ -2360,8 +2529,8 @@ private fun AdvisorWavyExecutiveHeader(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(6.dp, waveShape),
-        shape = waveShape,
+            .shadow(6.dp, curveShape),
+        shape = curveShape,
         color = Color.Transparent
     ) {
         Box(
@@ -2376,68 +2545,139 @@ private fun AdvisorWavyExecutiveHeader(
                         )
                     )
                 )
-                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 16.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // Top Row: Back Button + Neural AI Orb + Full Title + New Chat Button (NO API Settings Button!)
+            // Subtle bottom curved gold hairline accent along the curved edge
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val w = size.width
+                val h = size.height
+                val goldArc = Path().apply {
+                    moveTo(0f, h - 19f)
+                    quadraticTo(w * 0.5f, h + 9f, w, h - 19f)
+                }
+                drawPath(
+                    path = goldArc,
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            Color(0xFFFDE68A).copy(alpha = 0.25f),
+                            Color(0xFFFBBF24).copy(alpha = 0.85f),
+                            Color(0xFFFDE68A).copy(alpha = 0.25f)
+                        )
+                    ),
+                    style = Stroke(width = 2.6f, cap = StrokeCap.Round)
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                // Top Row: Back Button + Emblem + Full Unclipped Title/Subtitle + Trailing Glassy Analytics Widget
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        if (onBack != null) {
-                            Surface(
-                                onClick = onBack,
-                                shape = CircleShape,
-                                color = Color.White.copy(alpha = 0.14f),
-                                border = BorderStroke(1.dp, Color(0xFFFDE68A).copy(alpha = 0.45f)),
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .testTag("ai_advisor_back_btn")
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                        contentDescription = "رجوع",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
+                    if (onBack != null) {
+                        Surface(
+                            onClick = onBack,
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color.White.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, Color(0xFFFDE68A).copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .size(38.dp)
+                                .testTag("ai_advisor_back_btn")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "رجوع",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                         }
+                    }
 
-                        // Interactive Neural AI Orb & Flowing Synaptic Waves
-                        ExecutiveAnalyticsRadarVectorCanvas(
-                            modifier = Modifier.size(42.dp),
-                            isAnalyzing = isAnalyzing
+                    ExecutiveAnalyticsRadarVectorCanvas(
+                        modifier = Modifier.size(42.dp),
+                        isAnalyzing = isAnalyzing
+                    )
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "المستشار الإداري الذكي",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
+                        Text(
+                            text = "$schoolName • $cleanYear • المؤشر العام: $healthScore% ($healthLabel)",
+                            style = MaterialTheme.typography.labelSmall,
+                            lineHeight = 16.sp,
+                            color = Color(0xFFFDE68A),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
 
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "المستشار الإداري الذكي",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White
+                    // Trailing Glassy Analytics Indicator Unit (Left side in RTL)
+                    AdvisorHeaderGlassAnalyticsUnit(
+                        isAnalyzing = isAnalyzing,
+                        modifier = Modifier.size(width = 58.dp, height = 44.dp)
+                    )
+                }
+
+                // Dynamic Crossfade Ticker Strip + New Chat Capsule Action
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color.White.copy(alpha = 0.12f),
+                        border = BorderStroke(0.8.dp, Color(0xFFFDE68A).copy(alpha = 0.32f)),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFFBBF24))
                             )
-                            Text(
-                                text = "$schoolName • المؤشر العام: $healthScore% ($healthLabel)",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFFDE68A),
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Crossfade(
+                                targetState = tickerMessages[tickerIndex],
+                                animationSpec = tween(durationMillis = 420),
+                                label = "advisor_header_ticker_crossfade"
+                            ) { currentTickerText ->
+                                Text(
+                                    text = currentTickerText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFECFDF5),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
 
                     Surface(
                         onClick = onNewChat,
-                        shape = RoundedCornerShape(50),
+                        shape = RoundedCornerShape(14.dp),
                         color = Color(0xFFFBBF24),
                         modifier = Modifier.testTag("ai_advisor_new_chat_top_btn")
                     ) {
@@ -2456,7 +2696,9 @@ private fun AdvisorWavyExecutiveHeader(
                                 text = "محادثة جديدة",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF042F24)
+                                color = Color(0xFF042F24),
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -2515,163 +2757,245 @@ private fun AdvisorWavyExecutiveHeader(
 }
 
 @Composable
+private fun AdvisorHeaderGlassAnalyticsUnit(
+    isAnalyzing: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "header_glass_analytics_unit")
+    val pulsePhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = if (isAnalyzing) 1200 else 2800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "header_data_line_pulse"
+    )
+    val sweepX by infiniteTransition.animateFloat(
+        initialValue = -0.3f,
+        targetValue = 1.3f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = if (isAnalyzing) 1800 else 3800, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "header_glass_sweep"
+    )
+
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = Color.White.copy(alpha = 0.13f),
+        border = BorderStroke(1.dp, Color(0xFFFDE68A).copy(alpha = 0.48f))
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val padX = w * 0.14f
+            val baseY = h * 0.74f
+
+            // Subtle glass highlight
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.16f), Color.Transparent),
+                    startY = 0f,
+                    endY = h * 0.5f
+                )
+            )
+
+            // Calm animated analytical data trend line
+            val p1 = Offset(padX, baseY - h * (0.14f + 0.06f * pulsePhase))
+            val p2 = Offset(w * 0.38f, baseY - h * (0.30f - 0.05f * pulsePhase))
+            val p3 = Offset(w * 0.62f, baseY - h * (0.22f + 0.08f * pulsePhase))
+            val p4 = Offset(w - padX, baseY - h * (0.46f + 0.06f * pulsePhase))
+
+            val linePath = Path().apply {
+                moveTo(p1.x, p1.y)
+                lineTo(p2.x, p2.y)
+                lineTo(p3.x, p3.y)
+                lineTo(p4.x, p4.y)
+            }
+            drawPath(
+                path = linePath,
+                brush = Brush.horizontalGradient(
+                    colors = listOf(Color(0xFFA7F3D0), Color(0xFFFDE68A), Color(0xFFFBBF24))
+                ),
+                style = Stroke(width = 2.4f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+
+            // Quiet baseline & data nodes
+            drawLine(
+                color = Color.White.copy(alpha = 0.25f),
+                start = Offset(padX, baseY + 3f),
+                end = Offset(w - padX, baseY + 3f),
+                strokeWidth = 1.2f,
+                cap = StrokeCap.Round
+            )
+            listOf(p1, p2, p3, p4).forEachIndexed { idx, pt ->
+                val isLast = idx == 3
+                if (isLast) {
+                    drawCircle(
+                        color = Color(0xFFFBBF24).copy(alpha = 0.28f + 0.22f * pulsePhase),
+                        radius = 5.5f + 2.2f * pulsePhase,
+                        center = pt
+                    )
+                }
+                drawCircle(
+                    color = if (isLast) Color(0xFFFDE68A) else Color(0xFFECFDF5),
+                    radius = if (isLast) 3.0f else 2.0f,
+                    center = pt
+                )
+            }
+
+            // Very soft shimmer glaze
+            val sx = w * sweepX
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.14f), Color.Transparent),
+                    start = Offset(sx - w * 0.25f, 0f),
+                    end = Offset(sx + w * 0.25f, h)
+                )
+            )
+        }
+    }
+}
+
+@Composable
 fun ExecutiveAnalyticsRadarVectorCanvas(
     modifier: Modifier = Modifier,
     isAnalyzing: Boolean = false
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "neural_orb_transition")
-    val orbitAngle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
+    val infiniteTransition = rememberInfiniteTransition(label = "executive_compass_emblem")
+    val haloPulse by infiniteTransition.animateFloat(
+        initialValue = 0.88f,
+        targetValue = 1.06f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (isAnalyzing) 2200 else 5600, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "neural_orbit_angle"
-    )
-    val synapticPulse by infiniteTransition.animateFloat(
-        initialValue = 0.72f,
-        targetValue = 1.18f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (isAnalyzing) 650 else 1600, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = if (isAnalyzing) 1100 else 2800, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "neural_synaptic_pulse"
+        label = "compass_halo_pulse"
     )
-    val wavePhase by infiniteTransition.animateFloat(
-        initialValue = -1f,
-        targetValue = 1f,
+    val needleTilt by infiniteTransition.animateFloat(
+        initialValue = -6f,
+        targetValue = 6f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (isAnalyzing) 900 else 2400, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = if (isAnalyzing) 1200 else 3200, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "neural_wave_phase"
+        label = "compass_needle_tilt"
     )
 
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val cx = w / 2f
-        val cy = h / 2f
-        val radius = (w.coerceAtMost(h) / 2f) * 0.92f
-
-        // 1. Deep Emerald & Midnight Neural Sphere Base
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    Color(0xFF059669),
-                    Color(0xFF065F46),
-                    Color(0xFF022C22)
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, Color(0xFFFDE68A).copy(alpha = 0.58f)),
+        shadowElevation = 2.dp
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color(0xFF047857),
+                            Color(0xFF059669),
+                            Color(0xFF10B981)
+                        )
+                    )
                 ),
-                center = Offset(cx, cy),
-                radius = radius
-            ),
-            radius = radius,
-            center = Offset(cx, cy)
-        )
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                val cx = w / 2f
+                val cy = h / 2f
+                val unit = minOf(w, h)
+                val ringR = unit * 0.34f
 
-        // 2. Outer Royal Gold Ring & Inner Cyan Orbital Ring
-        drawCircle(
-            brush = Brush.sweepGradient(
-                colors = listOf(
-                    Color(0xFFFBBF24),
-                    Color(0xFF34D399),
-                    Color(0xFFFDE68A),
-                    Color(0xFFFBBF24)
-                ),
-                center = Offset(cx, cy)
-            ),
-            radius = radius,
-            center = Offset(cx, cy),
-            style = Stroke(width = 2.4f)
-        )
-        drawCircle(
-            color = Color(0xFF2DD4BF).copy(alpha = 0.42f),
-            radius = radius * 0.74f,
-            center = Offset(cx, cy),
-            style = Stroke(width = 1.3f)
-        )
-
-        // 3. Flowing Synaptic Waves (Smooth Path.cubicTo Curves — NO Vertical Bars!)
-        val waveAmplitude = radius * 0.34f * wavePhase
-        val primaryWavePath = Path().apply {
-            moveTo(cx - radius * 0.76f, cy)
-            cubicTo(
-                cx - radius * 0.36f, cy - waveAmplitude * 1.35f,
-                cx + radius * 0.36f, cy + waveAmplitude * 1.35f,
-                cx + radius * 0.76f, cy
-            )
-        }
-        drawPath(
-            path = primaryWavePath,
-            brush = Brush.horizontalGradient(
-                colors = listOf(
-                    Color(0xFF2DD4BF),
-                    Color(0xFFFDE68A),
-                    Color(0xFF34D399)
+                // Top glassy sheen
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color.White.copy(alpha = 0.24f), Color.Transparent),
+                        startY = 0f,
+                        endY = h * 0.5f
+                    ),
+                    cornerRadius = CornerRadius(unit * 0.28f, unit * 0.28f)
                 )
-            ),
-            style = Stroke(width = 2.5f, cap = StrokeCap.Round)
-        )
 
-        val secondaryWavePath = Path().apply {
-            moveTo(cx - radius * 0.72f, cy + radius * 0.14f)
-            cubicTo(
-                cx - radius * 0.28f, cy + waveAmplitude * 1.15f,
-                cx + radius * 0.28f, cy - waveAmplitude * 1.15f,
-                cx + radius * 0.72f, cy - radius * 0.14f
-            )
-        }
-        drawPath(
-            path = secondaryWavePath,
-            brush = Brush.horizontalGradient(
-                colors = listOf(
-                    Color(0xFFFBBF24).copy(alpha = 0.88f),
-                    Color(0xFF6EE7B7),
-                    Color(0xFFFBBF24).copy(alpha = 0.88f)
+                // Calm outer emerald-gold halo pulse (no black neon orb)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFFFDE68A).copy(alpha = 0.26f),
+                            Color(0xFFA7F3D0).copy(alpha = 0.10f),
+                            Color.Transparent
+                        ),
+                        center = Offset(cx, cy),
+                        radius = ringR * 1.32f * haloPulse
+                    ),
+                    radius = ringR * 1.32f * haloPulse,
+                    center = Offset(cx, cy)
                 )
-            ),
-            style = Stroke(width = 1.9f, cap = StrokeCap.Round)
-        )
 
-        // 4. Pulsing Central Neural Core
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    Color(0xFFFDE68A).copy(alpha = 0.95f),
-                    Color(0xFF34D399).copy(alpha = 0.55f),
-                    Color.Transparent
-                ),
-                center = Offset(cx, cy),
-                radius = radius * 0.36f * synapticPulse
-            ),
-            radius = radius * 0.36f * synapticPulse,
-            center = Offset(cx, cy)
-        )
-        drawCircle(
-            color = Color(0xFFFFFBEB),
-            radius = (radius * 0.13f * synapticPulse).coerceAtLeast(2.5f),
-            center = Offset(cx, cy)
-        )
+                // Crisp geometric decision compass ring
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.90f),
+                    radius = ringR,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = (unit * 0.052f).coerceAtLeast(1.5f))
+                )
 
-        // 5. Orbiting Neural Nodes on Counter-Rotating Synaptic Paths
-        val rad1 = Math.toRadians(orbitAngle.toDouble())
-        val node1X = cx + (radius * 0.74f * cos(rad1)).toFloat()
-        val node1Y = cy + (radius * 0.74f * sin(rad1)).toFloat()
-        drawCircle(
-            color = Color(0xFFFDE68A),
-            radius = 3.2f,
-            center = Offset(node1X, node1Y)
-        )
+                // 4 subtle cardinal precision ticks
+                val tickOuter = ringR * 1.02f
+                val tickInner = ringR * 0.78f
+                val tickStroke = (unit * 0.042f).coerceAtLeast(1.2f)
+                listOf(0.0, 90.0, 180.0, 270.0).forEach { deg ->
+                    val rad = Math.toRadians(deg)
+                    drawLine(
+                        color = Color(0xFFFDE68A).copy(alpha = 0.92f),
+                        start = Offset(cx + (tickInner * cos(rad)).toFloat(), cy + (tickInner * sin(rad)).toFloat()),
+                        end = Offset(cx + (tickOuter * cos(rad)).toFloat(), cy + (tickOuter * sin(rad)).toFloat()),
+                        strokeWidth = tickStroke,
+                        cap = StrokeCap.Round
+                    )
+                }
 
-        val rad2 = Math.toRadians((360f - orbitAngle).toDouble())
-        val node2X = cx + (radius * 0.52f * cos(rad2)).toFloat()
-        val node2Y = cy + (radius * 0.52f * sin(rad2)).toFloat()
-        drawCircle(
-            color = Color(0xFF2DD4BF),
-            radius = 2.6f,
-            center = Offset(node2X, node2Y)
-        )
+                // Clean geometric executive compass diamond needle (emerald & gold)
+                val angleRad = Math.toRadians((-45f + needleTilt).toDouble())
+                val perpRad = angleRad + Math.PI / 2.0
+                val tipLen = ringR * 0.68f
+                val sideLen = ringR * 0.22f
+
+                val northTip = Offset(cx + (tipLen * cos(angleRad)).toFloat(), cy + (tipLen * sin(angleRad)).toFloat())
+                val southTip = Offset(cx - (tipLen * cos(angleRad)).toFloat(), cy - (tipLen * sin(angleRad)).toFloat())
+                val leftWing = Offset(cx + (sideLen * cos(perpRad)).toFloat(), cy + (sideLen * sin(perpRad)).toFloat())
+                val rightWing = Offset(cx - (sideLen * cos(perpRad)).toFloat(), cy - (sideLen * sin(perpRad)).toFloat())
+
+                val northHalf = Path().apply {
+                    moveTo(northTip.x, northTip.y)
+                    lineTo(leftWing.x, leftWing.y)
+                    lineTo(rightWing.x, rightWing.y)
+                    close()
+                }
+                drawPath(path = northHalf, color = Color(0xFFFBBF24))
+
+                val southHalf = Path().apply {
+                    moveTo(southTip.x, southTip.y)
+                    lineTo(leftWing.x, leftWing.y)
+                    lineTo(rightWing.x, rightWing.y)
+                    close()
+                }
+                drawPath(path = southHalf, color = Color(0xFFECFDF5).copy(alpha = 0.95f))
+
+                // Center pivot pin
+                drawCircle(
+                    color = Color(0xFF042F24),
+                    radius = (unit * 0.055f).coerceAtLeast(1.8f),
+                    center = Offset(cx, cy)
+                )
+            }
+        }
     }
 }
 
@@ -2843,57 +3167,95 @@ private fun AdvisorInteractiveChatTab(
             }
         }
 
-        // Bottom Input Bar
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            shadowElevation = 10.dp,
-            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = userInput,
-                    onValueChange = onUserInputChange,
-                    placeholder = {
-                        Text(
-                            text = "اسأل المستشار الذكي أو اكتب أمر إشعار (مثال: أرسل تنبيهاً إلى الطالب رسلان بسبب تكرار غيابه)...",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("ai_advisor_chat_input"),
-                    shape = RoundedCornerShape(18.dp),
-                    maxLines = 3
-                )
+        // Floating Capsule Bottom Input Bar with Spring-Bouncing Emerald "تحليل" Button
+        val sendInteractionSource = remember { MutableInteractionSource() }
+        val isSendPressed by sendInteractionSource.collectIsPressedAsState()
+        val sendButtonScale by animateFloatAsState(
+            targetValue = if (isSendPressed) 0.92f else 1f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMedium
+            ),
+            label = "advisor_send_spring_scale"
+        )
 
-                Button(
-                    onClick = { onSendPrompt(userInput) },
-                    enabled = userInput.isNotBlank() && !isAnalyzing,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF059669),
-                        contentColor = Color.White
-                    ),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                    modifier = Modifier.testTag("ai_advisor_send_btn")
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(22.dp),
+                shadowElevation = 6.dp,
+                border = BorderStroke(1.dp, Color(0xFF059669).copy(alpha = 0.25f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = "إرسال",
-                        modifier = Modifier.size(18.dp)
+                    OutlinedTextField(
+                        value = userInput,
+                        onValueChange = onUserInputChange,
+                        placeholder = {
+                            Text(
+                                text = "اسأل المستشار الذكي أو اكتب أمر إشعار...",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF64748B),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color.Transparent,
+                            unfocusedBorderColor = Color.Transparent,
+                            focusedContainerColor = Color(0xFFF8FAFC),
+                            unfocusedContainerColor = Color(0xFFF8FAFC)
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("ai_advisor_chat_input"),
+                        shape = RoundedCornerShape(18.dp),
+                        maxLines = 3
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "تحليل",
-                        fontWeight = FontWeight.ExtraBold
-                    )
+
+                    Button(
+                        onClick = { onSendPrompt(userInput) },
+                        enabled = userInput.isNotBlank() && !isAnalyzing,
+                        interactionSource = sendInteractionSource,
+                        shape = RoundedCornerShape(18.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF059669),
+                            contentColor = Color.White,
+                            disabledContainerColor = Color(0xFF059669).copy(alpha = 0.45f),
+                            disabledContentColor = Color.White.copy(alpha = 0.85f)
+                        ),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .graphicsLayer {
+                                scaleX = sendButtonScale
+                                scaleY = sendButtonScale
+                            }
+                            .testTag("ai_advisor_send_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = "تحليل",
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "تحليل",
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
         }
@@ -2920,7 +3282,7 @@ private fun AdvisorChatMessageCard(
             horizontalArrangement = Arrangement.Start
         ) {
             Surface(
-                shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 4.dp),
+                shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 6.dp),
                 color = Color(0xFF065F46),
                 shadowElevation = 2.dp,
                 modifier = Modifier.widthIn(max = 340.dp)
@@ -2931,19 +3293,24 @@ private fun AdvisorChatMessageCard(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = message.senderTitle,
                             style = MaterialTheme.typography.labelSmall,
                             color = Color(0xFFFDE68A),
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
                         Text(
                             text = message.timestamp,
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.75f)
+                            color = Color.White.copy(alpha = 0.8f),
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                     Text(
@@ -2956,64 +3323,101 @@ private fun AdvisorChatMessageCard(
             }
         }
     } else {
-        Card(
+        // Polished White/Mint Glass Card with Soft Shadow & Thin Emerald Start-Edge Accent Bar (Right Edge in RTL)
+        Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.2.dp, Color(0xFF059669).copy(alpha = 0.35f)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+            shape = RoundedCornerShape(18.dp),
+            color = Color.White,
+            shadowElevation = 3.dp,
+            border = BorderStroke(0.8.dp, Color(0xFFD1FAE5))
         ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
             ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                // Thin Emerald Start-Edge Accent Strip (appears on the right in RTL)
+                Box(
+                    modifier = Modifier
+                        .width(4.dp)
+                        .fillMaxHeight()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color(0xFF059669),
+                                    Color(0xFF10B981),
+                                    Color(0xFFFBBF24)
+                                )
+                            )
+                        )
+                )
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color(0xFFF7FEFB),
+                                    Color.White
+                                )
+                            )
+                        )
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    // Header (with non-wrapping timestamp pill!)
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = Color(0xFF042F24),
-                            modifier = Modifier.size(32.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Filled.Insights,
-                                    contentDescription = null,
-                                    tint = Color(0xFFFBBF24),
-                                    modifier = Modifier.size(18.dp)
+                            ExecutiveAnalyticsRadarVectorCanvas(
+                                modifier = Modifier.size(34.dp),
+                                isAnalyzing = false
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = message.senderTitle,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFF042F24),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
+                                if (message.headline.isNotBlank()) {
+                                    Text(
+                                        text = message.headline,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF059669),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
-                        Column {
+
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = Color(0xFFECFDF5)
+                        ) {
                             Text(
-                                text = message.senderTitle,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF042F24)
+                                text = message.timestamp,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF065F46),
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
-                            if (message.headline.isNotBlank()) {
-                                Text(
-                                    text = message.headline,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF059669)
-                                )
-                            }
                         }
                     }
-                    Text(
-                        text = message.timestamp,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
 
                 // Key Metrics Pills
                 if (message.keyMetrics.isNotEmpty()) {
@@ -3177,6 +3581,7 @@ private fun AdvisorChatMessageCard(
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold
                         )
+                    }
                     }
                 }
             }
@@ -3464,18 +3869,59 @@ private fun AdvisorStructuredTableView(table: AdvisorTableSection) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(if (rIdx % 2 == 0) Color.White else Color(0xFFF8FAFC))
-                        .padding(horizontal = 8.dp, vertical = 7.dp),
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     row.forEachIndexed { cIdx, cell ->
-                        Text(
-                            text = cell,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (cIdx == 0) FontWeight.Bold else FontWeight.Medium,
-                            color = Color(0xFF1E293B),
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.weight(1f)
-                        )
+                        val isNeutralBadge = cell == "قيد الرصد" || cell == "لم يُرصد اليوم" || cell == "قيد التقييم"
+                        val isPercentBadge = cell.endsWith("%") && cell.length <= 5
+                        val isStatusBadge = cell == "متميز" || cell == "جيد" || cell == "دعم" || cell == "استدعاء" || cell == "تنبيه"
+                        if (isNeutralBadge || isPercentBadge || isStatusBadge) {
+                            val badgeBg = when {
+                                isNeutralBadge -> Color(0xFFF1F5F9)
+                                cell == "دعم" || cell == "استدعاء" -> Color(0xFFFEF2F2)
+                                cell == "تنبيه" -> Color(0xFFFFFBEB)
+                                else -> Color(0xFFECFDF5)
+                            }
+                            val badgeFg = when {
+                                isNeutralBadge -> Color(0xFF475569)
+                                cell == "دعم" || cell == "استدعاء" -> DangerRed
+                                cell == "تنبيه" -> Color(0xFFB45309)
+                                else -> Color(0xFF065F46)
+                            }
+                            Box(
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = badgeBg
+                                ) {
+                                    Text(
+                                        text = cell,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        fontWeight = FontWeight.Bold,
+                                        color = badgeFg,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = cell,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (cIdx == 0) FontWeight.Bold else FontWeight.Medium,
+                                color = Color(0xFF1E293B),
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }
@@ -3489,14 +3935,15 @@ private fun AdvisorCanvasBarChartCard(
     bars: List<AdvisorChartBarItem>
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFA7F3D0)),
+        shadowElevation = 2.dp,
+        border = BorderStroke(0.8.dp, Color(0xFFD1FAE5)),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -3517,23 +3964,47 @@ private fun AdvisorCanvasBarChartCard(
             }
 
             bars.forEach { item ->
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = item.label,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1E293B)
+                            color = Color(0xFF1E293B),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
-                        Text(
-                            text = item.valueDisplay,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = if (item.isWarning) DangerRed else Color(0xFF065F46)
-                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        if (item.isNeutral) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = Color(0xFFF1F5F9)
+                            ) {
+                                Text(
+                                    text = item.valueDisplay,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF475569),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = item.valueDisplay,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (item.isWarning) DangerRed else Color(0xFF065F46),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                     Canvas(
                         modifier = Modifier
@@ -3543,24 +4014,26 @@ private fun AdvisorCanvasBarChartCard(
                         val trackW = size.width
                         val trackH = size.height
                         drawRoundRect(
-                            color = Color(0xFFE2E8F0),
+                            color = if (item.isNeutral) Color(0xFFF1F5F9) else Color(0xFFE2E8F0),
                             size = Size(trackW, trackH),
                             cornerRadius = CornerRadius(12f, 12f)
                         )
-                        val fillRatio = (item.valuePercent.coerceIn(0, 100) / 100f)
-                        val fillW = (trackW * fillRatio).coerceAtLeast(if (item.valuePercent > 0) 8f else 0f)
-                        if (fillW > 0f) {
-                            drawRoundRect(
-                                brush = Brush.horizontalGradient(
-                                    colors = if (item.isWarning) {
-                                        listOf(Color(0xFFEF4444), Color(0xFFD97706))
-                                    } else {
-                                        listOf(Color(0xFF059669), Color(0xFF10B981))
-                                    }
-                                ),
-                                size = Size(fillW, trackH),
-                                cornerRadius = CornerRadius(12f, 12f)
-                            )
+                        if (!item.isNeutral) {
+                            val fillRatio = (item.valuePercent.coerceIn(0, 100) / 100f)
+                            val fillW = (trackW * fillRatio).coerceAtLeast(if (item.valuePercent > 0) 8f else 0f)
+                            if (fillW > 0f) {
+                                drawRoundRect(
+                                    brush = Brush.horizontalGradient(
+                                        colors = if (item.isWarning) {
+                                            listOf(Color(0xFFEF4444), Color(0xFFD97706))
+                                        } else {
+                                            listOf(Color(0xFF059669), Color(0xFF10B981))
+                                        }
+                                    ),
+                                    size = Size(fillW, trackH),
+                                    cornerRadius = CornerRadius(12f, 12f)
+                                )
+                            }
                         }
                     }
                 }
@@ -3610,7 +4083,7 @@ private fun AdvisorSmartDashboardIndicatorsTab(
                                 color = Color.White
                             )
                             Text(
-                                text = "${snapshot.schoolName} • العام الدراسي ${snapshot.academicYear}",
+                                text = "${snapshot.schoolName} • العام الدراسي ${formatAcademicYearClean(snapshot.academicYear)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFFFDE68A)
                             )
@@ -3635,7 +4108,7 @@ private fun AdvisorSmartDashboardIndicatorsTab(
                     ) {
                         ExecutiveKpiMiniBox(
                             title = "نسبة الحضور",
-                            value = "${snapshot.overallAttendanceRatePercent}%",
+                            value = if (snapshot.isAttendanceRecordedToday) "${snapshot.overallAttendanceRatePercent}%" else "لم يُرصد اليوم",
                             subtitle = "حاضر: ${snapshot.presentTodayCount} | غائب: ${snapshot.absentTodayCount}",
                             modifier = Modifier.weight(1f)
                         )
@@ -3656,18 +4129,29 @@ private fun AdvisorSmartDashboardIndicatorsTab(
             }
         }
 
-        // Class Attendance & Performance Chart
+        // Class Attendance & Performance Chart (Neutral calm display when not recorded today)
         if (snapshot.classStats.isNotEmpty()) {
             item {
                 AdvisorCanvasBarChartCard(
                     title = "مؤشر المواظبة والانضباط اليومي حسب الصفوف الدراسية",
                     bars = snapshot.classStats.map { cs ->
-                        AdvisorChartBarItem(
-                            label = cs.gradeClass,
-                            valuePercent = cs.attendanceRatePercent,
-                            valueDisplay = "${cs.attendanceRatePercent}% (حاضر ${cs.presentToday}/${cs.totalStudents})",
-                            isWarning = cs.attendanceRatePercent < 85
-                        )
+                        if (cs.isAttendanceRecordedToday) {
+                            AdvisorChartBarItem(
+                                label = cs.gradeClass,
+                                valuePercent = cs.attendanceRatePercent,
+                                valueDisplay = "${cs.attendanceRatePercent}% (حاضر ${cs.presentToday}/${cs.totalStudents})",
+                                isWarning = cs.attendanceRatePercent < 85,
+                                isNeutral = false
+                            )
+                        } else {
+                            AdvisorChartBarItem(
+                                label = cs.gradeClass,
+                                valuePercent = 0,
+                                valueDisplay = "لم يُرصد اليوم",
+                                isWarning = false,
+                                isNeutral = true
+                            )
+                        }
                     }
                 )
             }
@@ -3989,7 +4473,7 @@ private fun AdvisorTenOfficialReportsTab(
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Text(
-                                text = "${activeDocument.schoolName} • المدير: ${activeDocument.principalName} • التاريخ: ${activeDocument.issueDate}",
+                                text = "${activeDocument.schoolName} • المدير: ${activeDocument.principalName} • التاريخ: ${formatCleanDate(activeDocument.issueDate)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFFFDE68A),
                                 modifier = Modifier.fillMaxWidth()
@@ -4020,30 +4504,56 @@ private fun AdvisorTenOfficialReportsTab(
                         }
                     }
 
-                    // KPI Row
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    // Uniform 2x2 KPI Grid (Zero text clipping, fixed uniform card height)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        activeDocument.kpiCards.forEach { (k, v) ->
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = Color(0xFFECFDF5),
-                                border = BorderStroke(1.dp, Color(0xFFA7F3D0))
+                        activeDocument.kpiCards.chunked(2).forEach { pairRow ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text(text = k, style = MaterialTheme.typography.labelSmall, color = Color(0xFF065F46))
-                                    Text(
-                                        text = v,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color(0xFF042F24)
-                                    )
+                                pairRow.forEach { (k, v) ->
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = Color(0xFFECFDF5),
+                                        border = BorderStroke(0.9.dp, Color(0xFFA7F3D0)),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(76.dp)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center
+                                        ) {
+                                            Text(
+                                                text = k,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color(0xFF065F46),
+                                                fontWeight = FontWeight.SemiBold,
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Text(
+                                                text = v,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color(0xFF042F24),
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                                if (pairRow.size == 1) {
+                                    Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
                         }
@@ -4124,42 +4634,84 @@ private fun AdvisorSentNotificationsLogTab(
         contentPadding = PaddingValues(vertical = 12.dp)
     ) {
         item {
-            Card(
+            Surface(
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF042F24)),
+                color = Color.Transparent,
+                shadowElevation = 4.dp,
+                border = BorderStroke(0.9.dp, Color(0xFFFDE68A).copy(alpha = 0.4f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    Color(0xFF042F24),
+                                    Color(0xFF065F46),
+                                    Color(0xFF059669)
+                                )
+                            )
+                        )
+                        .padding(16.dp)
                 ) {
-                    Text(
-                        text = "سجل الإشعارات والتبليغات الذكية المعتمدة",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Text(
-                        text = "توثيق كامل للمرسل، المستلمين، وقت الإرسال، القناة، وحالة التسليم الفعلي",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFFDE68A),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Button(
-                        onClick = onCreateNewSmartAlert,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFFFBBF24),
-                            contentColor = Color(0xFF042F24)
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(imageVector = Icons.Filled.AddAlert, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("إرسال تنبيه ذكي جديد", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color.White.copy(alpha = 0.14f),
+                                border = BorderStroke(0.8.dp, Color(0xFFFDE68A).copy(alpha = 0.45f)),
+                                modifier = Modifier.size(42.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Filled.NotificationsActive,
+                                        contentDescription = null,
+                                        tint = Color(0xFFFDE68A),
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "سجل الإشعارات والتبليغات الذكية المعتمدة",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = "توثيق كامل للمرسل، المستلمين، وقت الإرسال، القناة، وحالة التسليم الفعلي",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFFFDE68A)
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = onCreateNewSmartAlert,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFFFBBF24),
+                                contentColor = Color(0xFF042F24)
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("advisor_create_new_smart_alert_btn")
+                        ) {
+                            Icon(imageVector = Icons.Filled.AddAlert, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("إرسال تنبيه ذكي جديد", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold)
+                        }
                     }
                 }
             }
@@ -4169,21 +4721,38 @@ private fun AdvisorSentNotificationsLogTab(
             item {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                    color = Color.White,
+                    shadowElevation = 3.dp,
+                    border = BorderStroke(0.8.dp, Color(0xFFD1FAE5)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        modifier = Modifier.padding(24.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(Color(0xFFF7FEFB), Color.White)
+                                )
+                            )
+                            .padding(horizontal = 24.dp, vertical = 28.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.MarkEmailRead,
-                            contentDescription = null,
-                            tint = Color(0xFF059669),
-                            modifier = Modifier.size(40.dp)
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = Color(0xFFECFDF5),
+                            border = BorderStroke(0.8.dp, Color(0xFFA7F3D0)),
+                            modifier = Modifier.size(58.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.MarkEmailRead,
+                                    contentDescription = "سجل الإشعارات فارغ",
+                                    tint = Color(0xFF059669),
+                                    modifier = Modifier.size(30.dp)
+                                )
+                            }
+                        }
                         Text(
                             text = "لا توجد إشعارات مرسلة من المستشار الذكي في هذه الجلسة بعد",
                             style = MaterialTheme.typography.titleSmall,
@@ -4195,6 +4764,7 @@ private fun AdvisorSentNotificationsLogTab(
                             text = "اطلب من المستشار في تبويب المحادثة إرسال تنبيه (مثل: أبلغ أولياء أمور الطلبة المتغيبين اليوم) ثم اعتمد الإرسال ليظهر السجل التفصيلي هنا.",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFF64748B),
+                            lineHeight = 20.sp,
                             textAlign = TextAlign.Center
                         )
                     }
@@ -4202,10 +4772,11 @@ private fun AdvisorSentNotificationsLogTab(
             }
         } else {
             items(auditLogs, key = { it.id }) { log ->
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, Color(0xFFA7F3D0)),
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color.White,
+                    shadowElevation = 2.dp,
+                    border = BorderStroke(0.8.dp, Color(0xFFD1FAE5)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
