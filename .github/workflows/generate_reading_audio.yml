@@ -299,8 +299,8 @@ jobs:
           seen_texts = set()
 
           # 1) الأولوية القصوى: ملف الفهرس الصوتي المركزي OasisSpokenCatalog.kt
-          for kt_file in kt_files:
-              if kt_file.name == "OasisSpokenCatalog.kt":
+                    for kt_file in Path(".").rglob("*.kt"):
+              if kt_file.name in ("OasisSpokenCatalog.kt", "MathOasisSpokenCatalog.kt"):
                   content = kt_file.read_text(encoding="utf-8", errors="ignore")
                   content = re.sub(r"//.*", "", content)
                   content = re.sub(r"/\*[\s\S]*?\*/", "", content)
