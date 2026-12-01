@@ -450,7 +450,7 @@ jobs:
                   stats["custom"] += 1
                   continue
 
-              if not FORCE and target.exists() and target.stat().st_size > 400 and done_map.get(fname) == CURRENT_SIG:
+              if not FORCE and target.exists() and target.stat().st_size > 400:
                   stats["skipped"] += 1
                   continue
 
