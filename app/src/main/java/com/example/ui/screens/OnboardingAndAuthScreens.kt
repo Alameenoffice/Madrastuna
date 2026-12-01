@@ -56,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -97,7 +98,8 @@ data class OnboardingSlideData(
     val badgeIcon: ImageVector,
     val title: String,
     val description: String,
-    val highlights: List<String>
+    val highlights: List<String>,
+    val useMath3DBadgeIcon: Boolean = false
 )
 
 @Composable
@@ -121,6 +123,18 @@ fun OnboardingScreen(
                     "نطق صوتي واضح للتقطيع والكلمات والأناشيد يعمل بدون إنترنت",
                     "ألعاب تعليمية، تدريب على الكتابة، ودوري أبطال القراءة لكل صف"
                 )
+            ),
+            OnboardingSlideData(
+                badge = "ميزة تعليمية تفاعلية",
+                badgeIcon = Icons.Filled.Calculate,
+                title = "واحة الرياضيات الذكية",
+                description = "رحلة بصرية وتفاعلية ممتعة لتأسيس الأرقام والحساب والمنطق الرياضي بأسلوب لعبي يناسب طلبتنا.",
+                highlights = listOf(
+                    "أربع جزر تفاعلية متدرّجة لكتابة الأرقام والجمع والطرح والميزان والأنماط",
+                    "نطق صوتي واضح بصوت المعلمة ومؤثرات ألعاب حقيقية تعمل بدون إنترنت",
+                    "نجوم حقيقية محفوظة تتوحّد مع واحة القراءة في دوري أبطال الصف"
+                ),
+                useMath3DBadgeIcon = true
             ),
             OnboardingSlideData(
                 badge = "بيئة تعليمية متكاملة",
@@ -376,11 +390,15 @@ fun OnboardingScreen(
                                     size = stageDiameter,
                                     isDarkMode = isDarkMode
                                 )
-                                1 -> OnboardingUnifiedEcosystemStage(
+                                1 -> OnboardingMathOasisStage(
                                     size = stageDiameter,
                                     isDarkMode = isDarkMode
                                 )
-                                2 -> OnboardingSmartTrackingStage(
+                                2 -> OnboardingUnifiedEcosystemStage(
+                                    size = stageDiameter,
+                                    isDarkMode = isDarkMode
+                                )
+                                3 -> OnboardingSmartTrackingStage(
                                     size = stageDiameter,
                                     isDarkMode = isDarkMode
                                 )
@@ -425,16 +443,22 @@ fun OnboardingScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Icon(
-                                        imageVector = slide.badgeIcon,
-                                        contentDescription = null,
-                                        tint = if (isDarkMode) Color(0xFFFDE68A) else Color(0xFF047857),
-                                        modifier = Modifier.size(14.dp)
-                                    )
+                                    if (slide.useMath3DBadgeIcon) {
+                                        OnboardingMathBadgeMini3DIcon()
+                                    } else {
+                                        Icon(
+                                            imageVector = slide.badgeIcon,
+                                            contentDescription = null,
+                                            tint = if (isDarkMode) Color(0xFFFDE68A) else Color(0xFF047857),
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
                                     Text(
                                         text = slide.badge,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.ExtraBold,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        ),
                                         color = if (isDarkMode) Color(0xFFFDE68A) else Color(0xFF065F46),
                                         maxLines = 1,
                                         softWrap = false
@@ -1018,15 +1042,35 @@ private fun OnboardingReadingOasisStage(
         ),
         label = "oasis_ring_alpha"
     )
+    val faseehFloatY by ringTransition.animateFloat(
+        initialValue = -3.5f,
+        targetValue = 3.5f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "oasis_faseeh_float_y"
+    )
+    val sheenProgress by ringTransition.animateFloat(
+        initialValue = -0.45f,
+        targetValue = 1.45f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3600, delayMillis = 1000, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "oasis_stage_sheen"
+    )
 
     OnboardingGlassStageFrame(
         size = size,
         isDarkMode = isDarkMode,
         testTagName = "onboarding_stage_reading_oasis"
     ) {
-        // حلقة مدارية هندسية رقيقة وهادئة خلف فصيح (بدون أي نجمات متناثرة)
+        // حلقة مدارية هندسية رقيقة وهادئة + لمعان قطري لطيف خلف فصيح
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val c = Offset(this.size.width * 0.50f, this.size.height * 0.44f)
+            val w = this.size.width
+            val h = this.size.height
+            val c = Offset(w * 0.50f, h * 0.44f)
             val r = this.size.minDimension * 0.37f
             drawCircle(
                 color = Color(0xFF6EE7B7).copy(alpha = ringAlpha * 0.65f),
@@ -1040,6 +1084,21 @@ private fun OnboardingReadingOasisStage(
                 center = c,
                 style = Stroke(width = 1.dp.toPx())
             )
+            val sweepX = w * sheenProgress
+            drawLine(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color.White.copy(alpha = 0.13f),
+                        Color.Transparent
+                    ),
+                    start = Offset(sweepX - w * 0.20f, 0f),
+                    end = Offset(sweepX + w * 0.20f, h)
+                ),
+                start = Offset(sweepX - w * 0.15f, -h * 0.1f),
+                end = Offset(sweepX + w * 0.15f, h * 1.1f),
+                strokeWidth = w * 0.20f
+            )
         }
 
         Column(
@@ -1050,7 +1109,11 @@ private fun OnboardingReadingOasisStage(
             verticalArrangement = Arrangement.Center
         ) {
             ReadingMascotCanvas(
-                modifier = Modifier.size(size * 0.66f),
+                modifier = Modifier
+                    .size(size * 0.66f)
+                    .graphicsLayer {
+                        translationY = faseehFloatY.dp.toPx()
+                    },
                 isCelebrating = true
             )
             Spacer(modifier = Modifier.height(4.dp))
@@ -1061,8 +1124,10 @@ private fun OnboardingReadingOasisStage(
             ) {
                 Text(
                     text = "تعلّم بصوت وصورة حيّة",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    ),
                     color = Color(0xFFFEF9C3),
                     maxLines = 1,
                     softWrap = false,
@@ -2371,75 +2436,39 @@ fun SchoolActivationGateScreen(
     var isGateUnlockedAnimating by remember { mutableStateOf(false) }
     var statusFeedbackMessage by remember { mutableStateOf<String?>(null) }
     var isStatusSuccess by remember { mutableStateOf(false) }
+    var isSchoolCodeFocused by remember { mutableStateOf(false) }
+    var isAdminPasswordFocused by remember { mutableStateOf(false) }
+    var errorReactionCount by remember { mutableIntStateOf(0) }
+    var hasActiveErrorReaction by remember { mutableStateOf(false) }
 
-    val isTypingActive = schoolCodeInput.isNotBlank() || adminPasswordInput.isNotBlank()
+    val isAnyInputFocused = isSchoolCodeFocused || isAdminPasswordFocused
+    val mascotMood = when {
+        isGateUnlockedAnimating -> LoginMascotMood.SUCCESS
+        isVerifying -> LoginMascotMood.CHECKING
+        hasActiveErrorReaction -> when (((errorReactionCount - 1).coerceAtLeast(0)) % 4) {
+            0 -> LoginMascotMood.ERROR_SURPRISED
+            1 -> LoginMascotMood.ERROR_SAD
+            2 -> LoginMascotMood.ERROR_CONFUSED
+            else -> LoginMascotMood.ERROR_DISAPPOINTED
+        }
+        isAnyInputFocused || schoolCodeInput.isNotBlank() -> LoginMascotMood.PEEKING_TYPING
+        else -> LoginMascotMood.IDLE
+    }
 
-    // Smooth physics-based animations for the Modern Flat Vector Academic Character
-    val infiniteTransition = rememberInfiniteTransition(label = "pro_vector_welcome_character")
-    val breathCycle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "char_breath_cycle"
+    val topSpacerHeight by animateDpAsState(
+        targetValue = if (isAnyInputFocused) 10.dp else 24.dp,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+        label = "gate_top_spacer"
     )
-    val elbowWaveDeg by infiniteTransition.animateFloat(
-        initialValue = -14f,
-        targetValue = 16f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1050, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "char_elbow_wave_deg"
+    val mascotContainerHeight by animateDpAsState(
+        targetValue = if (isAnyInputFocused) 174.dp else 214.dp,
+        animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow),
+        label = "gate_mascot_container_h"
     )
-    val wristWaveDeg by infiniteTransition.animateFloat(
-        initialValue = -18f,
-        targetValue = 22f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 700, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "char_wrist_wave_deg"
-    )
-    val tasselPendulumDeg by infiniteTransition.animateFloat(
-        initialValue = -11f,
-        targetValue = 13f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1450, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "char_tassel_pendulum_deg"
-    )
-    val particleFloatPhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 5200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "char_particles_phase"
-    )
-
-    val unlockBadgeProgress by animateFloatAsState(
-        targetValue = if (isGateUnlockedAnimating) 1f else 0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioLowBouncy,
-            stiffness = Spring.StiffnessLow
-        ),
-        label = "char_unlock_badge_progress"
-    )
-
-    val typingBoost by animateFloatAsState(
-        targetValue = when {
-            isGateUnlockedAnimating -> 1f
-            isVerifying -> 0.7f
-            isTypingActive -> 0.35f
-            else -> 0f
-        },
-        animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing),
-        label = "char_typing_boost"
+    val mascotSize by animateDpAsState(
+        targetValue = if (isAnyInputFocused) 164.dp else 196.dp,
+        animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow),
+        label = "gate_mascot_size"
     )
 
     SoftWaveMeshBackground(isDarkMode = isDarkMode) {
@@ -2454,12 +2483,13 @@ fun SchoolActivationGateScreen(
                     .padding(innerPadding)
                     .statusBarsPadding()
                     .navigationBarsPadding()
+                    .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Safe top spacing (24.dp after statusBarsPadding) so the header is never clipped
-                Spacer(modifier = Modifier.height(24.dp))
+                // Safe top spacing after statusBarsPadding so the header is never clipped
+                Spacer(modifier = Modifier.height(topSpacerHeight))
 
                 // Subtle Theme Toggle aligned to the end while keeping the main title centered
                 Box(
@@ -2513,742 +2543,25 @@ fun SchoolActivationGateScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(if (isAnyInputFocused) 6.dp else 12.dp))
 
-                // Modern Flat Vector Illustration — Pro Academic Character with Smooth Waving Hand & Bezier Curves
+                // الشخصية الشبابية الكارتونية ثلاثية الأبعاد (Pixar / Chibi-3D) التفاعلية
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(250.dp),
+                        .height(mascotContainerHeight),
                     contentAlignment = Alignment.Center
                 ) {
-                    val bodyScaleY = 1f + (breathCycle - 0.5f) * 0.024f
-                    val bodyTranslateY = (0.5f - breathCycle) * 7f
-
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                scaleY = bodyScaleY
-                                translationY = bodyTranslateY
-                            }
-                            .testTag("school_security_gate_canvas")
-                    ) {
-                        val w = size.width
-                        val h = size.height
-                        val cx = w * 0.5f
-                        val cy = h * 0.54f
-                        val unit = minOf(w, h) / 250f
-
-                        // 1. Soft Emerald & Mint Glow Circular Backdrop
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    Color(0xFF34D399).copy(alpha = if (isDarkMode) 0.28f else 0.34f),
-                                    Color(0xFF10B981).copy(alpha = if (isDarkMode) 0.14f else 0.18f),
-                                    Color(0xFFD97706).copy(alpha = 0.07f * (1f + unlockBadgeProgress)),
-                                    Color.Transparent
-                                ),
-                                center = Offset(cx, cy - 6f * unit),
-                                radius = 118f * unit
-                            ),
-                            radius = 118f * unit,
-                            center = Offset(cx, cy - 6f * unit)
-                        )
-
-                        // Soft inner mint halo disc
-                        drawCircle(
-                            brush = Brush.linearGradient(
-                                colors = if (isDarkMode) {
-                                    listOf(Color(0xFF064E3B).copy(alpha = 0.65f), Color(0xFF042F24).copy(alpha = 0.40f))
-                                } else {
-                                    listOf(Color(0xFFD1FAE5).copy(alpha = 0.85f), Color(0xFFECFDF5).copy(alpha = 0.55f))
-                                },
-                                start = Offset(cx - 80f * unit, cy - 80f * unit),
-                                end = Offset(cx + 80f * unit, cy + 80f * unit)
-                            ),
-                            radius = 84f * unit,
-                            center = Offset(cx, cy + 4f * unit)
-                        )
-                        drawCircle(
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    Color(0xFF10B981).copy(alpha = 0.55f),
-                                    Color(0xFFF59E0B).copy(alpha = 0.45f)
-                                )
-                            ),
-                            radius = 84f * unit,
-                            center = Offset(cx, cy + 4f * unit),
-                            style = Stroke(width = 2f * unit)
-                        )
-
-                        // 2. Floating Geometric Glowing Particles (Diamonds, Rings, Soft Orbs)
-                        val particleAnchors = listOf(
-                            Triple(-92f, -52f, 7f),
-                            Triple(94f, -46f, 6.5f),
-                            Triple(-84f, 38f, 5.5f),
-                            Triple(92f, 36f, 6f),
-                            Triple(-52f, -88f, 5f),
-                            Triple(58f, -84f, 5.5f)
-                        )
-                        particleAnchors.forEachIndexed { idx, (ox, oy, rad) ->
-                            val driftY = sin(particleFloatPhase + idx * 1.15f) * 6.5f * unit
-                            val driftX = cos(particleFloatPhase * 0.8f + idx * 0.9f) * 4f * unit
-                            val px = cx + ox * unit + driftX
-                            val py = cy + oy * unit + driftY
-                            val pSize = rad * unit * (1f + typingBoost * 0.25f)
-
-                            if (idx % 2 == 0) {
-                                // Glowing 4-point geometric star/diamond via Bezier curves
-                                val starPath = Path().apply {
-                                    moveTo(px, py - pSize * 1.35f)
-                                    cubicTo(
-                                        px + pSize * 0.25f, py - pSize * 0.25f,
-                                        px + pSize * 0.25f, py - pSize * 0.25f,
-                                        px + pSize * 1.35f, py
-                                    )
-                                    cubicTo(
-                                        px + pSize * 0.25f, py + pSize * 0.25f,
-                                        px + pSize * 0.25f, py + pSize * 0.25f,
-                                        px, py + pSize * 1.35f
-                                    )
-                                    cubicTo(
-                                        px - pSize * 0.25f, py + pSize * 0.25f,
-                                        px - pSize * 0.25f, py + pSize * 0.25f,
-                                        px - pSize * 1.35f, py
-                                    )
-                                    cubicTo(
-                                        px - pSize * 0.25f, py - pSize * 0.25f,
-                                        px - pSize * 0.25f, py - pSize * 0.25f,
-                                        px, py - pSize * 1.35f
-                                    )
-                                    close()
-                                }
-                                drawPath(
-                                    path = starPath,
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(Color(0xFFFBBF24), Color(0xFFF59E0B).copy(alpha = 0.2f)),
-                                        center = Offset(px, py),
-                                        radius = pSize * 1.5f
-                                    )
-                                )
-                            } else {
-                                drawCircle(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(
-                                            Color(0xFF34D399).copy(alpha = 0.85f),
-                                            Color(0xFF10B981).copy(alpha = 0.1f)
-                                        ),
-                                        center = Offset(px, py),
-                                        radius = pSize * 1.4f
-                                    ),
-                                    radius = pSize,
-                                    center = Offset(px, py)
-                                )
-                            }
-                        }
-
-                        // 3. Sculpted Left Arm (resting gracefully on hip/side in smooth Bezier curves)
-                        val torsoTopY = cy + 6f * unit
-                        val torsoBottomY = cy + 88f * unit
-                        val leftArmPath = Path().apply {
-                            moveTo(cx - 42f * unit, torsoTopY + 8f * unit)
-                            cubicTo(
-                                cx - 68f * unit, torsoTopY + 24f * unit,
-                                cx - 72f * unit, torsoTopY + 56f * unit,
-                                cx - 50f * unit, torsoBottomY - 4f * unit
-                            )
-                            cubicTo(
-                                cx - 42f * unit, torsoBottomY - 2f * unit,
-                                cx - 36f * unit, torsoTopY + 52f * unit,
-                                cx - 34f * unit, torsoTopY + 24f * unit
-                            )
-                            close()
-                        }
-                        drawPath(
-                            path = leftArmPath,
-                            brush = Brush.linearGradient(
-                                colors = listOf(Color(0xFF047857), Color(0xFF064E3B)),
-                                start = Offset(cx - 70f * unit, torsoTopY),
-                                end = Offset(cx - 34f * unit, torsoBottomY)
-                            )
-                        )
-
-                        // 4. Anatomically Proportioned Academic Blazer & Shoulders (Smooth Cubic Bezier)
-                        val blazerPath = Path().apply {
-                            moveTo(cx - 56f * unit, torsoBottomY)
-                            cubicTo(
-                                cx - 58f * unit, torsoTopY + 42f * unit,
-                                cx - 54f * unit, torsoTopY + 12f * unit,
-                                cx - 38f * unit, torsoTopY + 4f * unit
-                            )
-                            cubicTo(
-                                cx - 22f * unit, torsoTopY - 2f * unit,
-                                cx + 22f * unit, torsoTopY - 2f * unit,
-                                cx + 38f * unit, torsoTopY + 4f * unit
-                            )
-                            cubicTo(
-                                cx + 54f * unit, torsoTopY + 12f * unit,
-                                cx + 58f * unit, torsoTopY + 42f * unit,
-                                cx + 56f * unit, torsoBottomY
-                            )
-                            cubicTo(
-                                cx + 22f * unit, torsoBottomY + 10f * unit,
-                                cx - 22f * unit, torsoBottomY + 10f * unit,
-                                cx - 56f * unit, torsoBottomY
-                            )
-                            close()
-                        }
-                        drawPath(
-                            path = blazerPath,
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    Color(0xFF059669),
-                                    Color(0xFF047857),
-                                    Color(0xFF064E3B)
-                                ),
-                                start = Offset(cx - 40f * unit, torsoTopY),
-                                end = Offset(cx + 40f * unit, torsoBottomY)
-                            )
-                        )
-
-                        // Crisp White Dress Shirt V-Insert & Emerald-Gold Tie
-                        val shirtPath = Path().apply {
-                            moveTo(cx - 18f * unit, torsoTopY + 2f * unit)
-                            cubicTo(
-                                cx - 12f * unit, torsoTopY + 24f * unit,
-                                cx - 5f * unit, torsoTopY + 40f * unit,
-                                cx, torsoTopY + 48f * unit
-                            )
-                            cubicTo(
-                                cx + 5f * unit, torsoTopY + 40f * unit,
-                                cx + 12f * unit, torsoTopY + 24f * unit,
-                                cx + 18f * unit, torsoTopY + 2f * unit
-                            )
-                            close()
-                        }
-                        drawPath(
-                            path = shirtPath,
-                            brush = Brush.verticalGradient(
-                                colors = listOf(Color(0xFFFFFFFF), Color(0xFFE2E8F0)),
-                                startY = torsoTopY,
-                                endY = torsoTopY + 48f * unit
-                            )
-                        )
-
-                        // Academic Gold-Trimmed Tie
-                        val tiePath = Path().apply {
-                            moveTo(cx - 4.5f * unit, torsoTopY + 8f * unit)
-                            lineTo(cx + 4.5f * unit, torsoTopY + 8f * unit)
-                            lineTo(cx + 6.5f * unit, torsoTopY + 34f * unit)
-                            lineTo(cx, torsoTopY + 44f * unit)
-                            lineTo(cx - 6.5f * unit, torsoTopY + 34f * unit)
-                            close()
-                        }
-                        drawPath(
-                            path = tiePath,
-                            brush = Brush.verticalGradient(
-                                colors = listOf(Color(0xFFF59E0B), Color(0xFFB45309))
-                            )
-                        )
-
-                        // Royal Academic Stole / Sash (وشاح أكاديمي زمردي وذهبي)
-                        val leftSashPath = Path().apply {
-                            moveTo(cx - 24f * unit, torsoTopY + 2f * unit)
-                            cubicTo(
-                                cx - 30f * unit, torsoTopY + 30f * unit,
-                                cx - 28f * unit, torsoTopY + 58f * unit,
-                                cx - 22f * unit, torsoBottomY + 4f * unit
-                            )
-                            lineTo(cx - 11f * unit, torsoBottomY + 5f * unit)
-                            cubicTo(
-                                cx - 15f * unit, torsoTopY + 54f * unit,
-                                cx - 16f * unit, torsoTopY + 26f * unit,
-                                cx - 14f * unit, torsoTopY + 3f * unit
-                            )
-                            close()
-                        }
-                        val rightSashPath = Path().apply {
-                            moveTo(cx + 24f * unit, torsoTopY + 2f * unit)
-                            cubicTo(
-                                cx + 30f * unit, torsoTopY + 30f * unit,
-                                cx + 28f * unit, torsoTopY + 58f * unit,
-                                cx + 22f * unit, torsoBottomY + 4f * unit
-                            )
-                            lineTo(cx + 11f * unit, torsoBottomY + 5f * unit)
-                            cubicTo(
-                                cx + 15f * unit, torsoTopY + 54f * unit,
-                                cx + 16f * unit, torsoTopY + 26f * unit,
-                                cx + 14f * unit, torsoTopY + 3f * unit
-                            )
-                            close()
-                        }
-                        val sashBrush = Brush.verticalGradient(
-                            colors = listOf(Color(0xFFFBBF24), Color(0xFFD97706), Color(0xFF10B981))
-                        )
-                        drawPath(path = leftSashPath, brush = sashBrush)
-                        drawPath(path = rightSashPath, brush = sashBrush)
-
-                        // Sculpted Blazer Collar Lapels
-                        val lapelsPath = Path().apply {
-                            moveTo(cx - 18f * unit, torsoTopY + 2f * unit)
-                            lineTo(cx - 28f * unit, torsoTopY + 18f * unit)
-                            lineTo(cx - 14f * unit, torsoTopY + 26f * unit)
-                            lineTo(cx, torsoTopY + 48f * unit)
-                            lineTo(cx + 14f * unit, torsoTopY + 26f * unit)
-                            lineTo(cx + 28f * unit, torsoTopY + 18f * unit)
-                            lineTo(cx + 18f * unit, torsoTopY + 2f * unit)
-                        }
-                        drawPath(
-                            path = lapelsPath,
-                            color = Color(0xFF064E3B),
-                            style = Stroke(width = 2.6f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                        )
-
-                        // 5. Smooth Waving Right Arm & Sculpted Hand (Rotating naturally from Elbow & Wrist joints)
-                        val shoulderPivot = Offset(cx + 40f * unit, torsoTopY + 12f * unit)
-                        val elbowPivot = Offset(cx + 68f * unit, torsoTopY + 18f * unit)
-
-                        // Upper Arm bridging shoulder to elbow
-                        val upperArmPath = Path().apply {
-                            moveTo(shoulderPivot.x - 8f * unit, shoulderPivot.y - 6f * unit)
-                            cubicTo(
-                                shoulderPivot.x + 12f * unit, shoulderPivot.y - 8f * unit,
-                                elbowPivot.x - 4f * unit, elbowPivot.y - 8f * unit,
-                                elbowPivot.x + 6f * unit, elbowPivot.y - 2f * unit
-                            )
-                            cubicTo(
-                                elbowPivot.x + 8f * unit, elbowPivot.y + 10f * unit,
-                                shoulderPivot.x + 12f * unit, shoulderPivot.y + 14f * unit,
-                                shoulderPivot.x - 6f * unit, shoulderPivot.y + 12f * unit
-                            )
-                            close()
-                        }
-                        drawPath(
-                            path = upperArmPath,
-                            brush = Brush.linearGradient(
-                                colors = listOf(Color(0xFF059669), Color(0xFF047857)),
-                                start = shoulderPivot,
-                                end = elbowPivot
-                            )
-                        )
-
-                        // Forearm + Waving Hand rotating smoothly around the Elbow Joint
-                        val activeElbowWave = elbowWaveDeg * (1f + typingBoost * 0.35f) - unlockBadgeProgress * 18f
-                        rotate(degrees = activeElbowWave, pivot = elbowPivot) {
-                            val wristPivot = Offset(elbowPivot.x + 16f * unit, elbowPivot.y - 42f * unit)
-
-                            // Curved Forearm Sleeve
-                            val forearmPath = Path().apply {
-                                moveTo(elbowPivot.x - 9f * unit, elbowPivot.y + 4f * unit)
-                                cubicTo(
-                                    elbowPivot.x - 6f * unit, elbowPivot.y - 18f * unit,
-                                    wristPivot.x - 11f * unit, wristPivot.y + 8f * unit,
-                                    wristPivot.x - 8f * unit, wristPivot.y
-                                )
-                                lineTo(wristPivot.x + 8f * unit, wristPivot.y + 3f * unit)
-                                cubicTo(
-                                    wristPivot.x + 10f * unit, wristPivot.y + 18f * unit,
-                                    elbowPivot.x + 11f * unit, elbowPivot.y - 12f * unit,
-                                    elbowPivot.x + 8f * unit, elbowPivot.y + 6f * unit
-                                )
-                                close()
-                            }
-                            drawPath(
-                                path = forearmPath,
-                                brush = Brush.linearGradient(
-                                    colors = listOf(Color(0xFF059669), Color(0xFF065F46)),
-                                    start = elbowPivot,
-                                    end = wristPivot
-                                )
-                            )
-                            // Gold cuff trim at wrist
-                            drawLine(
-                                color = Color(0xFFFBBF24),
-                                start = Offset(wristPivot.x - 8f * unit, wristPivot.y + 2f * unit),
-                                end = Offset(wristPivot.x + 8f * unit, wristPivot.y + 5f * unit),
-                                strokeWidth = 3f * unit,
-                                cap = StrokeCap.Round
-                            )
-
-                            // Sculpted Vector Hand rotating at the Wrist Joint
-                            rotate(degrees = wristWaveDeg, pivot = wristPivot) {
-                                val handPalmPath = Path().apply {
-                                    moveTo(wristPivot.x - 7f * unit, wristPivot.y)
-                                    // Thumb curve
-                                    cubicTo(
-                                        wristPivot.x - 16f * unit, wristPivot.y - 6f * unit,
-                                        wristPivot.x - 18f * unit, wristPivot.y - 16f * unit,
-                                        wristPivot.x - 10f * unit, wristPivot.y - 18f * unit
-                                    )
-                                    cubicTo(
-                                        wristPivot.x - 7f * unit, wristPivot.y - 17f * unit,
-                                        wristPivot.x - 6f * unit, wristPivot.y - 12f * unit,
-                                        wristPivot.x - 5f * unit, wristPivot.y - 14f * unit
-                                    )
-                                    // Sculpted fingers arch
-                                    cubicTo(
-                                        wristPivot.x - 6f * unit, wristPivot.y - 28f * unit,
-                                        wristPivot.x + 8f * unit, wristPivot.y - 30f * unit,
-                                        wristPivot.x + 11f * unit, wristPivot.y - 16f * unit
-                                    )
-                                    cubicTo(
-                                        wristPivot.x + 13f * unit, wristPivot.y - 8f * unit,
-                                        wristPivot.x + 10f * unit, wristPivot.y - 2f * unit,
-                                        wristPivot.x + 6f * unit, wristPivot.y + 2f * unit
-                                    )
-                                    close()
-                                }
-                                drawPath(
-                                    path = handPalmPath,
-                                    brush = Brush.linearGradient(
-                                        colors = listOf(Color(0xFFFDE68A), Color(0xFFF59E0B).copy(alpha = 0.55f)),
-                                        start = Offset(wristPivot.x - 12f * unit, wristPivot.y - 28f * unit),
-                                        end = Offset(wristPivot.x + 10f * unit, wristPivot.y + 4f * unit)
-                                    )
-                                )
-
-                                // Subtle waving motion arc lines beside the hand
-                                val waveArcRadius = 22f * unit
-                                drawArc(
-                                    color = Color(0xFF10B981).copy(alpha = 0.55f),
-                                    startAngle = -55f,
-                                    sweepAngle = 65f,
-                                    useCenter = false,
-                                    topLeft = Offset(wristPivot.x - waveArcRadius + 4f * unit, wristPivot.y - 34f * unit),
-                                    size = Size(waveArcRadius * 2f, waveArcRadius * 2f),
-                                    style = Stroke(width = 2.2f * unit, cap = StrokeCap.Round)
-                                )
-
-                                // Glowing Golden Confirmation Badge raised when school code is verified
-                                if (unlockBadgeProgress > 0.02f) {
-                                    val badgeCenter = Offset(
-                                        wristPivot.x + 2f * unit,
-                                        wristPivot.y - (36f + unlockBadgeProgress * 12f) * unit
-                                    )
-                                    val badgeRadius = 18f * unit * unlockBadgeProgress
-                                    drawCircle(
-                                        brush = Brush.radialGradient(
-                                            colors = listOf(
-                                                Color(0xFFFDE68A),
-                                                Color(0xFFF59E0B),
-                                                Color.Transparent
-                                            ),
-                                            center = badgeCenter,
-                                            radius = badgeRadius * 1.9f
-                                        ),
-                                        radius = badgeRadius * 1.9f,
-                                        center = badgeCenter
-                                    )
-                                    drawCircle(
-                                        brush = Brush.linearGradient(
-                                            colors = listOf(Color(0xFFFBBF24), Color(0xFFD97706))
-                                        ),
-                                        radius = badgeRadius,
-                                        center = badgeCenter
-                                    )
-                                    val checkPath = Path().apply {
-                                        moveTo(badgeCenter.x - badgeRadius * 0.42f, badgeCenter.y + badgeRadius * 0.02f)
-                                        lineTo(badgeCenter.x - badgeRadius * 0.10f, badgeCenter.y + badgeRadius * 0.34f)
-                                        lineTo(badgeCenter.x + badgeRadius * 0.46f, badgeCenter.y - badgeRadius * 0.30f)
-                                    }
-                                    drawPath(
-                                        path = checkPath,
-                                        color = Color.White,
-                                        style = Stroke(width = 3f * unit, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                                    )
-                                }
-                            }
-                        }
-
-                        // 6. Neck & Sculpted Flat-Vector Face (With Warm Shading & Modern Vector Features)
-                        val neckTopY = cy - 12f * unit
-                        val neckPath = Path().apply {
-                            moveTo(cx - 11f * unit, neckTopY)
-                            lineTo(cx - 13f * unit, torsoTopY + 8f * unit)
-                            cubicTo(
-                                cx - 5f * unit, torsoTopY + 15f * unit,
-                                cx + 5f * unit, torsoTopY + 15f * unit,
-                                cx + 13f * unit, torsoTopY + 8f * unit
-                            )
-                            lineTo(cx + 11f * unit, neckTopY)
-                            close()
-                        }
-                        drawPath(
-                            path = neckPath,
-                            brush = Brush.verticalGradient(
-                                colors = listOf(Color(0xFFF5CBA7), Color(0xFFE59866)),
-                                startY = neckTopY,
-                                endY = torsoTopY + 14f * unit
-                            )
-                        )
-
-                        val headCenterY = cy - 42f * unit
-                        // Soft Ears
-                        drawOval(
-                            color = Color(0xFFF5CBA7),
-                            topLeft = Offset(cx - 33f * unit, headCenterY - 6f * unit),
-                            size = Size(10f * unit, 16f * unit)
-                        )
-                        drawOval(
-                            color = Color(0xFFF5CBA7),
-                            topLeft = Offset(cx + 23f * unit, headCenterY - 6f * unit),
-                            size = Size(10f * unit, 16f * unit)
-                        )
-
-                        // Sculpted Jawline & Head Contour via Cubic Bezier Curves
-                        val facePath = Path().apply {
-                            moveTo(cx, headCenterY - 30f * unit)
-                            cubicTo(
-                                cx + 24f * unit, headCenterY - 30f * unit,
-                                cx + 29f * unit, headCenterY - 12f * unit,
-                                cx + 26f * unit, headCenterY + 6f * unit
-                            )
-                            cubicTo(
-                                cx + 23f * unit, headCenterY + 22f * unit,
-                                cx + 11f * unit, headCenterY + 31f * unit,
-                                cx, headCenterY + 31f * unit
-                            )
-                            cubicTo(
-                                cx - 11f * unit, headCenterY + 31f * unit,
-                                cx - 23f * unit, headCenterY + 22f * unit,
-                                cx - 26f * unit, headCenterY + 6f * unit
-                            )
-                            cubicTo(
-                                cx - 29f * unit, headCenterY - 12f * unit,
-                                cx - 24f * unit, headCenterY - 30f * unit,
-                                cx, headCenterY - 30f * unit
-                            )
-                            close()
-                        }
-                        drawPath(
-                            path = facePath,
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    Color(0xFFFFF3E0),
-                                    Color(0xFFFAD7A0),
-                                    Color(0xFFF5CBA7)
-                                ),
-                                start = Offset(cx - 20f * unit, headCenterY - 28f * unit),
-                                end = Offset(cx + 22f * unit, headCenterY + 30f * unit)
-                            )
-                        )
-
-                        // Modern Styled Hair Under Graduation Cap
-                        val hairPath = Path().apply {
-                            moveTo(cx - 26f * unit, headCenterY - 6f * unit)
-                            cubicTo(
-                                cx - 28f * unit, headCenterY - 24f * unit,
-                                cx - 14f * unit, headCenterY - 32f * unit,
-                                cx, headCenterY - 30f * unit
-                            )
-                            cubicTo(
-                                cx + 14f * unit, headCenterY - 32f * unit,
-                                cx + 28f * unit, headCenterY - 24f * unit,
-                                cx + 26f * unit, headCenterY - 6f * unit
-                            )
-                            cubicTo(
-                                cx + 22f * unit, headCenterY - 18f * unit,
-                                cx + 8f * unit, headCenterY - 16f * unit,
-                                cx - 4f * unit, headCenterY - 19f * unit
-                            )
-                            cubicTo(
-                                cx - 14f * unit, headCenterY - 21f * unit,
-                                cx - 22f * unit, headCenterY - 16f * unit,
-                                cx - 26f * unit, headCenterY - 6f * unit
-                            )
-                            close()
-                        }
-                        drawPath(
-                            path = hairPath,
-                            brush = Brush.linearGradient(
-                                colors = listOf(Color(0xFF1E293B), Color(0xFF0F172A)),
-                                start = Offset(cx - 26f * unit, headCenterY - 30f * unit),
-                                end = Offset(cx + 26f * unit, headCenterY)
-                            )
-                        )
-
-                        // Soft Vector Eyebrows & Curved Friendly Eyelids (No primitive black dots)
-                        val leftBrowPath = Path().apply {
-                            moveTo(cx - 17f * unit, headCenterY - 7f * unit)
-                            quadraticBezierTo(
-                                cx - 11f * unit, headCenterY - 11f * unit,
-                                cx - 5f * unit, headCenterY - 8f * unit
-                            )
-                        }
-                        val rightBrowPath = Path().apply {
-                            moveTo(cx + 5f * unit, headCenterY - 8f * unit)
-                            quadraticBezierTo(
-                                cx + 11f * unit, headCenterY - 11f * unit,
-                                cx + 17f * unit, headCenterY - 7f * unit
-                            )
-                        }
-                        drawPath(
-                            path = leftBrowPath,
-                            color = Color(0xFF334155),
-                            style = Stroke(width = 2.2f * unit, cap = StrokeCap.Round)
-                        )
-                        drawPath(
-                            path = rightBrowPath,
-                            color = Color(0xFF334155),
-                            style = Stroke(width = 2.2f * unit, cap = StrokeCap.Round)
-                        )
-
-                        // Warm Curved Vector Eyes (Almond/Smiling Arcs with Emerald Iris Shading)
-                        val leftEyeArch = Path().apply {
-                            moveTo(cx - 16f * unit, headCenterY - 1f * unit)
-                            quadraticBezierTo(
-                                cx - 11f * unit, headCenterY - 5.5f * unit,
-                                cx - 6f * unit, headCenterY - 1f * unit
-                            )
-                        }
-                        val rightEyeArch = Path().apply {
-                            moveTo(cx + 6f * unit, headCenterY - 1f * unit)
-                            quadraticBezierTo(
-                                cx + 11f * unit, headCenterY - 5.5f * unit,
-                                cx + 16f * unit, headCenterY - 1f * unit
-                            )
-                        }
-                        drawPath(
-                            path = leftEyeArch,
-                            color = Color(0xFF064E3B),
-                            style = Stroke(width = 2.4f * unit, cap = StrokeCap.Round)
-                        )
-                        drawPath(
-                            path = rightEyeArch,
-                            color = Color(0xFF064E3B),
-                            style = Stroke(width = 2.4f * unit, cap = StrokeCap.Round)
-                        )
-
-                        // Subtle Sculpted Nose Bridge
-                        val nosePath = Path().apply {
-                            moveTo(cx, headCenterY - 2f * unit)
-                            cubicTo(
-                                cx - 2.5f * unit, headCenterY + 5f * unit,
-                                cx - 2f * unit, headCenterY + 8f * unit,
-                                cx + 1.5f * unit, headCenterY + 8.5f * unit
-                            )
-                        }
-                        drawPath(
-                            path = nosePath,
-                            color = Color(0xFFD98880).copy(alpha = 0.75f),
-                            style = Stroke(width = 1.8f * unit, cap = StrokeCap.Round)
-                        )
-
-                        // Confident Warm Vector Smile
-                        val smilePath = Path().apply {
-                            moveTo(cx - 9.5f * unit, headCenterY + 14f * unit)
-                            cubicTo(
-                                cx - 4f * unit, headCenterY + 21f * unit,
-                                cx + 4f * unit, headCenterY + 21f * unit,
-                                cx + 9.5f * unit, headCenterY + 14f * unit
-                            )
-                        }
-                        drawPath(
-                            path = smilePath,
-                            color = Color(0xFF065F46),
-                            style = Stroke(width = 2.5f * unit, cap = StrokeCap.Round)
-                        )
-
-                        // 7. 3D Perspective Graduation Cap (Mortarboard) + Swinging Pendulum Gold Tassel
-                        val capCrownY = headCenterY - 24f * unit
-                        // Cap Skull Band
-                        val capBandPath = Path().apply {
-                            moveTo(cx - 24f * unit, capCrownY + 4f * unit)
-                            cubicTo(
-                                cx - 22f * unit, capCrownY - 8f * unit,
-                                cx + 22f * unit, capCrownY - 8f * unit,
-                                cx + 24f * unit, capCrownY + 4f * unit
-                            )
-                            cubicTo(
-                                cx + 12f * unit, capCrownY + 1f * unit,
-                                cx - 12f * unit, capCrownY + 1f * unit,
-                                cx - 24f * unit, capCrownY + 4f * unit
-                            )
-                            close()
-                        }
-                        drawPath(
-                            path = capBandPath,
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(Color(0xFF042F24), Color(0xFF065F46), Color(0xFF042F24))
-                            )
-                        )
-
-                        // 3D Perspective Mortarboard Top Rhombus
-                        val capTopCenterY = capCrownY - 8f * unit
-                        val capBoardPath = Path().apply {
-                            moveTo(cx, capTopCenterY - 15f * unit)
-                            lineTo(cx + 46f * unit, capTopCenterY - 1f * unit)
-                            lineTo(cx, capTopCenterY + 12f * unit)
-                            lineTo(cx - 46f * unit, capTopCenterY - 1f * unit)
-                            close()
-                        }
-                        drawPath(
-                            path = capBoardPath,
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    Color(0xFF065F46),
-                                    Color(0xFF047857),
-                                    Color(0xFF064E3B)
-                                ),
-                                start = Offset(cx - 46f * unit, capTopCenterY - 15f * unit),
-                                end = Offset(cx + 46f * unit, capTopCenterY + 12f * unit)
-                            )
-                        )
-                        drawPath(
-                            path = capBoardPath,
-                            color = Color(0xFFFBBF24),
-                            style = Stroke(width = 2f * unit, join = StrokeJoin.Round)
-                        )
-
-                        // Gold Button on Center of Mortarboard + Pendulum Swinging Tassel
-                        val buttonCenter = Offset(cx, capTopCenterY - 1.5f * unit)
-                        val tasselAnchor = Offset(cx - 32f * unit, capTopCenterY + 2f * unit)
-                        drawLine(
-                            color = Color(0xFFFBBF24),
-                            start = buttonCenter,
-                            end = tasselAnchor,
-                            strokeWidth = 2.2f * unit,
-                            cap = StrokeCap.Round
-                        )
-                        drawCircle(
-                            color = Color(0xFFF59E0B),
-                            radius = 3.5f * unit,
-                            center = buttonCenter
-                        )
-
-                        rotate(degrees = tasselPendulumDeg, pivot = tasselAnchor) {
-                            val tasselDropPath = Path().apply {
-                                moveTo(tasselAnchor.x, tasselAnchor.y)
-                                quadraticBezierTo(
-                                    tasselAnchor.x - 3f * unit,
-                                    tasselAnchor.y + 12f * unit,
-                                    tasselAnchor.x - 1f * unit,
-                                    tasselAnchor.y + 24f * unit
-                                )
-                            }
-                            drawPath(
-                                path = tasselDropPath,
-                                color = Color(0xFFF59E0B),
-                                style = Stroke(width = 2.6f * unit, cap = StrokeCap.Round)
-                            )
-                            val plumePath = Path().apply {
-                                moveTo(tasselAnchor.x - 1f * unit, tasselAnchor.y + 22f * unit)
-                                lineTo(tasselAnchor.x - 5.5f * unit, tasselAnchor.y + 32f * unit)
-                                lineTo(tasselAnchor.x + 3.5f * unit, tasselAnchor.y + 32f * unit)
-                                close()
-                            }
-                            drawPath(
-                                path = plumePath,
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(Color(0xFFFBBF24), Color(0xFFD97706))
-                                )
-                            )
-                        }
-                    }
+                    LoginWelcomeMascot3D(
+                        mood = mascotMood,
+                        schoolCodeLength = schoolCodeInput.length,
+                        reactionNonce = errorReactionCount,
+                        isDarkTheme = isDarkMode,
+                        size = mascotSize
+                    )
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
                 // Clean, Minimal Luxury Activation Card (Zero Clutter)
                 Card(
@@ -3278,6 +2591,7 @@ fun SchoolActivationGateScreen(
                             onValueChange = { newVal: String ->
                                 schoolCodeInput = newVal
                                 statusFeedbackMessage = null
+                                hasActiveErrorReaction = false
                             },
                             label = { Text("رمز المدرسة") },
                             leadingIcon = {
@@ -3290,6 +2604,7 @@ fun SchoolActivationGateScreen(
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .onFocusChanged { isSchoolCodeFocused = it.isFocused }
                                 .testTag("gate_school_code_input"),
                             shape = RoundedCornerShape(14.dp)
                         )
@@ -3301,6 +2616,7 @@ fun SchoolActivationGateScreen(
                                 onValueChange = { newPass: String ->
                                     adminPasswordInput = newPass
                                     statusFeedbackMessage = null
+                                    hasActiveErrorReaction = false
                                 },
                                 label = { Text("كلمة مرور الإدارة") },
                                 leadingIcon = {
@@ -3322,6 +2638,7 @@ fun SchoolActivationGateScreen(
                                 singleLine = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .onFocusChanged { isAdminPasswordFocused = it.isFocused }
                                     .testTag("gate_admin_password_input"),
                                 shape = RoundedCornerShape(14.dp)
                             )
@@ -3364,17 +2681,22 @@ fun SchoolActivationGateScreen(
                                 if (isVerifying || isGateUnlockedAnimating) return@Button
                                 isVerifying = true
                                 statusFeedbackMessage = null
+                                hasActiveErrorReaction = false
                                 if (isAdminActivationMode) {
                                     onActivateSchoolAsAdmin(schoolCodeInput, adminPasswordInput) { ok: Boolean, msg: String ->
                                         isVerifying = false
                                         isStatusSuccess = ok
                                         statusFeedbackMessage = msg
                                         if (ok) {
+                                            hasActiveErrorReaction = false
                                             isGateUnlockedAnimating = true
                                             coroutineScope.launch {
-                                                delay(550L)
+                                                delay(650L)
                                                 onGateUnlockedSuccess()
                                             }
+                                        } else {
+                                            errorReactionCount += 1
+                                            hasActiveErrorReaction = true
                                         }
                                     }
                                 } else {
@@ -3383,11 +2705,15 @@ fun SchoolActivationGateScreen(
                                         isStatusSuccess = ok
                                         statusFeedbackMessage = msg
                                         if (ok) {
+                                            hasActiveErrorReaction = false
                                             isGateUnlockedAnimating = true
                                             coroutineScope.launch {
-                                                delay(550L)
+                                                delay(650L)
                                                 onGateUnlockedSuccess()
                                             }
+                                        } else {
+                                            errorReactionCount += 1
+                                            hasActiveErrorReaction = true
                                         }
                                     }
                                 }
@@ -3431,6 +2757,7 @@ fun SchoolActivationGateScreen(
                             onClick = {
                                 isAdminActivationMode = !isAdminActivationMode
                                 statusFeedbackMessage = null
+                                hasActiveErrorReaction = false
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -3587,18 +2914,45 @@ fun UnifiedLoginScreen(
     SoftWaveMeshBackground(isDarkMode = isDarkMode) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-            containerColor = Color.Transparent
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0)
         ) { innerPadding ->
+            val brandChipInteraction = remember { MutableInteractionSource() }
+            val isBrandChipPressed by brandChipInteraction.collectIsPressedAsState()
+            val brandChipScale by animateFloatAsState(
+                targetValue = if (isBrandChipPressed) 0.95f else 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                label = "login_brand_chip_scale"
+            )
+
+            val switchGateInteraction = remember { MutableInteractionSource() }
+            val isSwitchGatePressed by switchGateInteraction.collectIsPressedAsState()
+            val switchGateScale by animateFloatAsState(
+                targetValue = if (isSwitchGatePressed) 0.95f else 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                label = "login_switch_gate_scale"
+            )
+
+            val themeToggleInteraction = remember { MutableInteractionSource() }
+            val isThemeTogglePressed by themeToggleInteraction.collectIsPressedAsState()
+            val themeToggleScale by animateFloatAsState(
+                targetValue = if (isThemeTogglePressed) 0.92f else 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                label = "login_theme_toggle_scale"
+            )
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .padding(horizontal = 18.dp, vertical = 12.dp)
-                    .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Top Row: School Capsule + Switch Security Gate Button + Theme Toggle
+                // 1. الشريط العلوي الزجاجي الهادئ بتفاعل لمسي Spring
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -3606,16 +2960,32 @@ fun UnifiedLoginScreen(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
                         modifier = Modifier.weight(1f, fill = false)
                     ) {
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = Color(0xFF059669).copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.45f)),
+                            color = if (isDarkMode) {
+                                Color(0xFF0A2E25).copy(alpha = 0.72f)
+                            } else {
+                                Color.White.copy(alpha = 0.78f)
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                if (isDarkMode) Color(0xFF10B981).copy(alpha = 0.42f)
+                                else Color(0xFF10B981).copy(alpha = 0.34f)
+                            ),
+                            shadowElevation = if (isDarkMode) 0.dp else 2.dp,
                             modifier = Modifier
+                                .graphicsLayer {
+                                    scaleX = brandChipScale
+                                    scaleY = brandChipScale
+                                }
                                 .clip(RoundedCornerShape(50))
-                                .clickable {
+                                .clickable(
+                                    interactionSource = brandChipInteraction,
+                                    indication = null
+                                ) {
                                     val now = System.currentTimeMillis()
                                     if (now - lastLogoTapTime > 2200L) {
                                         logoTapCount = 1
@@ -3638,8 +3008,8 @@ fun UnifiedLoginScreen(
                                 Icon(
                                     imageVector = Icons.Filled.School,
                                     contentDescription = null,
-                                    tint = Color(0xFF047857),
-                                    modifier = Modifier.size(15.dp)
+                                    tint = if (isDarkMode) Color(0xFF34D399) else Color(0xFF047857),
+                                    modifier = Modifier.size(14.dp)
                                 )
                                 Text(
                                     text = if (isSchoolVerified) {
@@ -3647,10 +3017,13 @@ fun UnifiedLoginScreen(
                                     } else {
                                         "منصة مدرستي الذكية"
                                     },
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFF047857),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 10.8.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    ),
+                                    color = if (isDarkMode) Color(0xFFECFDF5) else Color(0xFF065F46),
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     softWrap = false
                                 )
                             }
@@ -3658,10 +3031,25 @@ fun UnifiedLoginScreen(
 
                         Surface(
                             onClick = onSwitchSchoolCodeGate,
+                            interactionSource = switchGateInteraction,
                             shape = RoundedCornerShape(50),
-                            color = if (isDarkMode) Color(0xFF0F291E) else Color(0xFFFEF3C7).copy(alpha = 0.75f),
-                            border = BorderStroke(1.dp, Color(0xFFD97706).copy(alpha = 0.55f)),
-                            modifier = Modifier.testTag("switch_school_security_gate_button")
+                            color = if (isDarkMode) {
+                                Color(0xFF231D10).copy(alpha = 0.78f)
+                            } else {
+                                Color(0xFFFFFBEB).copy(alpha = 0.86f)
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                if (isDarkMode) Color(0xFFF59E0B).copy(alpha = 0.45f)
+                                else Color(0xFFD97706).copy(alpha = 0.42f)
+                            ),
+                            shadowElevation = if (isDarkMode) 0.dp else 2.dp,
+                            modifier = Modifier
+                                .graphicsLayer {
+                                    scaleX = switchGateScale
+                                    scaleY = switchGateScale
+                                }
+                                .testTag("switch_school_security_gate_button")
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -3672,13 +3060,15 @@ fun UnifiedLoginScreen(
                                     imageVector = Icons.Filled.VpnKey,
                                     contentDescription = "تبديل رمز المدرسة",
                                     tint = if (isDarkMode) Color(0xFFFBBF24) else Color(0xFFB45309),
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(13.5.dp)
                                 )
                                 Text(
                                     text = "تبديل رمز المدرسة",
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = if (isDarkMode) Color(0xFFFBBF24) else Color(0xFF92400E),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    ),
+                                    color = if (isDarkMode) Color(0xFFFDE68A) else Color(0xFF92400E),
                                     maxLines = 1,
                                     softWrap = false
                                 )
@@ -3688,101 +3078,140 @@ fun UnifiedLoginScreen(
 
                     Surface(
                         onClick = onToggleDarkMode,
+                        interactionSource = themeToggleInteraction,
                         shape = CircleShape,
-                        color = if (isDarkMode) Color(0xFF1E293B) else Color.White,
-                        border = BorderStroke(1.dp, if (isDarkMode) Color(0xFF334155) else Color(0xFFE2E8F0)),
+                        color = if (isDarkMode) {
+                            Color(0xFF162432).copy(alpha = 0.86f)
+                        } else {
+                            Color.White.copy(alpha = 0.86f)
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (isDarkMode) Color(0xFF334155) else Color(0xFFD1FAE5)
+                        ),
                         shadowElevation = 3.dp,
                         modifier = Modifier
                             .size(36.dp)
+                            .graphicsLayer {
+                                scaleX = themeToggleScale
+                                scaleY = themeToggleScale
+                            }
                             .testTag("login_theme_toggle")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = if (isDarkMode) Icons.Filled.LightMode else Icons.Filled.DarkMode,
                                 contentDescription = "تبديل الوضع الليلي والنهاري",
-                                tint = if (isDarkMode) Color(0xFF34D399) else Color(0xFF059669),
+                                tint = if (isDarkMode) Color(0xFFFDE68A) else Color(0xFF059669),
                                 modifier = Modifier.size(18.dp)
                             )
                         }
                     }
                 }
 
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // 2. الترويسة الفخمة بشعار الدرع الذهبي-الزمردي مع هالة دائرية ولمعان قطري Shimmer Sweep
+                ExecutiveLoginCrestHeader(
+                    isDarkMode = isDarkMode,
+                    onLogoClick = {
+                        val now = System.currentTimeMillis()
+                        if (now - lastLogoTapTime > 2200L) {
+                            logoTapCount = 1
+                        } else {
+                            logoTapCount++
+                        }
+                        lastLogoTapTime = now
+                        if (logoTapCount >= 5) {
+                            logoTapCount = 0
+                            showActivationCodeDialog = true
+                        }
+                    }
+                )
+
                 Spacer(modifier = Modifier.height(10.dp))
 
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    // Razor-Sharp Full-Resolution Native Compose Vector Crest + Live "منصة مدرستي الذكية" & "MADRASATI"
-                    RoyalAcademicCrestBrandHeader(
-                        isDarkMode = isDarkMode,
-                        logoSize = 108.dp,
-                        subtitleText = "بوابة تسجيل الدخول الموحدة والآمنة للهيئة الإدارية والتدريسية والطلبة وأولياء الأمور",
-                        onLogoClick = {
-                            val now = System.currentTimeMillis()
-                            if (now - lastLogoTapTime > 2200L) {
-                                logoTapCount = 1
-                            } else {
-                                logoTapCount++
-                            }
-                            lastLogoTapTime = now
-                            if (logoTapCount >= 5) {
-                                logoTapCount = 0
-                                showActivationCodeDialog = true
-                            }
-                        }
-                    )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // 3D Glassmorphic Login Card
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .shadow(
-                                elevation = 12.dp,
-                                shape = RoundedCornerShape(26.dp),
-                                ambientColor = Color(0xFF059669).copy(alpha = 0.18f),
-                                spotColor = Color(0xFF0F3D5E).copy(alpha = 0.22f)
-                            ),
-                        shape = RoundedCornerShape(26.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isDarkMode) Color(0xFF1E293B) else Color.White
+                // 3. بطاقة تسجيل الدخول الـ 3D المحدّثة (28.dp + شريط تزييني علوي + حد مضيء + ظل متعدد الطبقات)
+                val loginCardShape = RoundedCornerShape(28.dp)
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 520.dp)
+                        .shadow(
+                            elevation = if (isDarkMode) 14.dp else 18.dp,
+                            shape = loginCardShape,
+                            ambientColor = Color(0xFF059669).copy(alpha = if (isDarkMode) 0.24f else 0.16f),
+                            spotColor = Color(0xFF064E3B).copy(alpha = if (isDarkMode) 0.34f else 0.22f)
                         ),
-                        border = BorderStroke(1.2.dp, Color(0xFFE2E8F0))
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = Color(0xFFD1FAE5),
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Security,
-                                            contentDescription = null,
-                                            tint = Color(0xFF059669),
-                                            modifier = Modifier.size(20.dp)
+                    shape = loginCardShape,
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isDarkMode) Color(0xFF13222E) else Color.White
+                    ),
+                    border = BorderStroke(
+                        width = 1.25.dp,
+                        brush = Brush.verticalGradient(
+                            colors = if (isDarkMode) {
+                                listOf(
+                                    Color(0xFF34D399).copy(alpha = 0.42f),
+                                    Color(0xFF263A4B).copy(alpha = 0.72f),
+                                    Color(0xFF1E293B).copy(alpha = 0.65f)
+                                )
+                            } else {
+                                listOf(
+                                    Color.White,
+                                    Color(0xFFD1FAE5),
+                                    Color(0xFFE2E8F0)
+                                )
+                            }
+                        )
+                    )
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        // شريط تزييني علوي رفيع بتدرّج زمردي-ذهبي
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.5.dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(
+                                            Color(0xFF059669),
+                                            Color(0xFF10B981),
+                                            Color(0xFFF59E0B),
+                                            Color(0xFF10B981),
+                                            Color(0xFF047857)
                                         )
-                                    }
-                                }
+                                    )
+                                )
+                        )
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 15.dp),
+                            verticalArrangement = Arrangement.spacedBy(11.dp)
+                        ) {
+                            // صف عنوان البطاقة: أيقونة درع أمان 3D + العنوان في سطر واحد نظيف
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                            ) {
+                                LoginSecurityShieldMini3DIcon()
                                 Text(
-                                    text = "تسجيل الدخول ببيانات الحساب المعتمدة",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = if (isDarkMode) Color.White else Color(0xFF0F172A)
+                                    text = "تسجيل الدخول ببيانات الحساب",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontSize = 15.5.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    ),
+                                    color = if (isDarkMode) Color(0xFFF8FAFC) else Color(0xFF0B2520),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
 
-                            // Smart Frameless Animated Transition between Credentials Notice (State 1)
-                            // and Verified School Logo + Official Name + Ministry Affiliation & Gender (State 2)
+                            // انتقال سلس بين شريط الملاحظة الناعم (Soft Info Pill) وهوية المدرسة المعرّفة
                             val showRecognizedSchoolHeader = isSchoolVerified ||
                                 (schoolConfig.isSetupCompleted && schoolConfig.schoolName.isNotBlank() &&
                                     (extractedSchoolCode == schoolConfig.schoolId ||
@@ -3793,146 +3222,173 @@ fun UnifiedLoginScreen(
                                 label = "frameless_login_school_identity_transition"
                             ) { recognized ->
                                 if (!recognized) {
-                                    // State 1: Clean Frameless Credentials Notice (Zero Box Border, Zero Rounded Container)
-                                    Row(
+                                    // State 1: Soft Info Pill — شريط تنبيه ناعم ومضغوط
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (isDarkMode) {
+                                            Color(0xFF092A22).copy(alpha = 0.78f)
+                                        } else {
+                                            Color(0xFFECFDF5).copy(alpha = 0.85f)
+                                        },
+                                        border = BorderStroke(
+                                            0.9.dp,
+                                            if (isDarkMode) Color(0xFF10B981).copy(alpha = 0.30f)
+                                            else Color(0xFFA7F3D0)
+                                        ),
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(vertical = 4.dp)
-                                            .testTag("login_school_admin_credentials_notice"),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            .testTag("login_school_admin_credentials_notice")
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Campaign,
-                                            contentDescription = null,
-                                            tint = Color(0xFF059669),
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                        Text(
-                                            text = "ملاحظة: تُستلم بيانات الدخول لجميع الحسابات مباشرةً من إدارة المدرسة.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = if (isDarkMode) Color(0xFF6EE7B7) else Color(0xFF065F46),
-                                            modifier = Modifier.weight(1f)
-                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 11.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            LoginInfoMini3DIcon()
+                                            Text(
+                                                text = "تُستلم بيانات الدخول مباشرةً من إدارة المدرسة.",
+                                                style = MaterialTheme.typography.bodySmall.copy(
+                                                    fontSize = 12.sp,
+                                                    lineHeight = 17.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                ),
+                                                color = if (isDarkMode) Color(0xFFA7F3D0) else Color(0xFF065F46),
+                                                maxLines = 2,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
                                     }
                                 } else {
-                                    // State 2: Clean Frameless School Identity (52.dp Logo + Official Name + Ministry Affiliation, Type & Gender)
+                                    // State 2: Verified School Identity
                                     val resolvedSchoolTitle = discoveredSchoolName?.takeIf { it.isNotBlank() }
                                         ?: schoolConfig.schoolName.ifBlank { "المدرسة المعتمدة" }
                                     val matchedLocalConfig = schoolConfig.isSetupCompleted &&
                                         schoolConfig.schoolId.isNotBlank() &&
                                         (extractedSchoolCode == null || extractedSchoolCode == schoolConfig.schoolId)
 
-                                    Row(
+                                    Surface(
+                                        shape = RoundedCornerShape(15.dp),
+                                        color = if (isDarkMode) {
+                                            Color(0xFF092B22).copy(alpha = 0.82f)
+                                        } else {
+                                            Color(0xFFF0FDF4)
+                                        },
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isDarkMode) Color(0xFF10B981).copy(alpha = 0.35f)
+                                            else Color(0xFFA7F3D0)
+                                        ),
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(vertical = 4.dp)
-                                            .testTag("verified_school_identity_card"),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                            .testTag("verified_school_identity_card")
                                     ) {
-                                        Box(
+                                        Row(
                                             modifier = Modifier
-                                                .size(52.dp)
-                                                .clip(CircleShape)
-                                                .background(Color(0xFFECFDF5)),
-                                            contentAlignment = Alignment.Center
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
-                                            if (matchedLocalConfig && schoolConfig.logoBase64.isNotBlank()) {
-                                                Base64AvatarImage(
-                                                    base64Data = schoolConfig.logoBase64,
-                                                    fallbackIcon = Icons.Filled.School,
-                                                    contentDescription = resolvedSchoolTitle,
-                                                    size = 52.dp,
-                                                    tint = Color(0xFF059669)
-                                                )
-                                            } else {
-                                                Icon(
-                                                    imageVector = Icons.Filled.School,
-                                                    contentDescription = resolvedSchoolTitle,
-                                                    tint = Color(0xFF059669),
-                                                    modifier = Modifier.size(28.dp)
-                                                )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(44.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        if (isDarkMode) Color(0xFF0F3D31) else Color(0xFFD1FAE5)
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (matchedLocalConfig && schoolConfig.logoBase64.isNotBlank()) {
+                                                    Base64AvatarImage(
+                                                        base64Data = schoolConfig.logoBase64,
+                                                        fallbackIcon = Icons.Filled.School,
+                                                        contentDescription = resolvedSchoolTitle,
+                                                        size = 44.dp,
+                                                        tint = if (isDarkMode) Color(0xFF34D399) else Color(0xFF059669)
+                                                    )
+                                                } else {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.School,
+                                                        contentDescription = resolvedSchoolTitle,
+                                                        tint = if (isDarkMode) Color(0xFF34D399) else Color(0xFF059669),
+                                                        modifier = Modifier.size(24.dp)
+                                                    )
+                                                }
                                             }
-                                        }
 
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                                        ) {
-                                            Text(
-                                                text = resolvedSchoolTitle,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontSize = 15.5.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = if (isDarkMode) Color(0xFF6EE7B7) else Color(0xFF065F46),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            if (matchedLocalConfig) {
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
                                                 Text(
-                                                    text = "تتبع لـ: ${schoolConfig.ministryAffiliation} • ${schoolConfig.schoolType.arabicLabel} • ${schoolConfig.schoolGenderType} (${schoolConfig.schoolStage.arabicLabel})",
-                                                    fontSize = 11.5.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (isDarkMode) Color(0xFFCBD5E1) else Color(0xFF334155),
-                                                    maxLines = 2,
+                                                    text = resolvedSchoolTitle,
+                                                    style = MaterialTheme.typography.titleSmall.copy(
+                                                        fontSize = 14.5.sp,
+                                                        fontWeight = FontWeight.ExtraBold
+                                                    ),
+                                                    color = if (isDarkMode) Color(0xFF6EE7B7) else Color(0xFF065F46),
+                                                    maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
-                                            } else if (!extractedSchoolCode.isNullOrBlank()) {
-                                                Text(
-                                                    text = "كود المدرسة المعرّف: $extractedSchoolCode",
-                                                    fontSize = 11.5.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (isDarkMode) Color(0xFFCBD5E1) else Color(0xFF047857)
-                                                )
+                                                if (matchedLocalConfig) {
+                                                    Text(
+                                                        text = "تتبع لـ: ${schoolConfig.ministryAffiliation} • ${schoolConfig.schoolType.arabicLabel} • ${schoolConfig.schoolGenderType} (${schoolConfig.schoolStage.arabicLabel})",
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.Bold
+                                                        ),
+                                                        color = if (isDarkMode) Color(0xFFCBD5E1) else Color(0xFF334155),
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                } else if (!extractedSchoolCode.isNullOrBlank()) {
+                                                    Text(
+                                                        text = "كود المدرسة المعرّف: $extractedSchoolCode",
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.Bold
+                                                        ),
+                                                        color = if (isDarkMode) Color(0xFFCBD5E1) else Color(0xFF047857)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
 
-                            OutlinedTextField(
+                            // حقل اسم المستخدم التفاعلي الحديث (18.dp + حد زمردي متوهج عند التركيز)
+                            ExecutiveLoginTextField(
                                 value = username,
                                 onValueChange = {
                                     username = it
                                     loginError = null
                                     onUsernameChanged(it)
                                 },
-                                label = { Text("اسم المستخدم") },
-                                placeholder = { Text("مثال: 105-1 أو 105-ali") },
-                                leadingIcon = { Icon(Icons.Filled.Person, contentDescription = null, tint = Color(0xFF059669)) },
-                                singleLine = true,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("login_username_input"),
-                                shape = RoundedCornerShape(14.dp)
+                                label = "اسم المستخدم",
+                                placeholder = "مثال: 105-1 أو 105-ali",
+                                leadingIcon = Icons.Filled.Person,
+                                isDarkMode = isDarkMode,
+                                testTagName = "login_username_input"
                             )
 
-                            OutlinedTextField(
+                            // حقل كلمة المرور التفاعلي الحديث (18.dp + زر إظهار/إخفاء داخل شارة دائرية)
+                            ExecutiveLoginTextField(
                                 value = password,
                                 onValueChange = {
                                     password = it
                                     loginError = null
                                 },
-                                label = { Text("كلمة المرور") },
-                                placeholder = { Text("أدخل كلمة المرور") },
-                                leadingIcon = { Icon(Icons.Filled.Key, contentDescription = null, tint = Color(0xFF059669)) },
-                                trailingIcon = {
-                                    IconButton(onClick = { showPassword = !showPassword }) {
-                                        Icon(
-                                            imageVector = if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                            contentDescription = "إظهار كلمة المرور"
-                                        )
-                                    }
-                                },
-                                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                                singleLine = true,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("login_password_input"),
-                                shape = RoundedCornerShape(14.dp)
+                                label = "كلمة المرور",
+                                placeholder = "أدخل كلمة المرور",
+                                leadingIcon = Icons.Filled.Key,
+                                isDarkMode = isDarkMode,
+                                testTagName = "login_password_input",
+                                isPassword = true,
+                                showPassword = showPassword,
+                                onToggleShowPassword = { showPassword = !showPassword }
                             )
 
                             val activeConnectingBanner = loginConnectingMessage
@@ -3945,50 +3401,55 @@ fun UnifiedLoginScreen(
                                     activeConnectingBanner
                                 }
                                 Surface(
-                                    color = Color(0xFFECFDF5),
-                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (isDarkMode) Color(0xFF0A2E25) else Color(0xFFECFDF5),
+                                    border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.45f)),
+                                    shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(12.dp),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         CircularProgressIndicator(
-                                            modifier = Modifier.size(18.dp),
+                                            modifier = Modifier.size(17.dp),
                                             strokeWidth = 2.dp,
-                                            color = Color(0xFF059669)
+                                            color = if (isDarkMode) Color(0xFF34D399) else Color(0xFF059669)
                                         )
                                         Text(
                                             text = resolvedBannerText,
                                             style = MaterialTheme.typography.bodySmall,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF047857)
+                                            color = if (isDarkMode) Color(0xFFA7F3D0) else Color(0xFF047857)
                                         )
                                     }
                                 }
                             } else if (loginError != null && !hasActiveTopToast) {
                                 Surface(
-                                    color = Color(0xFFFDE8E8),
-                                    border = BorderStroke(1.dp, Color(0xFFF8B4B4)),
-                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (isDarkMode) Color(0xFF3B1518) else Color(0xFFFDE8E8),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isDarkMode) Color(0xFFEF4444).copy(alpha = 0.55f) else Color(0xFFF8B4B4)
+                                    ),
+                                    shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(12.dp),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.GppBad,
                                             contentDescription = null,
-                                            tint = Color(0xFF9B1C1C)
+                                            tint = if (isDarkMode) Color(0xFFFCA5A5) else Color(0xFF9B1C1C),
+                                            modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
                                             text = loginError!!,
                                             style = MaterialTheme.typography.bodySmall,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF9B1C1C)
+                                            color = if (isDarkMode) Color(0xFFFECACA) else Color(0xFF9B1C1C)
                                         )
                                     }
                                 }
@@ -3996,35 +3457,44 @@ fun UnifiedLoginScreen(
 
                             if (remainingLockoutSec > 0L) {
                                 Surface(
-                                    color = Color(0xFFFDE8E8),
-                                    border = BorderStroke(1.dp, Color(0xFFF8B4B4)),
-                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (isDarkMode) Color(0xFF3B1518) else Color(0xFFFDE8E8),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isDarkMode) Color(0xFFEF4444).copy(alpha = 0.55f) else Color(0xFFF8B4B4)
+                                    ),
+                                    shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(12.dp),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.LockClock,
                                             contentDescription = null,
-                                            tint = Color(0xFF9B1C1C)
+                                            tint = if (isDarkMode) Color(0xFFFCA5A5) else Color(0xFF9B1C1C),
+                                            modifier = Modifier.size(18.dp)
                                         )
                                         Text(
                                             text = "الدرع الأمني مفعل: يرجى الانتظار ${remainingLockoutSec} ثانية قبل المحاولة مجدداً.",
                                             style = MaterialTheme.typography.bodySmall,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF9B1C1C)
+                                            color = if (isDarkMode) Color(0xFFFECACA) else Color(0xFF9B1C1C)
                                         )
                                     }
                                 }
                             }
 
-                            VectorActionButton(
-                                text = if (remainingLockoutSec > 0L) "مقفل مؤقتاً (${remainingLockoutSec}ث)" else "تسجيل الدخول",
-                                icon = Icons.AutoMirrored.Filled.Login,
+                            // زر «تسجيل الدخول» الـ 3D اللمسي (تدرج زمردي + حافة سفلية 3.dp + لمعة علوية + Spring)
+                            ExecutiveTactile3DLoginButton(
+                                text = if (remainingLockoutSec > 0L) {
+                                    "مقفل مؤقتاً (${remainingLockoutSec}ث)"
+                                } else {
+                                    "تسجيل الدخول"
+                                },
                                 enabled = remainingLockoutSec == 0L,
+                                isLoading = !activeConnectingBanner.isNullOrBlank(),
                                 onClick = {
                                     loginError = null
                                     val res = onLoginAttempt(username, password)
@@ -4035,92 +3505,67 @@ fun UnifiedLoginScreen(
                                         }
                                     }
                                 },
-                                modifier = Modifier.fillMaxWidth(),
-                                testTag = "login_submit_button"
+                                testTagName = "login_submit_button"
                             )
 
-                            // فاصل أنيق للدخول السريع بدون كلمة مرور عبر باركود الهوية الطلابية
+                            // فاصل أنيق بخطين متدرّجين رفيعين يتوسطهما «أو الدخول السريع»
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
+                                    .padding(vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                HorizontalDivider(
-                                    modifier = Modifier.weight(1f),
-                                    thickness = 1.dp,
-                                    color = if (isDarkMode) Color(0xFF1E3A2F) else Color(0xFFD1FAE5)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(1.dp)
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                colors = listOf(
+                                                    Color.Transparent,
+                                                    if (isDarkMode) Color(0xFF10B981).copy(alpha = 0.45f)
+                                                    else Color(0xFF059669).copy(alpha = 0.35f)
+                                                )
+                                            )
+                                        )
                                 )
                                 Text(
-                                    text = "أو الدخول السريع بدون كلمة مرور",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = if (isDarkMode) Color(0xFFA7F3D0) else Color(0xFF065F46)
+                                    text = "أو الدخول السريع",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    ),
+                                    color = if (isDarkMode) Color(0xFFA7F3D0) else Color(0xFF065F46),
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
-                                HorizontalDivider(
-                                    modifier = Modifier.weight(1f),
-                                    thickness = 1.dp,
-                                    color = if (isDarkMode) Color(0xFF1E3A2F) else Color(0xFFD1FAE5)
-                                )
-                            }
-
-                            // زر عصري فاتح وأنيق للدخول السريع بباركود الهوية الطلابية (بارتفاع 58.dp)
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(58.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .clickable(enabled = remainingLockoutSec == 0L) {
-                                        loginError = null
-                                        showStudentBarcodeScannerModal = true
-                                    }
-                                    .testTag("student_qr_barcode_quick_login_button"),
-                                shape = RoundedCornerShape(16.dp),
-                                color = if (isDarkMode) Color(0xFF064E3B).copy(alpha = 0.35f) else Color(0xFFF0FDF4),
-                                border = BorderStroke(1.5.dp, Color(0xFF059669)),
-                                shadowElevation = 2.dp
-                            ) {
-                                Row(
+                                Box(
                                     modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(horizontal = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Surface(
-                                        modifier = Modifier.size(38.dp),
-                                        shape = RoundedCornerShape(11.dp),
-                                        color = Color(0xFF059669).copy(alpha = 0.12f)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Filled.QrCode2,
-                                                contentDescription = "باركود الهوية الطلابية",
-                                                tint = if (isDarkMode) Color(0xFF34D399) else Color(0xFF059669),
-                                                modifier = Modifier.size(22.dp)
+                                        .weight(1f)
+                                        .height(1.dp)
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                colors = listOf(
+                                                    if (isDarkMode) Color(0xFF10B981).copy(alpha = 0.45f)
+                                                    else Color(0xFF059669).copy(alpha = 0.35f),
+                                                    Color.Transparent
+                                                )
                                             )
-                                        }
-                                    }
-
-                                    Text(
-                                        text = "الدخول بباركود الهوية الطلابية",
-                                        modifier = Modifier.weight(1f),
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = if (isDarkMode) Color(0xFFECFDF5) else Color(0xFF065F46),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-
-                                    Icon(
-                                        imageVector = Icons.Filled.KeyboardArrowLeft,
-                                        contentDescription = "فتح الماسح",
-                                        tint = if (isDarkMode) Color(0xFF34D399) else Color(0xFF059669),
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
+                                        )
+                                )
                             }
+
+                            // بطاقة الدخول السريع بباركود الهوية الطلابية مع أيقونة QR 3D بماسح ضوئي أخضر متحرك
+                            ExecutiveQrBarcodeQuickLoginCard(
+                                isDarkMode = isDarkMode,
+                                enabled = remainingLockoutSec == 0L,
+                                onClick = {
+                                    loginError = null
+                                    showStudentBarcodeScannerModal = true
+                                },
+                                testTagName = "student_qr_barcode_quick_login_button"
+                            )
 
                             if (biometricCredentials != null && biometricCredentials.isValid && remainingLockoutSec == 0L) {
                                 BiometricQuickLoginButton(
@@ -4145,7 +3590,7 @@ fun UnifiedLoginScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
             }
         }
 
