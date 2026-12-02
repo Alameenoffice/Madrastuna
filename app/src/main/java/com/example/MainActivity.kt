@@ -918,6 +918,7 @@ fun AuthenticatedMainPlatform(
     var showStudentWalletDialogFromDrawer by remember { mutableStateOf(false) }
     var showReadingOasisOverlay by remember { mutableStateOf(false) }
     var showMathOasisOverlay by remember { mutableStateOf(false) }
+    var showQuranOasisOverlay by remember { mutableStateOf(false) }
     var activeLiveAudioRoom by remember { mutableStateOf<com.example.livebroadcast.LiveAudioRoom?>(null) }
     var showPresenceSheetFromWelcomeHub by remember { mutableStateOf(false) }
 
@@ -1347,6 +1348,36 @@ fun AuthenticatedMainPlatform(
         return
     }
 
+    if (showQuranOasisOverlay) {
+        val activeQuranStudent = if (currentUser?.role == UserRole.PARENT) {
+            selectedParentChild
+        } else {
+            loggedInStudentRecord
+        }
+        val quranSchoolCode = schoolConfig.schoolId.ifBlank { "default_school" }
+        val quranStudentId = activeQuranStudent?.id?.ifBlank { currentUser?.id ?: "guest_student" }
+            ?: currentUser?.id?.ifBlank { "guest_student" }
+            ?: "guest_student"
+        val quranStudentName = activeQuranStudent?.studentName?.ifBlank { currentUser?.fullName ?: "بطل القرآن" }
+            ?: currentUser?.fullName?.ifBlank { "بطل القرآن" }
+            ?: "بطل القرآن"
+
+        val isQuranStudentParticipant = currentUser != null &&
+            !currentUser!!.isBusDriverAccount &&
+            (currentUser!!.role == UserRole.STUDENT || (currentUser!!.role == UserRole.PARENT && activeQuranStudent != null))
+
+        com.example.quranoasis.QuranOasisNavHost(
+            schoolCode = quranSchoolCode,
+            studentId = quranStudentId,
+            studentName = quranStudentName,
+            studentGrade = activeQuranStudent?.gradeClass.orEmpty(),
+            isStudentParticipant = isQuranStudentParticipant,
+            isDarkMode = isDarkMode,
+            onClose = { showQuranOasisOverlay = false }
+        )
+        return
+    }
+
     activeLiveAudioRoom?.let { liveRoomToJoin ->
         com.example.livebroadcast.LiveAudioBroadcastRoomScreen(
             initialRoom = liveRoomToJoin,
@@ -1710,6 +1741,18 @@ fun AuthenticatedMainPlatform(
                                             onClick = {
                                                 coroutineScope.launch { drawerState.close() }
                                                 showMathOasisOverlay = true
+                                            }
+                                        )
+                                        LuxuryDrawerMenuItem(
+                                            title = "واحة القرآن الكريم والآداب",
+                                            subtitle = "المصحف المعلّم، الأدعية اليومية، والأخلاق الجميلة",
+                                            icon = Icons.Filled.AutoStories,
+                                            selected = showQuranOasisOverlay,
+                                            isDarkMode = isDarkMode,
+                                            testTag = "drawer_quran_oasis_button",
+                                            onClick = {
+                                                coroutineScope.launch { drawerState.close() }
+                                                showQuranOasisOverlay = true
                                             }
                                         )
                                         LuxuryDrawerMenuItem(
@@ -2606,6 +2649,9 @@ fun AuthenticatedMainPlatform(
                                 },
                                 onOpenMathOasis = {
                                     showMathOasisOverlay = true
+                                },
+                                onOpenQuranOasis = {
+                                    showQuranOasisOverlay = true
                                 },
                                 onJoinLiveAudioRoom = { room ->
                                     enterLiveAudioRoomGuarded(room)

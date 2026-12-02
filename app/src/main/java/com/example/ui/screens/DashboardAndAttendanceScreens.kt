@@ -83,9 +83,11 @@ fun DashboardScreen(
     onOpenNotificationsDialog: () -> Unit,
     onOpenReadingOasis: (() -> Unit)? = null,
     onOpenMathOasis: (() -> Unit)? = null,
+    onOpenQuranOasis: (() -> Unit)? = null,
     onJoinLiveAudioRoom: ((com.example.livebroadcast.LiveAudioRoom) -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val isDarkMode by viewModel.isDarkMode.collectAsState()
     val schoolConfig by viewModel.schoolConfig.collectAsState()
     val currentUser by viewModel.currentUser.collectAsState()
     val students by viewModel.students.collectAsState()
@@ -175,6 +177,7 @@ fun DashboardScreen(
     var walletPassStudent by remember { mutableStateOf<StudentRecord?>(null) }
     var showLocalReadingOasis by remember { mutableStateOf(false) }
     var showLocalMathOasis by remember { mutableStateOf(false) }
+    var showLocalQuranOasis by remember { mutableStateOf(false) }
     val canManageCanteen = remember(currentUser) { viewModel.canUserManageCanteen(currentUser) }
 
     // Scoped data based on logged-in user role (and active child for Parent)
@@ -274,6 +277,23 @@ fun DashboardScreen(
             studentGrade = myStudent?.gradeClass.orEmpty(),
             isStudentParticipant = isLocalMathStudentParticipant,
             onClose = { showLocalMathOasis = false }
+        )
+        return
+    }
+
+    if (showLocalQuranOasis) {
+        val isLocalQuranStudentParticipant = currentUser != null &&
+            !currentUser!!.isBusDriverAccount &&
+            (currentUser!!.role == UserRole.STUDENT || (currentUser!!.role == UserRole.PARENT && myStudent != null))
+
+        com.example.quranoasis.QuranOasisNavHost(
+            schoolCode = schoolConfig.schoolId.ifBlank { "default_school" },
+            studentId = myStudent?.id?.ifBlank { currentUser?.id ?: "guest_student" } ?: currentUser?.id ?: "guest_student",
+            studentName = myStudent?.studentName?.ifBlank { currentUser?.fullName ?: "بطل القرآن" } ?: currentUser?.fullName ?: "بطل القرآن",
+            studentGrade = myStudent?.gradeClass.orEmpty(),
+            isStudentParticipant = isLocalQuranStudentParticipant,
+            isDarkMode = isDarkMode,
+            onClose = { showLocalQuranOasis = false }
         )
         return
     }
@@ -1073,6 +1093,21 @@ fun DashboardScreen(
                                 placeable.place(-16.dp.roundToPx(), 0)
                             }
                         }
+                )
+
+                // بطاقة الدخول الـ 3D الفخمة لـ «واحة القرآن الكريم والآداب» بجانب بطاقتي القراءة والرياضيات
+                com.example.quranoasis.QuranOasisHomeEntryCard3D(
+                    schoolCode = schoolConfig.schoolId.ifBlank { "default_school" },
+                    studentId = myStudent.id,
+                    isDarkMode = isDarkMode,
+                    onOpenQuranOasis = {
+                        if (onOpenQuranOasis != null) {
+                            onOpenQuranOasis()
+                        } else {
+                            showLocalQuranOasis = true
+                        }
+                    },
+                    modifier = Modifier.padding(bottom = 10.dp)
                 )
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
