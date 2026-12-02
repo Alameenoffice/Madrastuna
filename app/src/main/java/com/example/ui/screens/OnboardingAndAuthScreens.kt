@@ -99,7 +99,9 @@ data class OnboardingSlideData(
     val title: String,
     val description: String,
     val highlights: List<String>,
-    val useMath3DBadgeIcon: Boolean = false
+    val useMath3DBadgeIcon: Boolean = false,
+    val useQuran3DBadgeIcon: Boolean = false,
+    val useEnglish3DBadgeIcon: Boolean = false
 )
 
 @Composable
@@ -135,6 +137,30 @@ fun OnboardingScreen(
                     "نجوم حقيقية محفوظة تتوحّد مع واحة القراءة في دوري أبطال الصف"
                 ),
                 useMath3DBadgeIcon = true
+            ),
+            OnboardingSlideData(
+                badge = "ميزة تربوية وإيمانية",
+                badgeIcon = Icons.Filled.AutoStories,
+                title = "واحة القرآن الكريم والآداب",
+                description = "بيئة تربوية محبّبة لتحفيظ السور القصيرة بتلاوة واضحة، وترسيخ الأدعية اليومية والأخلاق الجميلة بأسلوب تفاعلي شيّق.",
+                highlights = listOf(
+                    "المصحف المعلّم لتحفيظ ١٦ سورة قصيرة بتلاوة الشيخ المنشاوي ولعبة ترتيب الآيات",
+                    "١٢ دعاءً يومياً مصوّراً و١٠ مواقف تربوية تفاعلية لغرس الأخلاق الجميلة",
+                    "تاج الحافظ ونجوم حقيقية تتوحّد مع القراءة والرياضيات في دوري أبطال الصف"
+                ),
+                useQuran3DBadgeIcon = true
+            ),
+            OnboardingSlideData(
+                badge = "ميزة لغوية تفاعلية",
+                badgeIcon = Icons.Filled.Language,
+                title = "واحة تعلّم الإنكليزية",
+                description = "عالم لغوي ممتع لتعلّم الحروف والكلمات والعبارات الإنكليزية اليومية بصوت واضح ومحبّب مع الببغاء المستكشف بِيبو.",
+                highlights = listOf(
+                    "مختبر الحروف والأصوات لـ ٢٦ حرفاً بنطق واضح وبطيء وكتابة موجّهة على الأسطر",
+                    "ساحة الألعاب التفاعلية مع ٣٢ كلمة مصوّرة و١٠ عبارات يومية للتحدّث مع بِيبو",
+                    "نجوم حقيقية وأوسمة مستكشف تتوحّد مع القراءة والرياضيات والقرآن في دوري أبطال الصف"
+                ),
+                useEnglish3DBadgeIcon = true
             ),
             OnboardingSlideData(
                 badge = "بيئة تعليمية متكاملة",
@@ -394,11 +420,19 @@ fun OnboardingScreen(
                                     size = stageDiameter,
                                     isDarkMode = isDarkMode
                                 )
-                                2 -> OnboardingUnifiedEcosystemStage(
+                                2 -> OnboardingQuranOasisStage(
                                     size = stageDiameter,
                                     isDarkMode = isDarkMode
                                 )
-                                3 -> OnboardingSmartTrackingStage(
+                                3 -> OnboardingEnglishOasisStage(
+                                    size = stageDiameter,
+                                    isDarkMode = isDarkMode
+                                )
+                                4 -> OnboardingUnifiedEcosystemStage(
+                                    size = stageDiameter,
+                                    isDarkMode = isDarkMode
+                                )
+                                5 -> OnboardingSmartTrackingStage(
                                     size = stageDiameter,
                                     isDarkMode = isDarkMode
                                 )
@@ -445,6 +479,10 @@ fun OnboardingScreen(
                                 ) {
                                     if (slide.useMath3DBadgeIcon) {
                                         OnboardingMathBadgeMini3DIcon()
+                                    } else if (slide.useQuran3DBadgeIcon) {
+                                        OnboardingQuranBadgeMini3DIcon()
+                                    } else if (slide.useEnglish3DBadgeIcon) {
+                                        OnboardingEnglishBadgeMini3DIcon()
                                     } else {
                                         Icon(
                                             imageVector = slide.badgeIcon,

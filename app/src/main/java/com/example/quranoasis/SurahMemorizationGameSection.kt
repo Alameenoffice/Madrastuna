@@ -142,7 +142,7 @@ fun SurahMemorizationGameSection(
     }
 
     var mistakeCount by remember(surah.surahNumber, gameResetCounter) { mutableIntStateOf(0) }
-    var hudhudMood by remember(surah.surahNumber, gameResetCounter) { mutableStateOf(HudhudMood.IDLE) }
+    var feedbackTone by remember(surah.surahNumber, gameResetCounter) { mutableIntStateOf(0) } // 0=عادي، 1=صحيح، 2=تشجيعي
     var feedbackBanner by remember(surah.surahNumber, gameResetCounter) {
         mutableStateOf("انقر على الآيات بالترتيب الصحيح لإتمام سورة ${surah.name}")
     }
@@ -188,7 +188,7 @@ fun SurahMemorizationGameSection(
             val nextRemaining = remainingChoices.filterNot { it.number == tapped.number }
             placedAyat = nextPlaced
             remainingChoices = nextRemaining
-            hudhudMood = HudhudMood.HAPPY
+            feedbackTone = 1
             feedbackBanner = "أحسنت يا بطل! تلاوة وترتيب رائع"
 
             scope.launch {
@@ -204,7 +204,7 @@ fun SurahMemorizationGameSection(
                         delay(750L)
                         currentRoundIndex += 1
                         isTransitioningRound = false
-                        hudhudMood = HudhudMood.IDLE
+                        feedbackTone = 0
                         feedbackBanner = "أكمل ترتيب بقية آيات سورة ${surah.name}"
                     }
                 } else {
@@ -234,7 +234,7 @@ fun SurahMemorizationGameSection(
             mistakeCount += 1
             wrongShakeAyahNumber = tapped.number
             wrongShakePulseId += 1
-            hudhudMood = HudhudMood.ENCOURAGING
+            feedbackTone = 2
             feedbackBanner = "أحسنت المحاولة، تذكّر الآية التالية يا بطل"
         }
     }
@@ -247,16 +247,16 @@ fun SurahMemorizationGameSection(
             .testTag("surah_memorization_game_section"),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // بطاقة التفاعل الحيّ مع شخصية هُدهُد ومؤشر التقدّم والجولة
+        // بطاقة التفاعل الحيّ مع المصحف الشريف ومؤشر التقدّم والجولة
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(22.dp),
             color = palette.cardSurfaceElevated,
             border = BorderStroke(
                 width = 1.3.dp,
-                color = when (hudhudMood) {
-                    HudhudMood.HAPPY -> Color(0xFFF5B731)
-                    HudhudMood.ENCOURAGING -> Color(0xFF0D9488)
+                color = when (feedbackTone) {
+                    1 -> Color(0xFFF5B731)
+                    2 -> Color(0xFF0D9488)
                     else -> palette.cardBorder
                 }
             ),
@@ -273,10 +273,10 @@ fun SurahMemorizationGameSection(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    HudhudMascot3D(
-                        mood = hudhudMood,
+                    MajesticMushafVector(
+                        size = 64.dp,
                         isDarkMode = palette.isDark,
-                        size = 64.dp
+                        showAura = feedbackTone == 1
                     )
 
                     Column(
@@ -658,10 +658,10 @@ private fun SurahCelebrationDialog3D(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        HudhudMascot3D(
-                            mood = HudhudMood.HAPPY,
+                        MajesticMushafVector(
+                            size = 114.dp,
                             isDarkMode = palette.isDark,
-                            size = 112.dp
+                            showAura = true
                         )
 
                         QuranStarRatingRow3D(

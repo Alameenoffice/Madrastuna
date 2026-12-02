@@ -465,7 +465,7 @@ private fun SurahRecitationContent(
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // الشريط التفاعلي داخل المصحف: هُدهُد (LISTENING أثناء التشغيل) + زر العين 3D لاختبار الذاكرة السريع
+                // الشريط التفاعلي داخل المصحف: فيكتور المصحف الشريف + زر العين لاختبار الذاكرة السريع
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -476,10 +476,10 @@ private fun SurahRecitationContent(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        HudhudMascot3D(
-                            mood = if (audioState.isPlaying) HudhudMood.LISTENING else HudhudMood.IDLE,
+                        MajesticMushafVector(
+                            size = 50.dp,
                             isDarkMode = palette.isDark,
-                            size = 48.dp
+                            showAura = audioState.isPlaying
                         )
                         Column {
                             Text(
@@ -487,7 +487,7 @@ private fun SurahRecitationContent(
                                     audioState.isPlaying && audioState.repeatCount > 1 ->
                                         "تلاوة الآية ${QuranSurahsCatalog.toArabicIndicDigits(audioState.currentAyahIndex + 1)} (تكرار ${QuranSurahsCatalog.toArabicIndicDigits(audioState.currentRepeatIteration)}/${QuranSurahsCatalog.toArabicIndicDigits(audioState.repeatCount)})"
                                     audioState.isPlaying ->
-                                        "هُدهُد يستمع معك للآية ${QuranSurahsCatalog.toArabicIndicDigits(audioState.currentAyahIndex + 1)}"
+                                        "تلاوة الآية ${QuranSurahsCatalog.toArabicIndicDigits(audioState.currentAyahIndex + 1)} بتدبّر وتركيز"
                                     isMemoryMaskEnabled ->
                                         "وضع التسميع الذاتي: انقر على أي آية لكشفها"
                                     else ->

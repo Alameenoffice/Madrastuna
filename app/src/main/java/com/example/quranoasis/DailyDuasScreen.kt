@@ -516,11 +516,7 @@ private fun DailyDuaPagerCard3D(
     val tajawal = ArabicFontLoader.cachedFontFamily
     val shape = RoundedCornerShape(28.dp)
 
-    val hudhudMood = when {
-        isCelebrating -> HudhudMood.HAPPY
-        isDuaAudioPlaying || isMeaningAudioPlaying -> HudhudMood.LISTENING
-        else -> HudhudMood.IDLE
-    }
+    val isGlowActive = isCelebrating || isDuaAudioPlaying || isMeaningAudioPlaying
 
     val masterInteraction = remember { MutableInteractionSource() }
     val masterPressed by masterInteraction.collectIsPressedAsState()
@@ -565,7 +561,7 @@ private fun DailyDuaPagerCard3D(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // الجزء العلوي: المشهد الفيكتوري 3D + شارة الإتقان الذهبية + شخصية هُدهُد المصغّرة
+            // الجزء العلوي: المشهد الفيكتوري + شارة الإتقان الذهبية + المصحف الشريف المصغّر
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -590,11 +586,11 @@ private fun DailyDuaPagerCard3D(
                         .align(Alignment.Center)
                 )
 
-                // شخصية هُدهُد المصغّرة تتفاعل مع الاستماع والحفظ
-                HudhudMascot3D(
-                    mood = hudhudMood,
+                // فيكتور المصحف الشريف المصغّر يضفي وقاراً ويتوهّج بهدوء عند التلاوة والحفظ
+                MajesticMushafVector(
+                    size = 62.dp,
                     isDarkMode = palette.isDark,
-                    size = 64.dp,
+                    showAura = isGlowActive,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(start = 6.dp, bottom = 4.dp)

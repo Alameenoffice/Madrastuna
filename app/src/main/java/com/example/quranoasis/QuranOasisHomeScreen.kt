@@ -102,17 +102,9 @@ fun QuranOasisHomeScreen(
         mutableStateOf(QuranOasisProgressStore.loadAudioSettings(context))
     }
     var showAudioSettingsDialog by remember { mutableStateOf(false) }
-    var hudhudMood by remember { mutableStateOf(HudhudMood.IDLE) }
 
     LaunchedEffect(schoolCode, studentId) {
         QuranOasisProgressStore.refreshFromCloudIfAvailable(context, schoolCode, studentId)
-    }
-
-    LaunchedEffect(hudhudMood) {
-        if (hudhudMood == HudhudMood.HAPPY) {
-            delay(2100L)
-            hudhudMood = HudhudMood.IDLE
-        }
     }
 
     val dailyWisdoms = remember {
@@ -166,9 +158,7 @@ fun QuranOasisHomeScreen(
                     IlluminatedScrollWelcomeCard(
                         palette = palette,
                         studentFirstName = displayFirstName,
-                        todayWisdom = todayWisdom,
-                        mood = hudhudMood,
-                        onTapHudhud = { hudhudMood = HudhudMood.HAPPY }
+                        todayWisdom = todayWisdom
                     )
 
                     // فاصل عنوان قسم المحطات الثلاث بأسلوب ذهبي راقٍ
@@ -571,15 +561,13 @@ private fun MajesticIslamicArchHeader(
 /**
  * 2. بطاقة الترحيب وحكمة اليوم بأسلوب «مخطوطة مذهّبة» (Illuminated Scroll Card):
  * ورق مصحف كريمي دافئ (#FFFDF7 نهاراً / #0F2A22 ليلاً) محاط بإطار ذهبي مزدوج رفيع وزخارف زوايا أندلسية،
- * مع شخصية هُدهُد داخل هالة دائرية ناعمة (بلا مربّع باهت) وشريط «حكمة اليوم» المزخرف.
+ * مع المصحف الشريف على الحامل الخشبي داخل هالة نور دافئة وشريط «حكمة اليوم» المزخرف.
  */
 @Composable
 private fun IlluminatedScrollWelcomeCard(
     palette: QuranOasisPalette,
     studentFirstName: String,
-    todayWisdom: String,
-    mood: HudhudMood,
-    onTapHudhud: () -> Unit
+    todayWisdom: String
 ) {
     val tajawal = ArabicFontLoader.cachedFontFamily
     val shape = RoundedCornerShape(24.dp)
@@ -595,7 +583,7 @@ private fun IlluminatedScrollWelcomeCard(
             )
             .clip(shape)
             .background(palette.cardSurfaceElevated)
-            .testTag("quran_hudhud_welcome_card")
+            .testTag("quran_mushaf_welcome_card")
     ) {
         // إطار ذهبي مزدوج رفيع مع زخارف زوايا أندلسية ناعمة مرسومة بـ Canvas
         Canvas(modifier = Modifier.matchParentSize()) {
@@ -653,15 +641,9 @@ private fun IlluminatedScrollWelcomeCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // شخصية «هُدهُد» داخل هالة دائرية ناعمة مضيئة تندمج بسلاسة مع خلفية المخطوطة (بلا مربّع)
+                // فيكتور المصحف الشريف على الحامل الخشبي المزخرف داخل هالة نور دافئة تندمج مع المخطوطة
                 Box(
-                    modifier = Modifier
-                        .size(84.dp)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = onTapHudhud
-                        ),
+                    modifier = Modifier.size(92.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
@@ -670,27 +652,28 @@ private fun IlluminatedScrollWelcomeCard(
                                 colors = if (palette.isDark) {
                                     listOf(
                                         Color(0xFFE6C275).copy(alpha = 0.24f),
-                                        Color(0xFF10B981).copy(alpha = 0.10f),
+                                        Color(0xFF10B981).copy(alpha = 0.08f),
                                         Color.Transparent
                                     )
                                 } else {
                                     listOf(
-                                        Color(0xFFF3DC9B).copy(alpha = 0.45f),
+                                        Color(0xFFF3DC9B).copy(alpha = 0.42f),
                                         Color(0xFFE6C275).copy(alpha = 0.14f),
                                         Color.Transparent
                                     )
                                 },
-                                center = Offset(size.width * 0.5f, size.height * 0.52f),
+                                center = Offset(size.width * 0.5f, size.height * 0.50f),
                                 radius = size.minDimension * 0.50f
                             ),
                             radius = size.minDimension * 0.50f,
-                            center = Offset(size.width * 0.5f, size.height * 0.52f)
+                            center = Offset(size.width * 0.5f, size.height * 0.50f)
                         )
                     }
-                    HudhudMascot3D(
-                        mood = mood,
+                    MajesticMushafVector(
+                        size = 88.dp,
                         isDarkMode = palette.isDark,
-                        size = 82.dp
+                        showAura = true,
+                        ribbonColor = Color(0xFF881337)
                     )
                 }
 
@@ -710,7 +693,7 @@ private fun IlluminatedScrollWelcomeCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "هيا نرتّل آيات القرآن الكريم ونتعلّم أجمل الأدعية والأخلاق معاً.",
+                        text = "هيا نرتّل آيات كتاب الله، ونتعلّم أجمل الأدعية والأخلاق اليومية.",
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontFamily = tajawal,
                             fontSize = 12.5.sp,
@@ -904,8 +887,45 @@ private fun RoyalMushafHeroCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // يميناً (Start في RTL): المصحف المفتوح على الحامل الخشبي المزخرف بحرية دون مربّع باهت
-                QuranOpenMushafStand3DIcon(size = 98.dp)
+                // يميناً (Start في RTL): أيقونة المصحف المفتوح داخل محراب مضيء متناسق مع الهوية الجديدة
+                Box(
+                    modifier = Modifier.size(width = 96.dp, height = 104.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val w = size.width
+                        val h = size.height
+                        val arch = Path().apply {
+                            moveTo(w * 0.10f, h * 0.94f)
+                            lineTo(w * 0.10f, h * 0.40f)
+                            quadraticTo(w * 0.10f, h * 0.14f, w * 0.50f, h * 0.04f)
+                            quadraticTo(w * 0.90f, h * 0.14f, w * 0.90f, h * 0.40f)
+                            lineTo(w * 0.90f, h * 0.94f)
+                            close()
+                        }
+                        drawPath(
+                            path = arch,
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color(0xFFF6D57E).copy(alpha = 0.22f),
+                                    Color(0xFF042A20).copy(alpha = 0.46f)
+                                )
+                            )
+                        )
+                        drawPath(
+                            path = arch,
+                            color = Color(0xFFE6C275).copy(alpha = 0.72f),
+                            style = Stroke(width = 1.25.dp.toPx())
+                        )
+                    }
+                    MajesticMushafVector(
+                        size = 86.dp,
+                        isDarkMode = true,
+                        showAura = false,
+                        ribbonColor = Color(0xFF0A6A52),
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
 
                 // يساراً: التفاصيل الكاملة بمساحة مريحة بلا أي قصّ
                 Column(

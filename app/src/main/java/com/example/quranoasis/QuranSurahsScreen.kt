@@ -313,10 +313,10 @@ fun QuranSurahsScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                HudhudMascot3D(
-                                    mood = HudhudMood.ENCOURAGING,
+                                MajesticMushafVector(
+                                    size = 98.dp,
                                     isDarkMode = palette.isDark,
-                                    size = 96.dp
+                                    showAura = true
                                 )
                                 Text(
                                     text = if (selectedFilter == SurahFilterTab.MEMORIZED) {

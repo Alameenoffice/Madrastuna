@@ -917,8 +917,10 @@ fun AuthenticatedMainPlatform(
     var showCanteenPosDialogFromDrawer by remember { mutableStateOf(false) }
     var showStudentWalletDialogFromDrawer by remember { mutableStateOf(false) }
     var showReadingOasisOverlay by remember { mutableStateOf(false) }
+    var readingOasisStartInLeaderboard by remember { mutableStateOf(false) }
     var showMathOasisOverlay by remember { mutableStateOf(false) }
     var showQuranOasisOverlay by remember { mutableStateOf(false) }
+    var showEnglishOasisOverlay by remember { mutableStateOf(false) }
     var activeLiveAudioRoom by remember { mutableStateOf<com.example.livebroadcast.LiveAudioRoom?>(null) }
     var showPresenceSheetFromWelcomeHub by remember { mutableStateOf(false) }
 
@@ -1314,7 +1316,11 @@ fun AuthenticatedMainPlatform(
             validStudentIds = readingValidStudentIds,
             excludedStaffIds = readingExcludedStaffIds,
             excludedStaffNames = readingExcludedStaffNames,
-            onClose = { showReadingOasisOverlay = false }
+            startDirectlyInLeaderboard = readingOasisStartInLeaderboard,
+            onClose = {
+                showReadingOasisOverlay = false
+                readingOasisStartInLeaderboard = false
+            }
         )
         return
     }
@@ -1378,6 +1384,36 @@ fun AuthenticatedMainPlatform(
         return
     }
 
+    if (showEnglishOasisOverlay) {
+        val activeEnglishStudent = if (currentUser?.role == UserRole.PARENT) {
+            selectedParentChild
+        } else {
+            loggedInStudentRecord
+        }
+        val englishSchoolCode = schoolConfig.schoolId.ifBlank { "default_school" }
+        val englishStudentId = activeEnglishStudent?.id?.ifBlank { currentUser?.id ?: "guest_student" }
+            ?: currentUser?.id?.ifBlank { "guest_student" }
+            ?: "guest_student"
+        val englishStudentName = activeEnglishStudent?.studentName?.ifBlank { currentUser?.fullName ?: "بطل الإنكليزية" }
+            ?: currentUser?.fullName?.ifBlank { "بطل الإنكليزية" }
+            ?: "بطل الإنكليزية"
+
+        val isEnglishStudentParticipant = currentUser != null &&
+            !currentUser!!.isBusDriverAccount &&
+            (currentUser!!.role == UserRole.STUDENT || (currentUser!!.role == UserRole.PARENT && activeEnglishStudent != null))
+
+        com.example.englishoasis.EnglishOasisNavHost(
+            schoolCode = englishSchoolCode,
+            studentId = englishStudentId,
+            studentName = englishStudentName,
+            studentGrade = activeEnglishStudent?.gradeClass.orEmpty(),
+            isStudentParticipant = isEnglishStudentParticipant,
+            isDarkMode = isDarkMode,
+            onClose = { showEnglishOasisOverlay = false }
+        )
+        return
+    }
+
     activeLiveAudioRoom?.let { liveRoomToJoin ->
         com.example.livebroadcast.LiveAudioBroadcastRoomScreen(
             initialRoom = liveRoomToJoin,
@@ -1400,6 +1436,7 @@ fun AuthenticatedMainPlatform(
             isStudentSubscribedToTransport = isStudentSubscribedToTransport,
             isSmartHubPinned = userInterfacePreferences.isSmartHubDefault,
             onOpenReadingOasis = {
+                readingOasisStartInLeaderboard = false
                 showReadingOasisOverlay = true
             },
             onNavigateSection = { targetSection ->
@@ -1728,6 +1765,7 @@ fun AuthenticatedMainPlatform(
                                             testTag = "drawer_reading_oasis_button",
                                             onClick = {
                                                 coroutineScope.launch { drawerState.close() }
+                                                readingOasisStartInLeaderboard = false
                                                 showReadingOasisOverlay = true
                                             }
                                         )
@@ -1753,6 +1791,18 @@ fun AuthenticatedMainPlatform(
                                             onClick = {
                                                 coroutineScope.launch { drawerState.close() }
                                                 showQuranOasisOverlay = true
+                                            }
+                                        )
+                                        LuxuryDrawerMenuItem(
+                                            title = "واحة تعلّم الإنكليزية",
+                                            subtitle = "مختبر الحروف، ساحة الألعاب التفاعلية، الكلمات، وبِيبو",
+                                            icon = Icons.Filled.Translate,
+                                            selected = showEnglishOasisOverlay,
+                                            isDarkMode = isDarkMode,
+                                            testTag = "drawer_english_oasis_button",
+                                            onClick = {
+                                                coroutineScope.launch { drawerState.close() }
+                                                showEnglishOasisOverlay = true
                                             }
                                         )
                                         LuxuryDrawerMenuItem(
@@ -2645,6 +2695,7 @@ fun AuthenticatedMainPlatform(
                                     viewModel.markAllNotificationsRead()
                                 },
                                 onOpenReadingOasis = {
+                                    readingOasisStartInLeaderboard = false
                                     showReadingOasisOverlay = true
                                 },
                                 onOpenMathOasis = {
@@ -2652,6 +2703,13 @@ fun AuthenticatedMainPlatform(
                                 },
                                 onOpenQuranOasis = {
                                     showQuranOasisOverlay = true
+                                },
+                                onOpenEnglishOasis = {
+                                    showEnglishOasisOverlay = true
+                                },
+                                onOpenLeaderboard = {
+                                    readingOasisStartInLeaderboard = true
+                                    showReadingOasisOverlay = true
                                 },
                                 onJoinLiveAudioRoom = { room ->
                                     enterLiveAudioRoomGuarded(room)

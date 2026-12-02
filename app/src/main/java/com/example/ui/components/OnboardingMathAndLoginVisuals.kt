@@ -79,7 +79,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.englishoasis.LetterCube3D
+import com.example.englishoasis.PipoMood
+import com.example.englishoasis.PipoParrot3D
 import com.example.mathoasis.LabeebMascot
+import com.example.quranoasis.MajesticMushafVector
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -430,6 +434,664 @@ fun OnboardingMathBadgeMini3DIcon(
             style = Stroke(width = 0.8.dp.toPx(), join = StrokeJoin.Round)
         )
     }
+}
+
+// =================================================================================================
+// 1B. Onboarding — مسرح «واحة القرآن الكريم والآداب» ثلاثي الأبعاد + أيقونة الشارة 3D
+// =================================================================================================
+
+@Composable
+fun OnboardingQuranOasisStage(
+    size: Dp,
+    isDarkMode: Boolean
+) {
+    val infinite = rememberInfiniteTransition(label = "onboarding_quran_oasis_stage")
+
+    val haloScale by infinite.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.06f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "quran_stage_halo_scale"
+    )
+    val ornamentFloatY by infinite.animateFloat(
+        initialValue = -3.4f,
+        targetValue = 3.4f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "quran_ornament_float_y"
+    )
+    val ornamentFloatAlt by infinite.animateFloat(
+        initialValue = 3.6f,
+        targetValue = -3.6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "quran_ornament_float_alt"
+    )
+    val sheenProgress by infinite.animateFloat(
+        initialValue = -0.45f,
+        targetValue = 1.45f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3600, delayMillis = 950, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "quran_stage_sheen"
+    )
+
+    Box(
+        modifier = Modifier
+            .size(size + 28.dp)
+            .testTag("onboarding_stage_quran_oasis"),
+        contentAlignment = Alignment.Center
+    ) {
+        // حلقة ضوئية زمردية-ذهبية ناعمة محيطة بالبطاقة
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val c = Offset(this.size.width / 2f, this.size.height / 2f)
+            val r = (this.size.minDimension / 2f) * haloScale
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        if (isDarkMode) Color(0xFF10B981).copy(alpha = 0.28f) else Color(0xFF065F46).copy(alpha = 0.24f),
+                        if (isDarkMode) Color(0xFFE6C275).copy(alpha = 0.16f) else Color(0xFFF5B731).copy(alpha = 0.18f),
+                        Color.Transparent
+                    ),
+                    center = c,
+                    radius = r
+                ),
+                radius = r,
+                center = c
+            )
+            drawCircle(
+                color = if (isDarkMode) Color(0xFFE6C275).copy(alpha = 0.28f) else Color(0xFFB45309).copy(alpha = 0.22f),
+                radius = this.size.minDimension * 0.455f,
+                center = c,
+                style = Stroke(width = 1.2.dp.toPx())
+            )
+        }
+
+        // البطاقة البصرية العلوية 3D بحواف دائرية عميقة وتدرّج زمردي-ذهبي ملكي هادئ
+        Surface(
+            modifier = Modifier
+                .size(size)
+                .shadow(
+                    elevation = 15.dp,
+                    shape = RoundedCornerShape(34.dp),
+                    ambientColor = Color(0xFF065F46).copy(alpha = 0.34f),
+                    spotColor = Color(0xFF032C22).copy(alpha = 0.36f)
+                ),
+            shape = RoundedCornerShape(34.dp),
+            color = Color.Transparent,
+            border = BorderStroke(
+                width = 1.5.dp,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFFFDE68A).copy(alpha = 0.85f),
+                        Color(0xFFE6C275).copy(alpha = 0.60f),
+                        Color(0xFF34D399).copy(alpha = 0.65f)
+                    )
+                )
+            )
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.linearGradient(
+                            colors = if (isDarkMode) {
+                                listOf(
+                                    Color(0xFF042D23),
+                                    Color(0xFF074938),
+                                    Color(0xFF0E6A52)
+                                )
+                            } else {
+                                listOf(
+                                    Color(0xFF063B2E),
+                                    Color(0xFF0A5945),
+                                    Color(0xFF147A5E)
+                                )
+                            }
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                // زخرفة إسلامية شفافة + هالة ذهبية + هلال ونجوم ذهبية 3D مرسومة بـ Canvas
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    val w = this.size.width
+                    val h = this.size.height
+
+                    // إضاءة ذهبية دافئة في المنتصف والأعلى
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFFFDE68A).copy(alpha = 0.24f),
+                                Color(0xFFE6C275).copy(alpha = 0.08f),
+                                Color.Transparent
+                            ),
+                            center = Offset(w * 0.50f, h * 0.42f),
+                            radius = w * 0.54f
+                        ),
+                        radius = w * 0.54f,
+                        center = Offset(w * 0.50f, h * 0.42f)
+                    )
+
+                    // زخرفة هندسية إسلامية شفافة (نجوم ثمانية خفيفة)
+                    val latticeColor = Color(0xFFFDE68A).copy(alpha = 0.095f)
+                    val latticeStroke = 1.dp.toPx()
+                    drawOnboardingIslamicEightStar(Offset(w * 0.18f, h * 0.24f), w * 0.13f, latticeColor, latticeStroke)
+                    drawOnboardingIslamicEightStar(Offset(w * 0.82f, h * 0.26f), w * 0.12f, latticeColor, latticeStroke)
+                    drawOnboardingIslamicEightStar(Offset(w * 0.20f, h * 0.74f), w * 0.11f, latticeColor, latticeStroke)
+                    drawOnboardingIslamicEightStar(Offset(w * 0.82f, h * 0.72f), w * 0.13f, latticeColor, latticeStroke)
+
+                    // حلقة مدارية مذهّبة هادئة خلف المصحف الشريف
+                    val c = Offset(w * 0.50f, h * 0.44f)
+                    val ringR = this.size.minDimension * 0.365f
+                    drawCircle(
+                        color = Color(0xFFFDE68A).copy(alpha = 0.30f),
+                        radius = ringR,
+                        center = c,
+                        style = Stroke(width = 1.2.dp.toPx())
+                    )
+                    drawCircle(
+                        color = Color(0xFF6EE7B7).copy(alpha = 0.22f),
+                        radius = ringR * 0.82f,
+                        center = c,
+                        style = Stroke(width = 0.95.dp.toPx())
+                    )
+
+                    // لمعان زجاجي قطري لطيف
+                    val sweepX = w * sheenProgress
+                    drawLine(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color(0xFFFEF9C3).copy(alpha = 0.14f),
+                                Color.Transparent
+                            ),
+                            start = Offset(sweepX - w * 0.22f, 0f),
+                            end = Offset(sweepX + w * 0.22f, h)
+                        ),
+                        start = Offset(sweepX - w * 0.16f, -h * 0.1f),
+                        end = Offset(sweepX + w * 0.16f, h * 1.1f),
+                        strokeWidth = w * 0.20f
+                    )
+
+                    // هلال ذهبي يطفو بهدوء في الزاوية العلوية اليسرى
+                    drawMini3DGoldenCrescent(
+                        center = Offset(w * 0.20f, h * 0.21f + ornamentFloatY.dp.toPx() * 0.55f),
+                        radius = w * 0.088f,
+                        bgMatchColor = if (isDarkMode) Color(0xFF063D2F) else Color(0xFF084B3A)
+                    )
+
+                    // نجوم ذهبية تتوازن حول المصحف الشريف
+                    drawMini3DGoldenStar(
+                        center = Offset(w * 0.82f, h * 0.21f + ornamentFloatAlt.dp.toPx() * 0.55f),
+                        radius = w * 0.068f
+                    )
+                    drawMini3DGoldenStar(
+                        center = Offset(w * 0.17f, h * 0.61f + ornamentFloatAlt.dp.toPx() * 0.45f),
+                        radius = w * 0.048f
+                    )
+                    drawMini3DGoldenStar(
+                        center = Offset(w * 0.84f, h * 0.58f + ornamentFloatY.dp.toPx() * 0.50f),
+                        radius = w * 0.054f
+                    )
+                }
+
+                // المحتوى المركزي: المصحف الشريف على الحامل الخشبي المزخرف بوقار وثبات + كبسولة زجاجية سفلية
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(11.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    MajesticMushafVector(
+                        size = size * 0.68f,
+                        isDarkMode = true,
+                        showAura = true,
+                        ribbonColor = Color(0xFF881337)
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color.White.copy(alpha = 0.17f),
+                        border = BorderStroke(0.95.dp, Color(0xFFFDE68A).copy(alpha = 0.66f))
+                    ) {
+                        Text(
+                            text = "تلاوة وحفظ وآداب يومية",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            ),
+                            color = Color(0xFFFEF9C3),
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * أيقونة 3D مصغّرة مرسومة بـ Canvas لشارة «ميزة تربوية وإيمانية» (هلال ذهبي لامع ونجمة ثمانية).
+ */
+@Composable
+fun OnboardingQuranBadgeMini3DIcon(
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier.size(16.dp)) {
+        val w = size.width
+        val h = size.height
+        val cx = w * 0.50f
+        val cy = h * 0.52f
+        val r = w * 0.42f
+
+        // هلال ذهبي ثلاثي الأبعاد ناعم
+        val crescentPath = Path().apply {
+            moveTo(cx + r * 0.30f, cy - r * 0.88f)
+            cubicTo(
+                cx - r * 0.85f, cy - r * 0.68f,
+                cx - r * 0.85f, cy + r * 0.72f,
+                cx + r * 0.34f, cy + r * 0.88f
+            )
+            cubicTo(
+                cx - r * 0.18f, cy + r * 0.56f,
+                cx - r * 0.18f, cy - r * 0.54f,
+                cx + r * 0.30f, cy - r * 0.88f
+            )
+            close()
+        }
+        drawPath(
+            path = crescentPath,
+            brush = Brush.verticalGradient(
+                colors = listOf(Color(0xFFFEF9C3), Color(0xFFF5B731), Color(0xFFD97706))
+            )
+        )
+        drawCircle(
+            color = Color(0xFF10B981),
+            radius = w * 0.12f,
+            center = Offset(cx + r * 0.36f, cy - r * 0.04f)
+        )
+        drawCircle(
+            color = Color(0xFFFFFBEB),
+            radius = w * 0.055f,
+            center = Offset(cx + r * 0.33f, cy - r * 0.08f)
+        )
+    }
+}
+
+// =================================================================================================
+// 1C. Onboarding — مسرح «واحة الإنكليزية الذكية» ثلاثي الأبعاد + أيقونة الشارة 3D
+// =================================================================================================
+
+@Composable
+fun OnboardingEnglishOasisStage(
+    size: Dp,
+    isDarkMode: Boolean
+) {
+    val infinite = rememberInfiniteTransition(label = "onboarding_english_oasis_stage")
+
+    val haloScale by infinite.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.06f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "english_stage_halo_scale"
+    )
+    val pipoFloatY by infinite.animateFloat(
+        initialValue = -3.6f,
+        targetValue = 3.6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "english_pipo_float_y"
+    )
+    val cubeFloatAlt by infinite.animateFloat(
+        initialValue = 4.2f,
+        targetValue = -4.2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2700, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "english_cube_float_alt"
+    )
+    val sheenProgress by infinite.animateFloat(
+        initialValue = -0.45f,
+        targetValue = 1.45f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3600, delayMillis = 900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "english_stage_sheen"
+    )
+
+    Box(
+        modifier = Modifier
+            .size(size + 28.dp)
+            .testTag("onboarding_stage_english_oasis"),
+        contentAlignment = Alignment.Center
+    ) {
+        // حلقة ضوئية نيلية-فيروزية-ذهبية ناعمة محيطة بالبطاقة
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val c = Offset(this.size.width / 2f, this.size.height / 2f)
+            val r = (this.size.minDimension / 2f) * haloScale
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        if (isDarkMode) Color(0xFF5A40CC).copy(alpha = 0.34f) else Color(0xFF3F2A9E).copy(alpha = 0.25f),
+                        if (isDarkMode) Color(0xFF20C5B7).copy(alpha = 0.20f) else Color(0xFF20C5B7).copy(alpha = 0.18f),
+                        Color.Transparent
+                    ),
+                    center = c,
+                    radius = r
+                ),
+                radius = r,
+                center = c
+            )
+            drawCircle(
+                color = if (isDarkMode) Color(0xFF5CEEE1).copy(alpha = 0.28f) else Color(0xFF4F46E5).copy(alpha = 0.22f),
+                radius = this.size.minDimension * 0.455f,
+                center = c,
+                style = Stroke(width = 1.2.dp.toPx())
+            )
+        }
+
+        // البطاقة البصرية العلوية 3D بحواف دائرية عميقة وتدرّج نيلي-بنفسجي ملكي
+        Surface(
+            modifier = Modifier
+                .size(size)
+                .shadow(
+                    elevation = 15.dp,
+                    shape = RoundedCornerShape(34.dp),
+                    ambientColor = Color(0xFF3F2A9E).copy(alpha = 0.34f),
+                    spotColor = Color(0xFF21175B).copy(alpha = 0.36f)
+                ),
+            shape = RoundedCornerShape(34.dp),
+            color = Color.Transparent,
+            border = BorderStroke(
+                width = 1.5.dp,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF5CEEE1).copy(alpha = 0.85f),
+                        Color(0xFFFFD166).copy(alpha = 0.72f),
+                        Color(0xFFA78BFA).copy(alpha = 0.75f)
+                    )
+                )
+            )
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.linearGradient(
+                            colors = if (isDarkMode) {
+                                listOf(
+                                    Color(0xFF170F44),
+                                    Color(0xFF2D1E7A),
+                                    Color(0xFF4731B2)
+                                )
+                            } else {
+                                listOf(
+                                    Color(0xFF21175B),
+                                    Color(0xFF3F2A9E),
+                                    Color(0xFF5A40CC)
+                                )
+                            }
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    val w = this.size.width
+                    val h = this.size.height
+
+                    // هالة فيروزية ناعمة خلف بِيبو
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFF20C5B7).copy(alpha = 0.28f),
+                                Color(0xFFFFD166).copy(alpha = 0.08f),
+                                Color.Transparent
+                            ),
+                            center = Offset(w * 0.50f, h * 0.42f),
+                            radius = w * 0.56f
+                        ),
+                        radius = w * 0.56f,
+                        center = Offset(w * 0.50f, h * 0.42f)
+                    )
+
+                    // حلقات فضائية لغوية هادئة
+                    val c = Offset(w * 0.50f, h * 0.44f)
+                    val ringR = this.size.minDimension * 0.365f
+                    drawCircle(
+                        color = Color(0xFF5CEEE1).copy(alpha = 0.28f),
+                        radius = ringR,
+                        center = c,
+                        style = Stroke(width = 1.2.dp.toPx())
+                    )
+                    drawCircle(
+                        color = Color(0xFFFFD166).copy(alpha = 0.24f),
+                        radius = ringR * 0.80f,
+                        center = c,
+                        style = Stroke(width = 0.95.dp.toPx())
+                    )
+
+                    // لمعان زجاجي قطري لطيف
+                    val sweepX = w * sheenProgress
+                    drawLine(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.14f),
+                                Color.Transparent
+                            ),
+                            start = Offset(sweepX - w * 0.22f, 0f),
+                            end = Offset(sweepX + w * 0.22f, h)
+                        ),
+                        start = Offset(sweepX - w * 0.16f, -h * 0.1f),
+                        end = Offset(sweepX + w * 0.16f, h * 1.1f),
+                        strokeWidth = w * 0.20f
+                    )
+
+                    // نجوم ذهبية صغيرة تطفو بتوازن في الفضاء اللغوي
+                    drawMini3DGoldenStar(
+                        center = Offset(w * 0.18f, h * 0.62f + cubeFloatAlt.dp.toPx() * 0.45f),
+                        radius = w * 0.052f
+                    )
+                    drawMini3DGoldenStar(
+                        center = Offset(w * 0.84f, h * 0.60f + pipoFloatY.dp.toPx() * 0.48f),
+                        radius = w * 0.050f
+                    )
+                }
+
+                // مكعبات الحروف الإنكليزية ثلاثية الأبعاد A B C الطافية حول بِيبو
+                LetterCube3D(
+                    letter = "A",
+                    color = Color(0xFFFF6B6B),
+                    size = 30.dp,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 13.dp, top = 14.dp)
+                        .offset(y = (pipoFloatY * 0.65f).dp)
+                        .graphicsLayer { rotationZ = -9f }
+                )
+                LetterCube3D(
+                    letter = "B",
+                    color = Color(0xFF20C5B7),
+                    size = 29.dp,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(end = 13.dp, top = 16.dp)
+                        .offset(y = (cubeFloatAlt * 0.65f).dp)
+                        .graphicsLayer { rotationZ = 8f }
+                )
+                LetterCube3D(
+                    letter = "C",
+                    color = Color(0xFFFFD166),
+                    textColor = Color(0xFF422006),
+                    size = 26.dp,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 10.dp, bottom = 8.dp)
+                        .offset(y = (pipoFloatY * 0.55f).dp)
+                        .graphicsLayer { rotationZ = -6f }
+                )
+
+                // المحتوى المركزي: شخصية بِيبو 3D + كبسولة زجاجية سفلية
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(11.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    PipoParrot3D(
+                        mood = PipoMood.IDLE,
+                        isDarkMode = true,
+                        size = size * 0.64f
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color.White.copy(alpha = 0.17f),
+                        border = BorderStroke(0.95.dp, Color(0xFF5CEEE1).copy(alpha = 0.70f))
+                    ) {
+                        Text(
+                            text = "حروف وكلمات وألعاب تفاعلية",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            ),
+                            color = Color(0xFFE0F2FE),
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * أيقونة 3D مصغّرة مرسومة بـ Canvas لشارة «ميزة لغوية تفاعلية» في شريحة واحة الإنكليزية الذكية.
+ */
+@Composable
+fun OnboardingEnglishBadgeMini3DIcon(
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier.size(16.dp)) {
+        val w = size.width
+        val h = size.height
+        val cx = w * 0.50f
+        val cy = h * 0.52f
+        val s = w * 0.37f
+
+        val topFace = Path().apply {
+            moveTo(cx, cy - s)
+            lineTo(cx + s * 0.92f, cy - s * 0.42f)
+            lineTo(cx, cy + s * 0.14f)
+            lineTo(cx - s * 0.92f, cy - s * 0.42f)
+            close()
+        }
+        val leftFace = Path().apply {
+            moveTo(cx - s * 0.92f, cy - s * 0.42f)
+            lineTo(cx, cy + s * 0.14f)
+            lineTo(cx, cy + s * 1.02f)
+            lineTo(cx - s * 0.92f, cy + s * 0.46f)
+            close()
+        }
+        val rightFace = Path().apply {
+            moveTo(cx + s * 0.92f, cy - s * 0.42f)
+            lineTo(cx, cy + s * 0.14f)
+            lineTo(cx, cy + s * 1.02f)
+            lineTo(cx + s * 0.92f, cy + s * 0.46f)
+            close()
+        }
+
+        drawPath(topFace, color = Color(0xFFFFD166))
+        drawPath(leftFace, color = Color(0xFF4F46E5))
+        drawPath(rightFace, color = Color(0xFF20C5B7))
+        drawPath(
+            path = topFace,
+            color = Color.White.copy(alpha = 0.65f),
+            style = Stroke(width = 0.8.dp.toPx(), join = StrokeJoin.Round)
+        )
+    }
+}
+
+private fun DrawScope.drawMini3DGoldenCrescent(
+    center: Offset,
+    radius: Float,
+    bgMatchColor: Color
+) {
+    // هالة دافئة حول الهلال
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(Color(0xFFFDE68A).copy(alpha = 0.42f), Color.Transparent),
+            center = center,
+            radius = radius * 1.8f
+        ),
+        radius = radius * 1.8f,
+        center = center
+    )
+    // جسم الهلال الذهبي
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(Color(0xFFFFFBEB), Color(0xFFFBBF24), Color(0xFFD97706)),
+            center = Offset(center.x - radius * 0.32f, center.y - radius * 0.25f),
+            radius = radius * 1.35f
+        ),
+        radius = radius,
+        center = center
+    )
+    // تجويف الهلال الداخلي المنسجم مع الخلفية الزمردية
+    drawCircle(
+        color = bgMatchColor,
+        radius = radius * 0.80f,
+        center = Offset(center.x + radius * 0.38f, center.y - radius * 0.16f)
+    )
+}
+
+private fun DrawScope.drawOnboardingIslamicEightStar(
+    center: Offset,
+    radius: Float,
+    color: Color,
+    strokeWidth: Float
+) {
+    val sq1 = Path().apply {
+        for (i in 0 until 4) {
+            val a = (i * 90.0 + 45.0) * (PI / 180.0)
+            val vx = center.x + cos(a).toFloat() * radius
+            val vy = center.y + sin(a).toFloat() * radius
+            if (i == 0) moveTo(vx, vy) else lineTo(vx, vy)
+        }
+        close()
+    }
+    val sq2 = Path().apply {
+        for (i in 0 until 4) {
+            val a = (i * 90.0) * (PI / 180.0)
+            val vx = center.x + cos(a).toFloat() * radius
+            val vy = center.y + sin(a).toFloat() * radius
+            if (i == 0) moveTo(vx, vy) else lineTo(vx, vy)
+        }
+        close()
+    }
+    drawPath(sq1, color = color, style = Stroke(width = strokeWidth))
+    drawPath(sq2, color = color, style = Stroke(width = strokeWidth))
 }
 
 private fun DrawScope.drawMini3DGoldenStar(center: Offset, radius: Float) {

@@ -493,25 +493,14 @@ object QuranOasisProgressStore {
                 put("mathStars", MathOasisAudioAndProgressEngine.loadCachedTotalStars(context, schoolCode, studentId))
             }
 
-            targetObj.put("quranStars", state.totalStars)
-            if (newlyAwardedKey != null && newlyAwardedDelta > 0) {
-                val keysArr = targetObj.optJSONArray("awardedRewardKeys") ?: JSONArray()
-                var alreadyPresent = false
-                for (i in 0 until keysArr.length()) {
-                    if (keysArr.optString(i, "") == newlyAwardedKey) {
-                        alreadyPresent = true
-                        break
-                    }
-                }
-                if (!alreadyPresent) {
-                    keysArr.put(newlyAwardedKey)
-                    targetObj.put("awardedRewardKeys", keysArr)
-                    val prevBonus = targetObj.optInt("bonusStars", 0).coerceAtLeast(0)
-                    val prevTotal = targetObj.optInt("totalStars", 0).coerceAtLeast(0)
-                    targetObj.put("bonusStars", prevBonus + newlyAwardedDelta)
-                    targetObj.put("totalStars", prevTotal + newlyAwardedDelta)
-                }
+            if (studentName.isNotBlank() && targetObj.optString("studentName", "").isBlank()) {
+                targetObj.put("studentName", studentName)
             }
+            if (studentGrade.isNotBlank() && targetObj.optString("grade", "").isBlank()) {
+                targetObj.put("grade", ReadingAudioAndProgressEngine.normalizePrimaryGrade(studentGrade))
+            }
+            val existingQuranStars = targetObj.optInt("quranStars", 0).coerceAtLeast(0)
+            targetObj.put("quranStars", maxOf(existingQuranStars, state.totalStars))
             targetObj.put("updatedAt", state.updatedAt)
             targetObj.put("lastUpdated", state.updatedAt)
 

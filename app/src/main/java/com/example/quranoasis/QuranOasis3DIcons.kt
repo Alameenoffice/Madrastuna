@@ -1061,10 +1061,11 @@ fun QuranOasisHomeEntryCard3D(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            HudhudMascot3D(
-                mood = HudhudMood.IDLE,
+            MajesticMushafVector(
+                size = 74.dp,
                 isDarkMode = true,
-                size = 72.dp
+                showAura = true,
+                ribbonColor = Color(0xFF881337)
             )
 
             Column(

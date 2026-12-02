@@ -84,6 +84,8 @@ fun DashboardScreen(
     onOpenReadingOasis: (() -> Unit)? = null,
     onOpenMathOasis: (() -> Unit)? = null,
     onOpenQuranOasis: (() -> Unit)? = null,
+    onOpenEnglishOasis: (() -> Unit)? = null,
+    onOpenLeaderboard: (() -> Unit)? = null,
     onJoinLiveAudioRoom: ((com.example.livebroadcast.LiveAudioRoom) -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -176,8 +178,10 @@ fun DashboardScreen(
     var showCanteenPosDialog by remember { mutableStateOf(false) }
     var walletPassStudent by remember { mutableStateOf<StudentRecord?>(null) }
     var showLocalReadingOasis by remember { mutableStateOf(false) }
+    var showLocalLeaderboard by remember { mutableStateOf(false) }
     var showLocalMathOasis by remember { mutableStateOf(false) }
     var showLocalQuranOasis by remember { mutableStateOf(false) }
+    var showLocalEnglishOasis by remember { mutableStateOf(false) }
     val canManageCanteen = remember(currentUser) { viewModel.canUserManageCanteen(currentUser) }
 
     // Scoped data based on logged-in user role (and active child for Parent)
@@ -229,7 +233,7 @@ fun DashboardScreen(
     val liveHistoryContext = androidx.compose.ui.platform.LocalContext.current
     val liveHistoryScope = rememberCoroutineScope()
 
-    if (showLocalReadingOasis) {
+    if (showLocalReadingOasis || showLocalLeaderboard) {
         val localValidStudentIds = remember(students) {
             students.map { it.id.trim() }.filter { it.isNotEmpty() }.toSet()
         }
@@ -260,7 +264,11 @@ fun DashboardScreen(
             validStudentIds = localValidStudentIds,
             excludedStaffIds = localExcludedStaffIds,
             excludedStaffNames = localExcludedStaffNames,
-            onClose = { showLocalReadingOasis = false }
+            startDirectlyInLeaderboard = showLocalLeaderboard,
+            onClose = {
+                showLocalReadingOasis = false
+                showLocalLeaderboard = false
+            }
         )
         return
     }
@@ -294,6 +302,23 @@ fun DashboardScreen(
             isStudentParticipant = isLocalQuranStudentParticipant,
             isDarkMode = isDarkMode,
             onClose = { showLocalQuranOasis = false }
+        )
+        return
+    }
+
+    if (showLocalEnglishOasis) {
+        val isLocalEnglishStudentParticipant = currentUser != null &&
+            !currentUser!!.isBusDriverAccount &&
+            (currentUser!!.role == UserRole.STUDENT || (currentUser!!.role == UserRole.PARENT && myStudent != null))
+
+        com.example.englishoasis.EnglishOasisNavHost(
+            schoolCode = schoolConfig.schoolId.ifBlank { "default_school" },
+            studentId = myStudent?.id?.ifBlank { currentUser?.id ?: "guest_student" } ?: currentUser?.id ?: "guest_student",
+            studentName = myStudent?.studentName?.ifBlank { currentUser?.fullName ?: "بطل الإنكليزية" } ?: currentUser?.fullName ?: "بطل الإنكليزية",
+            studentGrade = myStudent?.gradeClass.orEmpty(),
+            isStudentParticipant = isLocalEnglishStudentParticipant,
+            isDarkMode = isDarkMode,
+            onClose = { showLocalEnglishOasis = false }
         )
         return
     }
@@ -1088,6 +1113,20 @@ fun DashboardScreen(
                             onOpenMathOasis()
                         } else {
                             showLocalMathOasis = true
+                        }
+                    },
+                    onOpenEnglishOasis = {
+                        if (onOpenEnglishOasis != null) {
+                            onOpenEnglishOasis()
+                        } else {
+                            showLocalEnglishOasis = true
+                        }
+                    },
+                    onOpenLeaderboard = {
+                        if (onOpenLeaderboard != null) {
+                            onOpenLeaderboard()
+                        } else {
+                            showLocalLeaderboard = true
                         }
                     },
                     modifier = Modifier

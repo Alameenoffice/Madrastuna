@@ -124,8 +124,8 @@ fun DailyEtiquetteScreen(
     var newlyAwardedCurrent by remember(currentIndex) { mutableStateOf(false) }
     var wrongChoiceId by remember(currentIndex) { mutableStateOf<String?>(null) }
     var wrongPulseId by remember(currentIndex) { mutableIntStateOf(0) }
-    var hudhudMood by remember(currentIndex) { mutableStateOf(HudhudMood.IDLE) }
-    var hudhudHintText by remember(currentIndex) {
+    var feedbackTone by remember(currentIndex) { mutableIntStateOf(0) } // 0=عادي، 1=صحيح، 2=تشجيعي
+    var guidanceHintText by remember(currentIndex) {
         mutableStateOf("اقرأ الموقف بتركيز واختر التصرّف الأجمل يا بطل!")
     }
 
@@ -144,11 +144,7 @@ fun DailyEtiquetteScreen(
         label = "etiquette_progress_bar"
     )
 
-    val effectiveHudhudMood = when {
-        solvedCurrent -> HudhudMood.HAPPY
-        audioState.isSpeaking && hudhudMood == HudhudMood.IDLE -> HudhudMood.LISTENING
-        else -> hudhudMood
-    }
+    val isMushafGlowActive = solvedCurrent || audioState.isSpeaking
 
     QuranOasisThemeWrapper(isDarkMode = isDarkMode) { palette ->
         QuranGeometricBackground(isDarkMode = isDarkMode) {
@@ -412,7 +408,7 @@ fun DailyEtiquetteScreen(
                                             }
                                         }
 
-                                        // المشهد الفيكتوري 3D بجانب شخصية هُدهُد المتفاعلة حيّاً
+                                        // المشهد الفيكتوري بجانب المصحف الشريف على الحامل الخشبي
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -436,10 +432,10 @@ fun DailyEtiquetteScreen(
                                                 isDarkMode = palette.isDark,
                                                 modifier = Modifier.size(106.dp)
                                             )
-                                            HudhudMascot3D(
-                                                mood = effectiveHudhudMood,
+                                            MajesticMushafVector(
+                                                size = 92.dp,
                                                 isDarkMode = palette.isDark,
-                                                size = 94.dp
+                                                showAura = isMushafGlowActive
                                             )
                                         }
 
@@ -455,19 +451,19 @@ fun DailyEtiquetteScreen(
                                             modifier = Modifier.fillMaxWidth()
                                         )
 
-                                        // تلميح هُدهُد التفاعلي اللطيف
+                                        // بطاقة التوجيه التربوي اللطيف
                                         Surface(
                                             shape = RoundedCornerShape(14.dp),
-                                            color = when (hudhudMood) {
-                                                HudhudMood.ENCOURAGING -> if (palette.isDark) Color(0xFF3A2812) else Color(0xFFFEF3C7)
-                                                HudhudMood.HAPPY -> if (palette.isDark) Color(0xFF103F30) else Color(0xFFECFDF5)
+                                            color = when (feedbackTone) {
+                                                2 -> if (palette.isDark) Color(0xFF3A2812) else Color(0xFFFEF3C7)
+                                                1 -> if (palette.isDark) Color(0xFF103F30) else Color(0xFFECFDF5)
                                                 else -> palette.subtleSurfacePill
                                             },
                                             border = BorderStroke(
                                                 1.dp,
-                                                when (hudhudMood) {
-                                                    HudhudMood.ENCOURAGING -> Color(0xFFF59E0B)
-                                                    HudhudMood.HAPPY -> Color(0xFF10B981)
+                                                when (feedbackTone) {
+                                                    2 -> Color(0xFFF59E0B)
+                                                    1 -> Color(0xFF10B981)
                                                     else -> palette.cardBorder
                                                 }
                                             ),
@@ -482,7 +478,7 @@ fun DailyEtiquetteScreen(
                                                     QuranMasteredSeal3DIcon(size = 18.dp)
                                                 }
                                                 Text(
-                                                    text = hudhudHintText,
+                                                    text = guidanceHintText,
                                                     fontFamily = tajawal,
                                                     fontSize = 12.5.sp,
                                                     fontWeight = FontWeight.Bold,
@@ -494,7 +490,7 @@ fun DailyEtiquetteScreen(
                                     }
                                 }
 
-                                // بطاقتا الخيارين الـ 3D العريضتان
+                                // بطاقتا الخيارين العريضتان
                                 situation.choices.forEach { choice ->
                                     val isRightSolved = solvedCurrent && choice.isCorrect
                                     val shakeTrigger = if (wrongChoiceId == choice.id) wrongPulseId else 0
@@ -509,8 +505,8 @@ fun DailyEtiquetteScreen(
                                             if (solvedCurrent) return@EtiquetteChoiceCard3D
                                             if (choice.isCorrect) {
                                                 solvedCurrent = true
-                                                hudhudMood = HudhudMood.HAPPY
-                                                hudhudHintText = "أحسنت يا بطل! اختيار رائع يليق بأخلاقك الجميلة!"
+                                                feedbackTone = 1
+                                                guidanceHintText = "أحسنت يا بطل! اختيار رائع يليق بأخلاقك الجميلة!"
                                                 val awarded = QuranOasisProgressStore.awardUniqueProgress(
                                                     context = context,
                                                     schoolCode = schoolCode,
@@ -530,8 +526,8 @@ fun DailyEtiquetteScreen(
                                             } else {
                                                 wrongChoiceId = choice.id
                                                 wrongPulseId += 1
-                                                hudhudMood = HudhudMood.ENCOURAGING
-                                                hudhudHintText = QuranOasisSpokenCatalog.HINT_ETIQUETTE_TRY_AGAIN
+                                                feedbackTone = 2
+                                                guidanceHintText = QuranOasisSpokenCatalog.HINT_ETIQUETTE_TRY_AGAIN
                                                 spokenPlayer.speak(
                                                     text = QuranOasisSpokenCatalog.HINT_ETIQUETTE_TRY_AGAIN,
                                                     speechKey = "hint_${situation.id}"
@@ -910,10 +906,10 @@ private fun EtiquetteGrandMedalCompletionView(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         QuranMannersMedalHeart3DIcon(size = 86.dp)
-                        HudhudMascot3D(
-                            mood = HudhudMood.HAPPY,
+                        MajesticMushafVector(
+                            size = 96.dp,
                             isDarkMode = palette.isDark,
-                            size = 96.dp
+                            showAura = true
                         )
                     }
 

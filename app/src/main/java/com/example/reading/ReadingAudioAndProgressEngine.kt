@@ -57,7 +57,9 @@ data class ReadingLeaderboardEntry(
     val nextLevelStars: Int?,
     val lastUpdated: Long,
     val readingStars: Int = totalStars,
-    val mathStars: Int = 0
+    val mathStars: Int = 0,
+    val quranStars: Int = 0,
+    val englishStars: Int = 0
 )
 
 sealed interface LeaderboardFetchResult {
@@ -872,6 +874,10 @@ class ReadingAudioAndProgressEngine(
         if (isStudentParticipant) {
             val cachedMathStars = com.example.mathoasis.MathOasisAudioAndProgressEngine
                 .loadCachedTotalStars(appContext, schoolCode, studentId)
+            val cachedQuranStars = com.example.quranoasis.QuranOasisProgressStore
+                .loadCachedTotalStars(appContext, schoolCode, studentId)
+            val cachedEnglishStars = com.example.englishoasis.EnglishOasisProgressStore
+                .loadCachedTotalStars(appContext, schoolCode, studentId)
             engineScope.launch(Dispatchers.IO) {
                 pushProgressToCloudBlocking(
                     state = updated,
@@ -879,7 +885,9 @@ class ReadingAudioAndProgressEngine(
                     studentId = studentId,
                     studentName = studentName,
                     studentGrade = grade,
-                    mathStars = cachedMathStars
+                    mathStars = cachedMathStars,
+                    quranStars = cachedQuranStars,
+                    englishStars = cachedEnglishStars
                 )
             }
         }
@@ -929,6 +937,10 @@ class ReadingAudioAndProgressEngine(
         if (!isStudentParticipant) return
         val cachedMathStars = com.example.mathoasis.MathOasisAudioAndProgressEngine
             .loadCachedTotalStars(appContext, schoolCode, studentId)
+        val cachedQuranStars = com.example.quranoasis.QuranOasisProgressStore
+            .loadCachedTotalStars(appContext, schoolCode, studentId)
+        val cachedEnglishStars = com.example.englishoasis.EnglishOasisProgressStore
+            .loadCachedTotalStars(appContext, schoolCode, studentId)
         engineScope.launch(Dispatchers.IO) {
             pushProgressToCloudBlocking(
                 state = state,
@@ -936,7 +948,9 @@ class ReadingAudioAndProgressEngine(
                 studentId = studentId,
                 studentName = studentName,
                 studentGrade = studentGrade,
-                mathStars = cachedMathStars
+                mathStars = cachedMathStars,
+                quranStars = cachedQuranStars,
+                englishStars = cachedEnglishStars
             )
         }
     }
@@ -1106,13 +1120,29 @@ class ReadingAudioAndProgressEngine(
             }.getOrNull()
         }
 
+        private fun buildSchoolQuranLeaderboardUrl(schoolCode: String): String? {
+            return runCatching {
+                val sCode = URLEncoder.encode(sanitizeSegment(schoolCode, "default_school"), "UTF-8")
+                "$BASE_RTDB_URL/schools/$sCode/quran_progress.json"
+            }.getOrNull()
+        }
+
+        private fun buildSchoolEnglishLeaderboardUrl(schoolCode: String): String? {
+            return runCatching {
+                val sCode = URLEncoder.encode(sanitizeSegment(schoolCode, "default_school"), "UTF-8")
+                "$BASE_RTDB_URL/schools/$sCode/english_progress.json"
+            }.getOrNull()
+        }
+
         private fun pushProgressToCloudBlocking(
             state: ReadingProgressState,
             schoolCode: String,
             studentId: String,
             studentName: String,
             studentGrade: String,
-            mathStars: Int = 0
+            mathStars: Int = 0,
+            quranStars: Int = 0,
+            englishStars: Int = 0
         ) {
             val endpoint = buildSyncUrl(schoolCode, studentId) ?: return
             runCatching {
@@ -1122,7 +1152,9 @@ class ReadingAudioAndProgressEngine(
                     studentId = studentId,
                     studentName = studentName,
                     studentGrade = studentGrade,
-                    mathStars = mathStars
+                    mathStars = mathStars,
+                    quranStars = quranStars,
+                    englishStars = englishStars
                 )
                 val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                     requestMethod = "PUT"
@@ -1297,6 +1329,78 @@ class ReadingAudioAndProgressEngine(
                     }
                 }
 
+                // جلب سجل نجوم واحة القرآن الكريم والآداب للمدرسة لدمجه بأمان في دوري أبطال الصف
+                val quranRoot: JSONObject? = buildSchoolQuranLeaderboardUrl(schoolCode)?.let { quranEndpoint ->
+                    runCatching {
+                        val qConn = (URL(quranEndpoint).openConnection() as HttpURLConnection).apply {
+                            requestMethod = "GET"
+                            connectTimeout = 5000
+                            readTimeout = 5000
+                        }
+                        try {
+                            if (qConn.responseCode in 200..299) {
+                                val qRaw = qConn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                                if (qRaw.isNotBlank() && qRaw.trim() != "null") JSONObject(qRaw) else null
+                            } else null
+                        } finally {
+                            qConn.disconnect()
+                        }
+                    }.getOrNull()
+                }
+
+                val quranStarsByKey = mutableMapOf<String, Int>()
+                if (quranRoot != null) {
+                    val qKeys = quranRoot.keys()
+                    while (qKeys.hasNext()) {
+                        val qKey = qKeys.next()
+                        val qObj = quranRoot.optJSONObject(qKey) ?: continue
+                        val qStars = maxOf(qObj.optInt("quranStars", 0), qObj.optInt("totalStars", 0)).coerceAtLeast(0)
+                        val qStudentId = qObj.optString("studentId", qKey).ifBlank { qKey }
+                        quranStarsByKey[qKey] = maxOf(quranStarsByKey[qKey] ?: 0, qStars)
+                        quranStarsByKey[qStudentId] = maxOf(quranStarsByKey[qStudentId] ?: 0, qStars)
+                        val sanitizedId = sanitizeSegment(qStudentId, "")
+                        if (sanitizedId.isNotEmpty()) {
+                            quranStarsByKey[sanitizedId] = maxOf(quranStarsByKey[sanitizedId] ?: 0, qStars)
+                        }
+                    }
+                }
+
+                // جلب سجل نجوم واحة الإنكليزية الذكية للمدرسة لدمجه في دوري أبطال الصف
+                val englishRoot: JSONObject? = buildSchoolEnglishLeaderboardUrl(schoolCode)?.let { englishEndpoint ->
+                    runCatching {
+                        val eConn = (URL(englishEndpoint).openConnection() as HttpURLConnection).apply {
+                            requestMethod = "GET"
+                            connectTimeout = 5000
+                            readTimeout = 5000
+                        }
+                        try {
+                            if (eConn.responseCode in 200..299) {
+                                val eRaw = eConn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                                if (eRaw.isNotBlank() && eRaw.trim() != "null") JSONObject(eRaw) else null
+                            } else null
+                        } finally {
+                            eConn.disconnect()
+                        }
+                    }.getOrNull()
+                }
+
+                val englishStarsByKey = mutableMapOf<String, Int>()
+                if (englishRoot != null) {
+                    val eKeys = englishRoot.keys()
+                    while (eKeys.hasNext()) {
+                        val eKey = eKeys.next()
+                        val eObj = englishRoot.optJSONObject(eKey) ?: continue
+                        val eStars = maxOf(eObj.optInt("englishStars", 0), eObj.optInt("totalStars", 0)).coerceAtLeast(0)
+                        val eStudentId = eObj.optString("studentId", eKey).ifBlank { eKey }
+                        englishStarsByKey[eKey] = maxOf(englishStarsByKey[eKey] ?: 0, eStars)
+                        englishStarsByKey[eStudentId] = maxOf(englishStarsByKey[eStudentId] ?: 0, eStars)
+                        val sanitizedId = sanitizeSegment(eStudentId, "")
+                        if (sanitizedId.isNotEmpty()) {
+                            englishStarsByKey[sanitizedId] = maxOf(englishStarsByKey[sanitizedId] ?: 0, eStars)
+                        }
+                    }
+                }
+
                 val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = 6000
@@ -1321,7 +1425,7 @@ class ReadingAudioAndProgressEngine(
                             val recGrade = item.optString("grade", "")
                             if (!matchesGradeFlexibly(recGrade, targetGrade)) continue
 
-                            val name = item.optString("studentName", "").ifBlank { "بطل القراءة" }
+                            val name = item.optString("studentName", "").ifBlank { "بطل الواحة" }
                             val sId = item.optString("studentId", key).ifBlank { key }
                             if (isExcludedNonStudentRecord(
                                     key = key,
@@ -1339,14 +1443,33 @@ class ReadingAudioAndProgressEngine(
                             }
 
                             val parsed = parseProgressJson(item.toString())
-                            val rStars = maxOf(item.optInt("totalStars", 0), parsed.totalStars).coerceAtLeast(0)
+                            val rawReadingStars = maxOf(item.optInt("totalStars", 0), parsed.totalStars).coerceAtLeast(0)
                             val mStars = maxOf(
                                 item.optInt("mathStars", 0).coerceAtLeast(0),
                                 mathStarsByKey[key] ?: 0,
                                 mathStarsByKey[sId] ?: 0,
                                 mathStarsByKey[sanitizeSegment(sId, "")] ?: 0
                             ).coerceAtLeast(0)
-                            val combinedStars = rStars + mStars
+                            val qStars = maxOf(
+                                item.optInt("quranStars", 0).coerceAtLeast(0),
+                                quranStarsByKey[key] ?: 0,
+                                quranStarsByKey[sId] ?: 0,
+                                quranStarsByKey[sanitizeSegment(sId, "")] ?: 0
+                            ).coerceAtLeast(0)
+                            val eStars = maxOf(
+                                item.optInt("englishStars", 0).coerceAtLeast(0),
+                                englishStarsByKey[key] ?: 0,
+                                englishStarsByKey[sId] ?: 0,
+                                englishStarsByKey[sanitizeSegment(sId, "")] ?: 0
+                            ).coerceAtLeast(0)
+                            // حماية من الازدواج للسجلات القديمة التي كانت تدمج نجوم القرآن ضمن bonusStars في القراءة
+                            val hasLegacyQuranBonusInReading = parsed.awardedRewardKeys.any { it.startsWith("quran_oasis_") }
+                            val rStars = if (hasLegacyQuranBonusInReading) {
+                                (rawReadingStars - qStars).coerceAtLeast(0)
+                            } else {
+                                rawReadingStars
+                            }
+                            val combinedStars = rStars + mStars + qStars + eStars
                             val completed = maxOf(item.optInt("completedLessons", 0), parsed.completedLessonsCount)
                             val avatarId = ReadingAvatarCatalog.byId(item.optString("avatarId", parsed.avatarId)).id
                             val lastUp = maxOf(item.optLong("lastUpdated", 0L), item.optLong("updatedAt", 0L))
@@ -1370,13 +1493,15 @@ class ReadingAudioAndProgressEngine(
                                     nextLevelStars = rankInfo.nextLevelStars,
                                     lastUpdated = lastUp,
                                     readingStars = rStars,
-                                    mathStars = mStars
+                                    mathStars = mStars,
+                                    quranStars = qStars,
+                                    englishStars = eStars
                                 )
                             )
                         }
                     }
 
-                    // تضمين الطلبة الذين لديهم نجوم في واحة الرياضيات فقط ولم يفتحوا واحة القراءة بعد
+                    // تضمين الطلبة الذين لديهم نجوم في واحة الرياضيات ولم يفتحوا واحة القراءة بعد
                     if (mathRoot != null) {
                         val mKeys = mathRoot.keys()
                         while (mKeys.hasNext()) {
@@ -1406,8 +1531,23 @@ class ReadingAudioAndProgressEngine(
                             }
 
                             val mStars = maxOf(item.optInt("mathStars", 0), item.optInt("totalStars", 0)).coerceAtLeast(0)
+                            val qStars = maxOf(
+                                quranStarsByKey[key] ?: 0,
+                                quranStarsByKey[sId] ?: 0,
+                                quranStarsByKey[sanitizeSegment(sId, "")] ?: 0
+                            ).coerceAtLeast(0)
+                            val eStars = maxOf(
+                                englishStarsByKey[key] ?: 0,
+                                englishStarsByKey[sId] ?: 0,
+                                englishStarsByKey[sanitizeSegment(sId, "")] ?: 0
+                            ).coerceAtLeast(0)
+                            val combined = mStars + qStars + eStars
                             val lastUp = maxOf(item.optLong("lastUpdated", 0L), item.optLong("updatedAt", 0L))
-                            val rankInfo = resolveReadingHeroTitle(mStars)
+                            val rankInfo = resolveReadingHeroTitle(combined)
+
+                            seenStudentIds.add(sId)
+                            seenStudentIds.add(key)
+                            seenStudentIds.add(sanitizeSegment(sId, ""))
 
                             rawRecords.add(
                                 ReadingLeaderboardEntry(
@@ -1415,7 +1555,7 @@ class ReadingAudioAndProgressEngine(
                                     studentId = sId,
                                     studentName = name,
                                     grade = normalizePrimaryGrade(recGrade),
-                                    totalStars = mStars,
+                                    totalStars = combined,
                                     completedLessons = 0,
                                     avatarId = ReadingAvatarCatalog.DEFAULT_AVATAR_ID,
                                     level = rankInfo.level,
@@ -1423,7 +1563,133 @@ class ReadingAudioAndProgressEngine(
                                     nextLevelStars = rankInfo.nextLevelStars,
                                     lastUpdated = lastUp,
                                     readingStars = 0,
-                                    mathStars = mStars
+                                    mathStars = mStars,
+                                    quranStars = qStars,
+                                    englishStars = eStars
+                                )
+                            )
+                        }
+                    }
+
+                    // تضمين الطلبة الذين لديهم نجوم في واحة القرآن الكريم ولم يفتحوا القراءة أو الرياضيات بعد
+                    if (quranRoot != null) {
+                        val qKeys = quranRoot.keys()
+                        while (qKeys.hasNext()) {
+                            val key = qKeys.next()
+                            val item = quranRoot.optJSONObject(key) ?: continue
+                            val recGrade = item.optString("grade", "")
+                            if (!matchesGradeFlexibly(recGrade, targetGrade)) continue
+
+                            val name = item.optString("studentName", "").ifBlank { "بطل الواحة" }
+                            val sId = item.optString("studentId", key).ifBlank { key }
+                            if (sId in seenStudentIds || key in seenStudentIds || sanitizeSegment(sId, "") in seenStudentIds) {
+                                continue
+                            }
+                            if (isExcludedNonStudentRecord(
+                                    key = key,
+                                    studentId = sId,
+                                    studentName = name,
+                                    item = item,
+                                    validStudentIds = validStudentIds,
+                                    sanitizedValidStudentIds = sanitizedValidIds,
+                                    excludedStaffIds = excludedStaffIds,
+                                    sanitizedExcludedStaffIds = sanitizedExcludedIds,
+                                    excludedStaffNames = excludedStaffNames
+                                )
+                            ) {
+                                continue
+                            }
+
+                            val qStars = maxOf(item.optInt("quranStars", 0), item.optInt("totalStars", 0)).coerceAtLeast(0)
+                            val eStars = maxOf(
+                                englishStarsByKey[key] ?: 0,
+                                englishStarsByKey[sId] ?: 0,
+                                englishStarsByKey[sanitizeSegment(sId, "")] ?: 0
+                            ).coerceAtLeast(0)
+                            val combined = qStars + eStars
+                            val lastUp = maxOf(item.optLong("lastUpdated", 0L), item.optLong("updatedAt", 0L))
+                            val rankInfo = resolveReadingHeroTitle(combined)
+
+                            seenStudentIds.add(sId)
+                            seenStudentIds.add(key)
+                            seenStudentIds.add(sanitizeSegment(sId, ""))
+
+                            rawRecords.add(
+                                ReadingLeaderboardEntry(
+                                    rank = 0,
+                                    studentId = sId,
+                                    studentName = name,
+                                    grade = normalizePrimaryGrade(recGrade),
+                                    totalStars = combined,
+                                    completedLessons = 0,
+                                    avatarId = ReadingAvatarCatalog.DEFAULT_AVATAR_ID,
+                                    level = rankInfo.level,
+                                    heroTitle = rankInfo.title,
+                                    nextLevelStars = rankInfo.nextLevelStars,
+                                    lastUpdated = lastUp,
+                                    readingStars = 0,
+                                    mathStars = 0,
+                                    quranStars = qStars,
+                                    englishStars = eStars
+                                )
+                            )
+                        }
+                    }
+
+                    // تضمين الطلبة الذين لديهم نجوم في واحة الإنكليزية فقط
+                    if (englishRoot != null) {
+                        val eKeys = englishRoot.keys()
+                        while (eKeys.hasNext()) {
+                            val key = eKeys.next()
+                            val item = englishRoot.optJSONObject(key) ?: continue
+                            val recGrade = item.optString("grade", "")
+                            if (!matchesGradeFlexibly(recGrade, targetGrade)) continue
+
+                            val name = item.optString("studentName", "").ifBlank { "بطل الواحة" }
+                            val sId = item.optString("studentId", key).ifBlank { key }
+                            if (sId in seenStudentIds || key in seenStudentIds || sanitizeSegment(sId, "") in seenStudentIds) {
+                                continue
+                            }
+                            if (isExcludedNonStudentRecord(
+                                    key = key,
+                                    studentId = sId,
+                                    studentName = name,
+                                    item = item,
+                                    validStudentIds = validStudentIds,
+                                    sanitizedValidStudentIds = sanitizedValidIds,
+                                    excludedStaffIds = excludedStaffIds,
+                                    sanitizedExcludedStaffIds = sanitizedExcludedIds,
+                                    excludedStaffNames = excludedStaffNames
+                                )
+                            ) {
+                                continue
+                            }
+
+                            val eStars = maxOf(item.optInt("englishStars", 0), item.optInt("totalStars", 0)).coerceAtLeast(0)
+                            val lastUp = maxOf(item.optLong("lastUpdated", 0L), item.optLong("updatedAt", 0L))
+                            val rankInfo = resolveReadingHeroTitle(eStars)
+
+                            seenStudentIds.add(sId)
+                            seenStudentIds.add(key)
+                            seenStudentIds.add(sanitizeSegment(sId, ""))
+
+                            rawRecords.add(
+                                ReadingLeaderboardEntry(
+                                    rank = 0,
+                                    studentId = sId,
+                                    studentName = name,
+                                    grade = normalizePrimaryGrade(recGrade),
+                                    totalStars = eStars,
+                                    completedLessons = 0,
+                                    avatarId = ReadingAvatarCatalog.DEFAULT_AVATAR_ID,
+                                    level = rankInfo.level,
+                                    heroTitle = rankInfo.title,
+                                    nextLevelStars = rankInfo.nextLevelStars,
+                                    lastUpdated = lastUp,
+                                    readingStars = 0,
+                                    mathStars = 0,
+                                    quranStars = 0,
+                                    englishStars = eStars
                                 )
                             )
                         }
@@ -1483,7 +1749,9 @@ class ReadingAudioAndProgressEngine(
             studentId: String,
             studentName: String,
             studentGrade: String = "",
-            mathStars: Int? = null
+            mathStars: Int? = null,
+            quranStars: Int? = null,
+            englishStars: Int? = null
         ): String {
             val root = JSONObject()
             root.put("schoolCode", schoolCode)
@@ -1499,6 +1767,12 @@ class ReadingAudioAndProgressEngine(
             root.put("totalStars", state.totalStars)
             if (mathStars != null && mathStars >= 0) {
                 root.put("mathStars", mathStars)
+            }
+            if (quranStars != null && quranStars >= 0) {
+                root.put("quranStars", quranStars)
+            }
+            if (englishStars != null && englishStars >= 0) {
+                root.put("englishStars", englishStars)
             }
             root.put("completedLessons", state.completedLessonsCount)
             root.put("bonusStars", state.bonusStars)

@@ -71,6 +71,7 @@ fun ReadingOasisScreen(
     validStudentIds: Set<String> = emptySet(),
     excludedStaffIds: Set<String> = emptySet(),
     excludedStaffNames: Set<String> = emptySet(),
+    startDirectlyInLeaderboard: Boolean = false,
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
@@ -87,7 +88,11 @@ fun ReadingOasisScreen(
     }
 
     var activeLevel by remember(defaultStudentLevel) { mutableStateOf(defaultStudentLevel) }
-    var viewMode by remember { mutableStateOf<OasisViewMode>(OasisViewMode.Map) }
+    var viewMode by remember(startDirectlyInLeaderboard) {
+        mutableStateOf<OasisViewMode>(
+            if (startDirectlyInLeaderboard) OasisViewMode.Leaderboard else OasisViewMode.Map
+        )
+    }
     var modeBeforeLeaderboard by remember { mutableStateOf<OasisViewMode>(OasisViewMode.Map) }
     var showAvatarPicker by remember { mutableStateOf(false) }
     var showSoundSettings by remember { mutableStateOf(false) }
@@ -150,7 +155,11 @@ fun ReadingOasisScreen(
             showAvatarPicker -> showAvatarPicker = false
             viewMode is OasisViewMode.Leaderboard -> {
                 engine.stopAllOasisAudio()
-                viewMode = modeBeforeLeaderboard
+                if (startDirectlyInLeaderboard) {
+                    onClose()
+                } else {
+                    viewMode = modeBeforeLeaderboard
+                }
             }
             viewMode is OasisViewMode.Lesson -> {
                 engine.stopAllOasisAudio()
@@ -304,7 +313,11 @@ fun ReadingOasisScreen(
                             onBack = {
                                 engine.stopAllOasisAudio()
                                 engine.playTapPop()
-                                viewMode = modeBeforeLeaderboard
+                                if (startDirectlyInLeaderboard) {
+                                    onClose()
+                                } else {
+                                    viewMode = modeBeforeLeaderboard
+                                }
                             }
                         )
 

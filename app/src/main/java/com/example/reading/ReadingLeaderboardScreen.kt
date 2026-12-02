@@ -15,6 +15,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -121,6 +123,8 @@ fun ReadingLeaderboardScreen(
 
     val context = LocalContext.current
     val mathProgressRevision by com.example.mathoasis.MathOasisAudioAndProgressEngine.progressRevision.collectAsState()
+    val quranProgressRevision by com.example.quranoasis.QuranOasisProgressStore.progressRevision.collectAsState()
+    val englishProgressRevision by com.example.englishoasis.EnglishOasisProgressStore.progressRevision.collectAsState()
     val localMathStars = remember(schoolCode, currentStudentId, mathProgressRevision) {
         if (!isStudentParticipant) 0
         else com.example.mathoasis.MathOasisAudioAndProgressEngine.loadCachedTotalStars(
@@ -129,13 +133,38 @@ fun ReadingLeaderboardScreen(
             studentId = currentStudentId.ifBlank { "guest_student" }
         )
     }
+    val localQuranStars = remember(schoolCode, currentStudentId, quranProgressRevision) {
+        if (!isStudentParticipant) 0
+        else com.example.quranoasis.QuranOasisProgressStore.loadCachedTotalStars(
+            context = context,
+            schoolCode = schoolCode.ifBlank { "default_school" },
+            studentId = currentStudentId.ifBlank { "guest_student" }
+        )
+    }
+    val localEnglishStars = remember(schoolCode, currentStudentId, englishProgressRevision) {
+        if (!isStudentParticipant) 0
+        else com.example.englishoasis.EnglishOasisProgressStore.loadCachedTotalStars(
+            context = context,
+            schoolCode = schoolCode.ifBlank { "default_school" },
+            studentId = currentStudentId.ifBlank { "guest_student" }
+        )
+    }
+    val adjustedLocalReadingStars = remember(progress.totalStars, progress.awardedRewardKeys, localQuranStars) {
+        if (progress.awardedRewardKeys.any { it.startsWith("quran_oasis_") }) {
+            (progress.totalStars - localQuranStars).coerceAtLeast(0)
+        } else {
+            progress.totalStars
+        }
+    }
 
-    // تحديث فوري لشخصية الطالب ومجموع نجومه الموحّد (القراءة + الرياضيات) داخل القائمة المعروضة للطلبة الفعليين
+    // تحديث فوري لشخصية الطالب ومجموع نجومه الموحّد (القراءة + الرياضيات + القرآن + الإنكليزية)
     val displayedEntries = remember(
         uiState,
         progress.avatarId,
-        progress.totalStars,
+        adjustedLocalReadingStars,
         localMathStars,
+        localQuranStars,
+        localEnglishStars,
         selectedGrade,
         defaultGrade,
         isStudentParticipant,
@@ -147,15 +176,19 @@ fun ReadingLeaderboardScreen(
         } else {
             val updated = ready.entries.map { entry ->
                 if (entry.studentId == currentStudentId) {
-                    val mergedReading = maxOf(entry.readingStars, progress.totalStars)
+                    val mergedReading = maxOf(entry.readingStars, adjustedLocalReadingStars)
                     val mergedMath = maxOf(entry.mathStars, localMathStars)
-                    val mergedStars = mergedReading + mergedMath
+                    val mergedQuran = maxOf(entry.quranStars, localQuranStars)
+                    val mergedEnglish = maxOf(entry.englishStars, localEnglishStars)
+                    val mergedStars = mergedReading + mergedMath + mergedQuran + mergedEnglish
                     val rankInfo = resolveReadingHeroTitle(mergedStars)
                     entry.copy(
                         avatarId = progress.avatarId,
                         totalStars = mergedStars,
                         readingStars = mergedReading,
                         mathStars = mergedMath,
+                        quranStars = mergedQuran,
+                        englishStars = mergedEnglish,
                         completedLessons = maxOf(entry.completedLessons, progress.completedLessonsCount),
                         level = rankInfo.level,
                         heroTitle = rankInfo.title,
@@ -298,7 +331,7 @@ fun ReadingLeaderboardScreen(
                             item(key = "empty_card") {
                                 LeaderboardEmptyOrErrorCard(
                                     title = "ساحة $selectedGrade بانتظار أول بطل!",
-                                    message = "ابدأ اللعب واجمع نجماتك الأولى في واحة القراءة لتتصدر منصة التتويج الذهبية!",
+                                    message = "ابدأ اللعب واجمع نجماتك الأولى في واحات القراءة والرياضيات والقرآن والإنكليزية لتتصدر منصة التتويج الذهبية!",
                                     actionLabel = "تحديث القائمة",
                                     onAction = {
                                         engine.playTapPop()
@@ -376,7 +409,7 @@ fun ReadingLeaderboardScreen(
                 isViewingOwnGrade = isStudentParticipant && selectedGrade == defaultGrade,
                 studentName = currentStudentName,
                 avatarId = progress.avatarId,
-                localStars = progress.totalStars + localMathStars,
+                localStars = adjustedLocalReadingStars + localMathStars + localQuranStars + localEnglishStars,
                 myEntry = myEntryInGrade,
                 aheadEntry = entryDirectlyAhead,
                 onOpenAvatarPicker = {
@@ -551,7 +584,7 @@ private fun LeaderboardHeroHeader(
                         color = Color.White
                     )
                     Text(
-                        text = "دوري نجوم القراءة • $selectedGrade",
+                        text = "دوري نجوم الواحات • $selectedGrade",
                         fontFamily = ReadingTajawalFont,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
@@ -777,16 +810,14 @@ private fun PodiumColumnSlot(
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center
             )
-            Text(
-                text = "القراءة: ${entry.readingStars} • الرياضيات: ${entry.mathStars}",
-                fontFamily = ReadingTajawalFont,
-                fontWeight = FontWeight.Bold,
-                fontSize = 9.5.sp,
-                lineHeight = 12.sp,
-                color = ReadingColors.SkyBlueShadow,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
+            Spacer(modifier = Modifier.height(3.dp))
+            OasisThreeStarsBreakdown(
+                readingStars = entry.readingStars,
+                mathStars = entry.mathStars,
+                quranStars = entry.quranStars,
+                englishStars = entry.englishStars,
+                centered = true,
+                compact = true
             )
             Spacer(modifier = Modifier.height(5.dp))
         } else {
@@ -989,14 +1020,13 @@ private fun LeaderboardStudentRowCard(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                Text(
-                    text = "القراءة: ${entry.readingStars} • الرياضيات: ${entry.mathStars}",
-                    fontFamily = ReadingTajawalFont,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
-                    color = ReadingColors.SkyBlueShadow,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                OasisThreeStarsBreakdown(
+                    readingStars = entry.readingStars,
+                    mathStars = entry.mathStars,
+                    quranStars = entry.quranStars,
+                    englishStars = entry.englishStars,
+                    centered = false,
+                    compact = false
                 )
 
                 Box(
@@ -1143,21 +1173,53 @@ private fun MyRankStickyBottomBar(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Text(
-                    text = headlineText,
-                    fontFamily = ReadingTajawalFont,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 14.sp,
-                    color = ReadingColors.InkDark,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (isStudentParticipant && myEntry != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = ReadingColors.SkyBackground
+                        ) {
+                            Text(
+                                text = "موقعي في الصف",
+                                fontFamily = ReadingTajawalFont,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 10.5.sp,
+                                color = ReadingColors.SkyBlueShadow,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = "المركز ${myEntry.rank} • ${rankInfo.title}",
+                        fontFamily = ReadingTajawalFont,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 14.sp,
+                        lineHeight = 19.sp,
+                        color = ReadingColors.InkDark,
+                        maxLines = 2
+                    )
+                } else {
+                    Text(
+                        text = headlineText,
+                        fontFamily = ReadingTajawalFont,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 13.5.sp,
+                        lineHeight = 19.sp,
+                        color = ReadingColors.InkDark,
+                        maxLines = 2
+                    )
+                }
                 Text(
                     text = motivationalText,
                     fontFamily = ReadingTajawalFont,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 12.5.sp,
-                    lineHeight = 18.sp,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
                     color = ReadingColors.SkyBlueShadow
                 )
             }
@@ -1244,5 +1306,100 @@ private fun LeaderboardEmptyOrErrorCard(
                 )
             }
         }
+    }
+}
+
+/**
+ * شارات مصغّرة مرنة تعرض توزيع نجوم الواحات الأربع (القراءة • الرياضيات • القرآن • الإنكليزية)
+ * بأناقة ودون التفاف عشوائي للأرقام أو قصّ للنصوص سواءً فوق منصة الصدارة أو في بطاقات الترتيب.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OasisThreeStarsBreakdown(
+    readingStars: Int,
+    mathStars: Int,
+    quranStars: Int,
+    englishStars: Int = 0,
+    centered: Boolean,
+    compact: Boolean
+) {
+    val fontSize = if (compact) 8.8.sp else 10.sp
+    val hPad = if (compact) 5.dp else 7.dp
+    val vPad = if (compact) 1.5.dp else 2.dp
+
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (centered) {
+            Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally)
+        } else {
+            Arrangement.spacedBy(5.dp, Alignment.Start)
+        },
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        OasisBreakdownMiniPill(
+            label = "القراءة: $readingStars",
+            bgColor = Color(0xFFE0F2FE),
+            textColor = Color(0xFF0369A1),
+            borderColor = Color(0xFF7DD3FC),
+            fontSize = fontSize,
+            hPad = hPad,
+            vPad = vPad
+        )
+        OasisBreakdownMiniPill(
+            label = "الرياضيات: $mathStars",
+            bgColor = Color(0xFFCCFBF1),
+            textColor = Color(0xFF0F766E),
+            borderColor = Color(0xFF5EEAD4),
+            fontSize = fontSize,
+            hPad = hPad,
+            vPad = vPad
+        )
+        OasisBreakdownMiniPill(
+            label = "القرآن: $quranStars",
+            bgColor = Color(0xFFFEF3C7),
+            textColor = Color(0xFF92400E),
+            borderColor = Color(0xFFFCD34D),
+            fontSize = fontSize,
+            hPad = hPad,
+            vPad = vPad
+        )
+        OasisBreakdownMiniPill(
+            label = "الإنكليزية: $englishStars",
+            bgColor = Color(0xFFEDE9FE),
+            textColor = Color(0xFF3F2A9E),
+            borderColor = Color(0xFFC4B5FD),
+            fontSize = fontSize,
+            hPad = hPad,
+            vPad = vPad
+        )
+    }
+}
+
+@Composable
+private fun OasisBreakdownMiniPill(
+    label: String,
+    bgColor: Color,
+    textColor: Color,
+    borderColor: Color,
+    fontSize: androidx.compose.ui.unit.TextUnit,
+    hPad: Dp,
+    vPad: Dp
+) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = bgColor,
+        modifier = Modifier.border(0.8.dp, borderColor, RoundedCornerShape(50))
+    ) {
+        Text(
+            text = label,
+            fontFamily = ReadingTajawalFont,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = fontSize,
+            lineHeight = fontSize * 1.25f,
+            color = textColor,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = hPad, vertical = vPad)
+        )
     }
 }
