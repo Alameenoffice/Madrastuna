@@ -423,6 +423,9 @@ jobs:
                           raw_b64 = inline["data"]
                           mime = inline.get("mimeType") or inline.get("mime_type") or "audio/L16;rate=24000"
                           return base64.b64decode(raw_b64), mime
+              cands = data.get('candidates') or []
+              reason = cands[0].get('finishReason', 'EMPTY') if cands else str(data)[:140]
+              raise RuntimeError(f'No audio returned (finishReason={reason})')
 
 
           stats = {"created": 0, "custom": 0, "skipped": 0, "failed": 0}
@@ -481,10 +484,11 @@ jobs:
                       err_body = e.read().decode("utf-8", errors="ignore")
                       err_lower = err_body.lower()
                       if e.code == 429:
+                          is_daily = any(k in err_lower for k in ('perday', 'per_day', 'daily', 'rpd'))
                           attempts_on_current_key += 1
-                          if attempts_on_current_key < 2:
-                              print(f"Rate limit (429) on Key #{key_index+1}, waiting 20s...")
-                              time.sleep(20)
+                          if (not is_daily) and attempts_on_current_key <= 2:
+                              print(f"Rate limit (429 RPM) on Key #{key_index+1}, waiting 22s...")
+                              time.sleep(22)
                               continue
                           print(f"Key #{key_index+1} quota exhausted. Rotating to next key...")
                           key_index += 1
@@ -520,10 +524,16 @@ jobs:
 
                   except Exception as exc:
                       attempts_on_current_key += 1
-                      print(f"Error [{fname}] attempt {attempts_on_current_key}: {str(exc)[:180]}")
+                      err_msg = str(exc)
+                      print(f"Error [{fname}] attempt {attempts_on_current_key}: {err_msg[:180]}")
+                      if "No audio returned" in err_msg:
+                          if attempts_on_current_key == 1:
+                              prompt = f"اقرأ بصوت واضح وهادئ دون أي إضافة: {spoken}."
+                          elif attempts_on_current_key == 2:
+                              prompt = f"Say aloud verbatim in Arabic: {spoken}"
                       if attempts_on_current_key >= 3:
                           break
-                      time.sleep(3)
+                      time.sleep(5)
 
               if all_keys_exhausted:
                   print("All API keys exhausted for today. Saving generated files safely.")
