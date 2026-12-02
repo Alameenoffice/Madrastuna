@@ -34,8 +34,9 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * لوحة ألوان واحة القرآن الكريم والآداب اليومية المتناغمة مع «منصة مدرستي الذكية»
- * بدعم كامل للوضعين النهاري (كريمي-زمردي-ذهبي دافئ) والليلي (زمردي ليلي داكن مع إضاءة ذهبية).
+ * لوحة ألوان واحة القرآن الكريم والآداب اليومية الملكية:
+ * - النهاري: ورق مصحف كريمي دافئ (#FAF6EC) وزمردي ملكي عميق (#063B2E – #0F6E56) وذهبي عتيق (#E6C275 / #C89B3C).
+ * - الليلي: زمردي ليلي هادئ (#081C17 – #0F2A22) بإضاءة ذهبية ناعمة ونصوص عاجية عالية الوضوح.
  */
 @Immutable
 data class QuranOasisPalette(
@@ -63,42 +64,42 @@ fun rememberQuranOasisPalette(isDarkMode: Boolean): QuranOasisPalette = remember
     if (isDarkMode) {
         QuranOasisPalette(
             isDark = true,
-            bgTop = Color(0xFF071A17),
-            bgMid = Color(0xFF0A241F),
-            bgBottom = Color(0xFF0D2B24),
-            cardSurface = Color(0xFF102E27),
-            cardSurfaceElevated = Color(0xFF14382F),
-            cardBorder = Color(0xFF28574A),
+            bgTop = Color(0xFF081C17),
+            bgMid = Color(0xFF0A221C),
+            bgBottom = Color(0xFF0C2821),
+            cardSurface = Color(0xFF0E2720),
+            cardSurfaceElevated = Color(0xFF0F2A22),
+            cardBorder = Color(0xFF285548),
             royalEmerald = Color(0xFF10B981),
-            deepTeal = Color(0xFF0F766E),
+            deepTeal = Color(0xFF0F6E56),
             calmTurquoise = Color(0xFF2DD4BF),
-            warmGold = Color(0xFFF5B731),
-            softGold = Color(0xFFFDE68A),
-            goldGlow = Color(0xFFD97706),
-            primaryText = Color(0xFFFAF7EE),
-            secondaryText = Color(0xFFCBE4DA),
-            subtleSurfacePill = Color(0xFF173D33),
-            geometricPatternTint = Color(0xFFF5B731)
+            warmGold = Color(0xFFE6C275),
+            softGold = Color(0xFFF3DC9B),
+            goldGlow = Color(0xFFC89B3C),
+            primaryText = Color(0xFFFAF6EC),
+            secondaryText = Color(0xFFC5DDD3),
+            subtleSurfacePill = Color(0xFF15392F),
+            geometricPatternTint = Color(0xFFE6C275)
         )
     } else {
         QuranOasisPalette(
             isDark = false,
-            bgTop = Color(0xFFFFFDF6),
-            bgMid = Color(0xFFF8FBF7),
-            bgBottom = Color(0xFFF1F8F4),
-            cardSurface = Color(0xFFFFFFFF),
-            cardSurfaceElevated = Color(0xFFFFFCF3),
-            cardBorder = Color(0xFFD8EBE2),
-            royalEmerald = Color(0xFF065F46),
-            deepTeal = Color(0xFF0F766E),
-            calmTurquoise = Color(0xFF0D9488),
-            warmGold = Color(0xFFD97706),
-            softGold = Color(0xFFF5B731),
-            goldGlow = Color(0xFFFEF3C7),
-            primaryText = Color(0xFF063A2C),
-            secondaryText = Color(0xFF3E5E53),
-            subtleSurfacePill = Color(0xFFECF7F2),
-            geometricPatternTint = Color(0xFF065F46)
+            bgTop = Color(0xFFFAF6EC),
+            bgMid = Color(0xFFF7F2E7),
+            bgBottom = Color(0xFFF3EDE0),
+            cardSurface = Color(0xFFFFFDF7),
+            cardSurfaceElevated = Color(0xFFFFFDF7),
+            cardBorder = Color(0xFFE4D6B4),
+            royalEmerald = Color(0xFF063B2E),
+            deepTeal = Color(0xFF0A5945),
+            calmTurquoise = Color(0xFF0F6E56),
+            warmGold = Color(0xFFB78428),
+            softGold = Color(0xFFE6C275),
+            goldGlow = Color(0xFFFDF3D7),
+            primaryText = Color(0xFF073428),
+            secondaryText = Color(0xFF476359),
+            subtleSurfacePill = Color(0xFFF2ECE0),
+            geometricPatternTint = Color(0xFFB78428)
         )
     }
 }
@@ -123,10 +124,8 @@ fun QuranOasisThemeWrapper(
 }
 
 /**
- * خلفية زخرفية إسلامية هندسية خفيفة بـ Compose Canvas:
- * - تدرج نهاري كريمي-نعناعي دافئ (#FFFDF6 إلى #F1F8F4) أو زمردي ليلي داكن (#071A17 إلى #0D2B24).
- * - شبكة نجوم ثمانية إسلامية (Rub el Hizb) شفافة جداً (alpha = 0.05f).
- * - ذرات ضوء ذهبية دافئة تطفو ببطء شديد وهدوء.
+ * خلفية ورق المصحف الكريمي الدافئ (أو الزمردي الليلي) مع شبكة نجوم ثمانية إسلامية خفيفة
+ * وذرات نور ذهبية هادئة تطفو ببطء شديد.
  */
 @Composable
 fun QuranGeometricBackground(
@@ -141,7 +140,7 @@ fun QuranGeometricBackground(
         initialValue = 0f,
         targetValue = (2.0 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 16000, easing = LinearEasing),
+            animation = tween(durationMillis = 18000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "quran_gold_motes_phase"
@@ -160,37 +159,37 @@ fun QuranGeometricBackground(
             val w = size.width
             val h = size.height
 
-            // هالتان هادئتان ناعمتان في الزوايا
+            // إضاءتان ناعمتان دافئتان على ورق الخلفية
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        palette.softGold.copy(alpha = if (isDarkMode) 0.11f else 0.13f),
+                        palette.softGold.copy(alpha = if (isDarkMode) 0.08f else 0.14f),
                         Color.Transparent
                     ),
-                    center = Offset(w * 0.16f, h * 0.22f),
-                    radius = w * 0.62f
+                    center = Offset(w * 0.18f, h * 0.28f),
+                    radius = w * 0.65f
                 ),
-                radius = w * 0.62f,
-                center = Offset(w * 0.16f, h * 0.22f)
+                radius = w * 0.65f,
+                center = Offset(w * 0.18f, h * 0.28f)
             )
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        palette.calmTurquoise.copy(alpha = if (isDarkMode) 0.13f else 0.10f),
+                        palette.deepTeal.copy(alpha = if (isDarkMode) 0.12f else 0.06f),
                         Color.Transparent
                     ),
-                    center = Offset(w * 0.86f, h * 0.78f),
+                    center = Offset(w * 0.85f, h * 0.82f),
                     radius = w * 0.68f
                 ),
                 radius = w * 0.68f,
-                center = Offset(w * 0.86f, h * 0.78f)
+                center = Offset(w * 0.85f, h * 0.82f)
             )
 
-            // شبكة نجوم ثمانية هندسية إسلامية شفافة جداً (alpha = 0.05f)
-            val tileSize = 86.dp.toPx()
+            // شبكة نجوم ثمانية هندسية إسلامية فائقة النعومة
+            val tileSize = 90.dp.toPx()
             val starRadius = tileSize * 0.34f
-            val strokeColor = palette.geometricPatternTint.copy(alpha = 0.05f)
-            val strokeWidth = 1.1.dp.toPx()
+            val strokeColor = palette.geometricPatternTint.copy(alpha = if (isDarkMode) 0.055f else 0.048f)
+            val strokeWidth = 1.0.dp.toPx()
 
             var row = 0
             var y = tileSize * 0.5f
@@ -210,40 +209,39 @@ fun QuranGeometricBackground(
                 row++
             }
 
-            // ذرات ضوء ذهبية دافئة تطفو ببطء
+            // ذرات ضوء ذهبية دافئة تطفو بسكون
             val motes = listOf(
-                Triple(0.14f, 0.28f, 3.6f),
-                Triple(0.84f, 0.22f, 4.4f),
-                Triple(0.28f, 0.52f, 3.0f),
-                Triple(0.76f, 0.48f, 3.8f),
-                Triple(0.18f, 0.76f, 4.2f),
-                Triple(0.64f, 0.70f, 3.2f),
-                Triple(0.88f, 0.84f, 3.5f),
-                Triple(0.45f, 0.34f, 2.8f)
+                Triple(0.14f, 0.32f, 3.2f),
+                Triple(0.84f, 0.28f, 3.8f),
+                Triple(0.28f, 0.56f, 2.8f),
+                Triple(0.76f, 0.54f, 3.4f),
+                Triple(0.18f, 0.78f, 3.6f),
+                Triple(0.64f, 0.74f, 3.0f),
+                Triple(0.88f, 0.86f, 3.1f)
             )
             motes.forEachIndexed { idx, (fx, fy, baseDp) ->
-                val phase = motePhase + idx * 0.85f
-                val mx = w * fx + cos(phase.toDouble()).toFloat() * 14.dp.toPx()
-                val my = h * fy + sin((phase * 0.75f).toDouble()).toFloat() * 18.dp.toPx()
-                val shimmer = 0.38f + 0.42f * ((sin(phase.toDouble()).toFloat() + 1f) * 0.5f)
+                val phase = motePhase + idx * 0.9f
+                val mx = w * fx + cos(phase.toDouble()).toFloat() * 12.dp.toPx()
+                val my = h * fy + sin((phase * 0.72f).toDouble()).toFloat() * 15.dp.toPx()
+                val shimmer = 0.34f + 0.38f * ((sin(phase.toDouble()).toFloat() + 1f) * 0.5f)
                 val rPx = baseDp.dp.toPx()
 
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color(0xFFFDE68A).copy(alpha = shimmer * (if (isDarkMode) 0.52f else 0.42f)),
-                            Color(0xFFF5B731).copy(alpha = shimmer * 0.16f),
+                            Color(0xFFF3DC9B).copy(alpha = shimmer * (if (isDarkMode) 0.44f else 0.36f)),
+                            Color(0xFFE6C275).copy(alpha = shimmer * 0.14f),
                             Color.Transparent
                         ),
                         center = Offset(mx, my),
-                        radius = rPx * 3.4f
+                        radius = rPx * 3.2f
                     ),
-                    radius = rPx * 3.4f,
+                    radius = rPx * 3.2f,
                     center = Offset(mx, my)
                 )
                 drawCircle(
-                    color = Color(0xFFFFFBEB).copy(alpha = shimmer * 0.75f),
-                    radius = rPx * 0.62f,
+                    color = Color(0xFFFFFDF7).copy(alpha = shimmer * 0.70f),
+                    radius = rPx * 0.55f,
                     center = Offset(mx, my)
                 )
             }
@@ -288,4 +286,41 @@ internal fun DrawScope.drawEightPointIslamicStar(
         center = center,
         style = Stroke(width = strokeWidth * 0.85f)
     )
+}
+
+/**
+ * يرسم شبكة نجوم ثمانية إسلامية متشابكة دقيقة للترويسة المعمارية الملكية (alpha = 0.10f).
+ */
+internal fun DrawScope.drawInterlockingIslamicStarLattice(
+    width: Float,
+    height: Float,
+    tilePx: Float,
+    color: Color,
+    strokeWidth: Float
+) {
+    val starRadius = tilePx * 0.42f
+    var row = 0
+    var y = tilePx * 0.35f
+    while (y < height + tilePx) {
+        val xShift = if (row % 2 == 0) 0f else tilePx * 0.5f
+        var x = xShift
+        while (x < width + tilePx) {
+            drawEightPointIslamicStar(
+                center = Offset(x, y),
+                radius = starRadius,
+                color = color,
+                strokeWidth = strokeWidth
+            )
+            // خطوط ربط هندسية دقيقة بين مراكز النجوم المجاورة
+            drawLine(
+                color = color.copy(alpha = color.alpha * 0.65f),
+                start = Offset(x + starRadius, y),
+                end = Offset(x + tilePx - starRadius, y),
+                strokeWidth = strokeWidth * 0.75f
+            )
+            x += tilePx
+        }
+        y += tilePx * 0.78f
+        row++
+    }
 }

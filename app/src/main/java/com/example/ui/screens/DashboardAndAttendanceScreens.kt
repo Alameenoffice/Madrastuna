@@ -1063,10 +1063,19 @@ fun DashboardScreen(
                     )
                 }
 
-                // بانر الواحتين العريض الملتصق بعرض الشاشة (Edge-to-Edge): واحة القراءة (فصيح) يميناً + واحة الرياضيات (لبيب) يساراً بفاصل S متموّج
-                com.example.mathoasis.DualOasisEdgeToEdgeBanner(
+                // كتلة الواحات الثلاث البانورامية الموحّدة بعرض الشاشة الكامل (Edge-to-Edge):
+                // واحة القرآن الكريم والآداب في الأعلى بتموّج أفقي ذهبي-لؤلؤي ناعم فوق واحتي القراءة والرياضيات أسفلها
+                com.example.ui.components.TripleOasisPanoramicEdgeToEdgeBanner(
                     schoolCode = schoolConfig.schoolId.ifBlank { "default_school" },
                     studentId = myStudent.id,
+                    isDarkMode = isDarkMode,
+                    onOpenQuranOasis = {
+                        if (onOpenQuranOasis != null) {
+                            onOpenQuranOasis()
+                        } else {
+                            showLocalQuranOasis = true
+                        }
+                    },
                     onOpenReadingOasis = {
                         if (onOpenReadingOasis != null) {
                             onOpenReadingOasis()
@@ -1093,21 +1102,6 @@ fun DashboardScreen(
                                 placeable.place(-16.dp.roundToPx(), 0)
                             }
                         }
-                )
-
-                // بطاقة الدخول الـ 3D الفخمة لـ «واحة القرآن الكريم والآداب» بجانب بطاقتي القراءة والرياضيات
-                com.example.quranoasis.QuranOasisHomeEntryCard3D(
-                    schoolCode = schoolConfig.schoolId.ifBlank { "default_school" },
-                    studentId = myStudent.id,
-                    isDarkMode = isDarkMode,
-                    onOpenQuranOasis = {
-                        if (onOpenQuranOasis != null) {
-                            onOpenQuranOasis()
-                        } else {
-                            showLocalQuranOasis = true
-                        }
-                    },
-                    modifier = Modifier.padding(bottom = 10.dp)
                 )
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

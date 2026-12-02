@@ -1,7 +1,6 @@
 package com.example.quranoasis
 
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -22,11 +21,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -59,7 +56,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -75,10 +71,11 @@ import kotlinx.coroutines.delay
 import java.util.Calendar
 
 /**
- * شاشة مدخل «واحة القرآن الكريم والآداب اليومية» الرئيسية:
- * - ترويسة بقوس عربي أنيق (Arch Header) بتدرج زمردي-ذهبي تضم زر رجوع 3D، زر إعدادات الصوت 3D، وشارة «تاج الحافظ».
- * - بطاقة ترحيب 3D بشخصية «هُدهُد» بجانب تحية دافئة و«حكمة اليوم».
- * - 3 بطاقات محطات 3D عريضة (26.dp، حافة سفلية 4.dp، لمعة علوية، حركة Spring، شريط تقدّم، وأيقونة 3D بـ Canvas).
+ * شاشة مدخل «واحة القرآن الكريم والآداب اليومية» بتصميم معماري إسلامي ملكي فاخر:
+ * 1. ترويسة معمارية ملكية (Majestic Islamic Arch Header) بشبكة نجوم ثمانية متشابكة وقوس أندلسي مذهّب وأزرار زجاجية دائرية مذهّبة.
+ * 2. بطاقة ترحيب وحكمة اليوم بأسلوب «مخطوطة مذهّبة» على ورق مصحف كريمي دافئ بإطار ذهبي مزدوج وزوايا أندلسية.
+ * 3. تسلسل هرمي مهيب: بطاقة الصدارة الملكية «المصحف المعلّم» بعرض الشاشة الكامل مع إطار محراب ذهبي،
+ *    وأسفلها محطتا «أدعيتي اليومية» و«أخلاقي الجميلة» جنباً إلى جنب ببطاقتين معماريتين متوازنتين بلا قصّ نص وبلا حواف سوداء سميكة.
  */
 @Composable
 fun QuranOasisHomeScreen(
@@ -120,13 +117,11 @@ fun QuranOasisHomeScreen(
 
     val dailyWisdoms = remember {
         listOf(
-            "«خَيْرُكُمْ مَنْ تَعَلَّمَ الْقُرْآنَ وَعَلَّمَهُ»",
-            "«تَبَسُّمُكَ فِي وَجْهِ أَخِيكَ لَكَ صَدَقَةٌ»",
-            "«وَقُولُوا لِلنَّاسِ حُسْنًا»",
-            "«الْكَلِمَةُ الطَّيِّبَةُ صَدَقَةٌ»",
-            "«وَقُل رَّبِّ زِدْنِي عِلْمًا»",
-            "«أَحَبُّ الأَعْمَالِ إِلَى اللَّهِ أَدْوَمُهَا وَإِنْ قَلَّ»",
-            "«إِنَّ اللَّهَ جَمِيلٌ يُحِبُّ الْجَمَالَ»"
+            "«خَيْرُكُمْ مَنْ تَعَلَّمَ الْقُرْآنَ وَعَلَّمَهُ»",
+            "«تَبَسُّمُكَ فِي وَجْهِ أَخِيكَ لَكَ صَدَقَةٌ»",
+            "«الْكَلِمَةُ الطَّيِّبَةُ صَدَقَةٌ»",
+            "«أَحَبُّ الْأَعْمَالِ إِلَى اللَّهِ أَدْوَمُهَا وَإِنْ قَلَّ»",
+            "«إِنَّ اللَّهَ جَمِيلٌ يُحِبُّ الْجَمَالَ»"
         )
     }
     val todayWisdom = remember {
@@ -148,8 +143,8 @@ fun QuranOasisHomeScreen(
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // 1. ترويسة بقوس عربي أنيق (Arch Header) بتدرّج زمردي-ذهبي
-                QuranArabicArchHeader(
+                // 1. الترويسة المعمارية الملكية (Majestic Islamic Arch Header)
+                MajesticIslamicArchHeader(
                     palette = palette,
                     progress = progress,
                     unifiedStars = unifiedStars,
@@ -163,12 +158,12 @@ fun QuranOasisHomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 580.dp)
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // 2. بطاقة الترحيب الـ 3D بشخصية «هُدهُد» + تحية دافئة + «حكمة اليوم»
-                    QuranHudhudWelcomeCard3D(
+                    // 2. بطاقة الترحيب وحكمة اليوم بأسلوب «مخطوطة مذهّبة» (Illuminated Scroll Card)
+                    IlluminatedScrollWelcomeCard(
                         palette = palette,
                         studentFirstName = displayFirstName,
                         todayWisdom = todayWisdom,
@@ -176,7 +171,7 @@ fun QuranOasisHomeScreen(
                         onTapHudhud = { hudhudMood = HudhudMood.HAPPY }
                     )
 
-                    // عنوان قسم المحطات الثلاث
+                    // فاصل عنوان قسم المحطات الثلاث بأسلوب ذهبي راقٍ
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -185,7 +180,7 @@ fun QuranOasisHomeScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "محطات واحة القرآن والآداب",
+                            text = "محطات الواحة المباركة",
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontFamily = tajawal,
                                 fontSize = 16.5.sp,
@@ -196,78 +191,68 @@ fun QuranOasisHomeScreen(
                         Surface(
                             shape = RoundedCornerShape(50),
                             color = palette.subtleSurfacePill,
-                            border = BorderStroke(1.dp, palette.cardBorder)
+                            border = BorderStroke(1.dp, palette.softGold.copy(alpha = 0.55f))
                         ) {
                             Text(
-                                text = "3 محطات ممتعة",
+                                text = "٣ محطات نورانية",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = tajawal,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 ),
                                 color = if (palette.isDark) palette.softGold else palette.royalEmerald,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp)
                             )
                         }
                     }
 
-                    // 3. بطاقات المحطات الثلاث الـ 3D العريضة
-                    QuranStationCard3D(
-                        title = "المصحف المعلّم",
-                        subtitle = "استمع وردّد السور القصيرة بصوت واضح ومحبّب",
-                        countLabel = "16 سورة قصيرة",
-                        progressText = "${progress.memorizedSurahsCount} / ${QuranOasisProgressStore.TOTAL_SURAHS}",
+                    // 3-أ) بطاقة الصدارة الملكية — «المصحف المعلّم» (عرض كامل وتصميم محراب مذهّب مهيب)
+                    RoyalMushafHeroCard(
+                        memorizedCount = progress.memorizedSurahsCount,
+                        totalSurahs = QuranOasisProgressStore.TOTAL_SURAHS,
                         progressFraction = progress.surahsProgress,
-                        gradientColors = if (palette.isDark) {
-                            listOf(Color(0xFF074636), Color(0xFF0A5F49), Color(0xFF0F766E))
-                        } else {
-                            listOf(Color(0xFF065F46), Color(0xFF0A7559), Color(0xFF0F766E))
-                        },
-                        lipColor = Color(0xFF033528),
-                        accentGold = Color(0xFFF5B731),
-                        borderColors = listOf(Color(0xFFFDE68A), Color(0xFF34D399)),
-                        testTagName = "quran_station_mushaf_card",
-                        onClick = onOpenMushafStation,
-                        iconContent = { QuranOpenMushafStand3DIcon(size = 64.dp) }
+                        onClick = onOpenMushafStation
                     )
 
-                    QuranStationCard3D(
-                        title = "أدعيتي اليومية",
-                        subtitle = "أدعية الصباح والمساء والطعام والمدرسة بأسلوب مصوّر",
-                        countLabel = "12 دعاءً مصوّراً",
-                        progressText = "${progress.masteredDuasCount} / ${QuranOasisProgressStore.TOTAL_DUAS}",
-                        progressFraction = progress.duasProgress,
-                        gradientColors = if (palette.isDark) {
-                            listOf(Color(0xFF0B4F54), Color(0xFF0E6C70), Color(0xFF0D827A))
-                        } else {
-                            listOf(Color(0xFF0F766E), Color(0xFF0D9488), Color(0xFF14B8A6))
-                        },
-                        lipColor = Color(0xFF074347),
-                        accentGold = Color(0xFFFDE047),
-                        borderColors = listOf(Color(0xFFFEF08A), Color(0xFF5EEAD4)),
-                        testTagName = "quran_station_duas_card",
-                        onClick = onOpenDuasStation,
-                        iconContent = { QuranCrescentLantern3DIcon(size = 64.dp) }
-                    )
+                    // 3-ب) المحطتان التربويتان أسفل المصحف (صف عمودين متوازيين بتصميم معماري متوازن)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        ArchitecturalStationTileCard(
+                            title = "أدعيتي اليومية",
+                            subtitle = "١٢ دعاءً مصوّراً بالصوت",
+                            doneCount = progress.masteredDuasCount,
+                            totalCount = QuranOasisProgressStore.TOTAL_DUAS,
+                            progressFraction = progress.duasProgress,
+                            gradientColors = listOf(Color(0xFF0D4A5E), Color(0xFF105D6E), Color(0xFF126B7A)),
+                            shadowTint = Color(0xFF0A3949),
+                            borderColors = listOf(Color(0xFFF3DC9B), Color(0xFF7DD3FC).copy(alpha = 0.72f)),
+                            subtitleColor = Color(0xFFD4F1F6),
+                            showStarryNightDots = true,
+                            testTagName = "quran_station_duas_card",
+                            onClick = onOpenDuasStation,
+                            illustration = { QuranCrescentLantern3DIcon(size = 82.dp) },
+                            modifier = Modifier.weight(1f)
+                        )
 
-                    QuranStationCard3D(
-                        title = "أخلاقي الجميلة",
-                        subtitle = "مواقف يومية تربوية لتعزيز الصدق وبرّ الوالدين والتعاون",
-                        countLabel = "10 مواقف تربوية",
-                        progressText = "${progress.completedMannersCount} / ${QuranOasisProgressStore.TOTAL_MANNERS}",
-                        progressFraction = progress.mannersProgress,
-                        gradientColors = if (palette.isDark) {
-                            listOf(Color(0xFF78400D), Color(0xFF9C5411), Color(0xFF0E6A58))
-                        } else {
-                            listOf(Color(0xFFD97706), Color(0xFFB76E15), Color(0xFF0F766E))
-                        },
-                        lipColor = Color(0xFF572B06),
-                        accentGold = Color(0xFFFEF08A),
-                        borderColors = listOf(Color(0xFFFEF08A), Color(0xFF6EE7B7)),
-                        testTagName = "quran_station_manners_card",
-                        onClick = onOpenMannersStation,
-                        iconContent = { QuranMannersMedalHeart3DIcon(size = 64.dp) }
-                    )
+                        ArchitecturalStationTileCard(
+                            title = "أخلاقي الجميلة",
+                            subtitle = "١٠ مواقف تربوية تفاعلية",
+                            doneCount = progress.completedMannersCount,
+                            totalCount = QuranOasisProgressStore.TOTAL_MANNERS,
+                            progressFraction = progress.mannersProgress,
+                            gradientColors = listOf(Color(0xFF9C5E14), Color(0xFFB3701A), Color(0xFFC6821F)),
+                            shadowTint = Color(0xFF75430B),
+                            borderColors = listOf(Color(0xFFFFF4D2), Color(0xFFE6C275)),
+                            subtitleColor = Color(0xFFFEF3C7),
+                            showStarryNightDots = false,
+                            testTagName = "quran_station_manners_card",
+                            onClick = onOpenMannersStation,
+                            illustration = { QuranMannersMedalHeart3DIcon(size = 82.dp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(14.dp))
                 }
@@ -289,11 +274,12 @@ fun QuranOasisHomeScreen(
 }
 
 /**
- * ترويسة بقوس عربي إسلامي أنيق (Arch Header) بتدرّج زمردي-ذهبي مع زر الرجوع 3D
- * وزر إعدادات الصوت 3D وشارة «تاج الحافظ».
+ * 1. الترويسة المعمارية الملكية (Majestic Islamic Arch Header):
+ * تدرّج زمردي ملكي (#063B2E -> #0A5945 -> #0F6E56)، شبكة نجوم ثمانية متشابكة بـ Canvas،
+ * قوس أندلسي سفلي محدّد بشريط ذهبي مضيء (#E6C275)، أزرار زجاجية دائرية مذهّبة، ولوحة «تاج الحافظ» المذهّبة.
  */
 @Composable
-private fun QuranArabicArchHeader(
+private fun MajesticIslamicArchHeader(
     palette: QuranOasisPalette,
     progress: QuranOasisProgressState,
     unifiedStars: UnifiedOasisStarsSummary,
@@ -302,91 +288,106 @@ private fun QuranArabicArchHeader(
     onOpenAudioSettings: () -> Unit
 ) {
     val tajawal = ArabicFontLoader.cachedFontFamily
+    val animatedOverallProgress by animateFloatAsState(
+        targetValue = progress.overallProgress.coerceAtLeast(if (progress.totalStars > 0) 0.06f else 0.03f),
+        animationSpec = tween(durationMillis = 520),
+        label = "hafiz_crown_overall_progress"
+    )
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("quran_oasis_arch_header")
     ) {
-        // خلفية القوس العربي المرسومة بـ Canvas
-        Canvas(
-            modifier = Modifier
-                .matchParentSize()
-        ) {
+        Canvas(modifier = Modifier.matchParentSize()) {
             val w = size.width
             val h = size.height
-            val archDip = 26.dp.toPx()
+            val archDip = 22.dp.toPx()
 
             val archPath = Path().apply {
                 moveTo(0f, 0f)
                 lineTo(w, 0f)
                 lineTo(w, h - archDip)
                 cubicTo(
-                    w * 0.78f, h + 4.dp.toPx(),
-                    w * 0.62f, h - 2.dp.toPx(),
+                    w * 0.76f, h + 3.dp.toPx(),
+                    w * 0.62f, h - 1.dp.toPx(),
                     w * 0.50f, h
                 )
                 cubicTo(
-                    w * 0.38f, h - 2.dp.toPx(),
-                    w * 0.22f, h + 4.dp.toPx(),
+                    w * 0.38f, h - 1.dp.toPx(),
+                    w * 0.24f, h + 3.dp.toPx(),
                     0f, h - archDip
                 )
                 close()
             }
 
+            // التدرّج الزمردي الملكي العميق
             drawPath(
                 path = archPath,
-                brush = Brush.linearGradient(
-                    colors = if (palette.isDark) {
-                        listOf(Color(0xFF04261E), Color(0xFF074737), Color(0xFF0B5C4A))
-                    } else {
-                        listOf(Color(0xFF044635), Color(0xFF065F46), Color(0xFF0F766E))
-                    },
-                    start = Offset(0f, 0f),
-                    end = Offset(w, h)
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFF063B2E),
+                        Color(0xFF0A5945),
+                        Color(0xFF0F6E56)
+                    )
                 )
             )
 
-            // زخرفة نجمية هندسية شفافة داخل القوس
-            drawEightPointIslamicStar(
-                center = Offset(w * 0.14f, h * 0.42f),
-                radius = 44.dp.toPx(),
-                color = Color(0xFFFDE68A).copy(alpha = 0.08f),
-                strokeWidth = 1.2.dp.toPx()
-            )
-            drawEightPointIslamicStar(
-                center = Offset(w * 0.86f, h * 0.42f),
-                radius = 44.dp.toPx(),
-                color = Color(0xFFFDE68A).copy(alpha = 0.08f),
-                strokeWidth = 1.2.dp.toPx()
+            // هالة نور ذهبية ناعمة في المنتصف
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFFE6C275).copy(alpha = 0.22f),
+                        Color(0xFFF3DC9B).copy(alpha = 0.08f),
+                        Color.Transparent
+                    ),
+                    center = Offset(w * 0.50f, h * 0.38f),
+                    radius = w * 0.52f
+                ),
+                radius = w * 0.52f,
+                center = Offset(w * 0.50f, h * 0.38f)
             )
 
-            // إطار القوس الذهبي الرفيع في الحافة السفلية
+            // شبكة نجوم ثمانية إسلامية متشابكة دقيقة بخطوط ذهبية رفيعة (alpha = 0.10f)
+            drawInterlockingIslamicStarLattice(
+                width = w,
+                height = h - archDip * 0.65f,
+                tilePx = 56.dp.toPx(),
+                color = Color(0xFFE6C275).copy(alpha = 0.10f),
+                strokeWidth = 0.9.dp.toPx()
+            )
+
+            // قوس أندلسي سفلي محدّد بشريط ذهبي رفيع مضيء (#E6C275)
             val goldRimPath = Path().apply {
                 moveTo(0f, h - archDip)
                 cubicTo(
-                    w * 0.22f, h + 4.dp.toPx(),
-                    w * 0.38f, h - 2.dp.toPx(),
+                    w * 0.24f, h + 3.dp.toPx(),
+                    w * 0.38f, h - 1.dp.toPx(),
                     w * 0.50f, h
                 )
                 cubicTo(
-                    w * 0.62f, h - 2.dp.toPx(),
-                    w * 0.78f, h + 4.dp.toPx(),
+                    w * 0.62f, h - 1.dp.toPx(),
+                    w * 0.76f, h + 3.dp.toPx(),
                     w, h - archDip
                 )
             }
             drawPath(
                 path = goldRimPath,
+                color = Color(0xFFE6C275).copy(alpha = 0.28f),
+                style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round)
+            )
+            drawPath(
+                path = goldRimPath,
                 brush = Brush.horizontalGradient(
                     colors = listOf(
-                        Color(0xFFD97706).copy(alpha = 0.75f),
-                        Color(0xFFFEF08A),
-                        Color(0xFFF5B731),
-                        Color(0xFFFEF08A),
-                        Color(0xFFD97706).copy(alpha = 0.75f)
+                        Color(0xFFC89B3C).copy(alpha = 0.75f),
+                        Color(0xFFFFF4D2),
+                        Color(0xFFE6C275),
+                        Color(0xFFFFF4D2),
+                        Color(0xFFC89B3C).copy(alpha = 0.75f)
                     )
                 ),
-                style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
             )
         }
 
@@ -394,17 +395,17 @@ private fun QuranArabicArchHeader(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 28.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 26.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // صف الأزرار العلوي والعنوان
+            // الشريط العلوي داخل الترويسة بأزرار دائرية زجاجية مذهّبة
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                QuranBack3DButton(onClick = onBack)
+                QuranGlassGoldBackButton(onClick = onBack)
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -416,46 +417,54 @@ private fun QuranArabicArchHeader(
                         text = "واحة القرآن الكريم",
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontFamily = tajawal,
-                            fontSize = 19.sp,
+                            fontSize = 20.5.sp,
                             fontWeight = FontWeight.ExtraBold
                         ),
-                        color = Color(0xFFFFFDF6),
+                        color = Color(0xFFFFFDF7),
                         textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 1
                     )
                     Text(
                         text = "والآداب اليومية",
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontFamily = tajawal,
-                            fontSize = 12.sp,
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold
                         ),
-                        color = Color(0xFFFDE68A),
+                        color = Color(0xFFF3DC9B),
                         textAlign = TextAlign.Center,
                         maxLines = 1
                     )
                 }
 
-                QuranAudioSettings3DButton(
+                QuranGlassGoldAudioButton(
                     soundEnabled = soundEnabled,
                     onClick = onOpenAudioSettings
                 )
             }
 
-            // شارة «تاج الحافظ» (تعرض النجوم والتقدّم)
+            // لوحة «تاج الحافظ» المذهّبة الزجاجية
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = Color.White.copy(alpha = 0.13f),
-                border = BorderStroke(1.1.dp, Color(0xFFFDE68A).copy(alpha = 0.55f)),
+                color = Color(0xFF04261D).copy(alpha = 0.56f),
+                border = BorderStroke(
+                    width = 1.dp,
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            Color(0xFFE6C275).copy(alpha = 0.72f),
+                            Color(0xFFFFF4D2).copy(alpha = 0.85f),
+                            Color(0xFFE6C275).copy(alpha = 0.72f)
+                        )
+                    )
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 520.dp)
+                    .widthIn(max = 540.dp)
                     .testTag("quran_hafiz_crown_badge")
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -464,99 +473,91 @@ private fun QuranArabicArchHeader(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
                             QuranHafizCrown3DIcon(size = 28.dp)
                             Column {
                                 Text(
                                     text = "تاج الحافظ",
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontFamily = tajawal,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.ExtraBold
-                                    ),
-                                    color = Color(0xFFFEF08A)
+                                    fontFamily = tajawal,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFFF3DC9B),
+                                    maxLines = 1
                                 )
                                 Text(
                                     text = progress.hafizCrownRankTitle,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = tajawal,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    ),
-                                    color = Color(0xFFD1FAE5)
+                                    fontFamily = tajawal,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFFD4EFE5),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
 
-                        // كبسولة نجوم واحة القرآن + الرصيد الموحّد
+                        // كبسولتان مدمجتان أنيقتان لنجوم الواحة وأبطال الصف
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = Color(0xFFF5B731).copy(alpha = 0.26f),
-                                border = BorderStroke(0.9.dp, Color(0xFFFEF08A).copy(alpha = 0.72f))
+                                color = Color(0xFFE6C275).copy(alpha = 0.22f),
+                                border = BorderStroke(0.9.dp, Color(0xFFF3DC9B).copy(alpha = 0.75f))
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    QuranGoldenStar3DIcon(size = 16.dp)
+                                    QuranGoldenStar3DIcon(size = 15.dp)
                                     Text(
-                                        text = "${progress.totalStars}",
-                                        style = MaterialTheme.typography.labelLarge.copy(
-                                            fontFamily = tajawal,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.ExtraBold
-                                        ),
-                                        color = Color(0xFFFFFDF6)
+                                        text = QuranSurahsCatalog.toArabicIndicDigits(progress.totalStars),
+                                        fontFamily = tajawal,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color(0xFFFFFDF7)
                                     )
                                 }
                             }
-                            if (unifiedStars.totalPlatformStars > progress.totalStars) {
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = Color.White.copy(alpha = 0.14f)
-                                ) {
-                                    Text(
-                                        text = "أبطال الصف: ${unifiedStars.totalPlatformStars}",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontFamily = tajawal,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold
-                                        ),
-                                        color = Color(0xFFE0F2FE),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
+
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = Color.White.copy(alpha = 0.12f),
+                                border = BorderStroke(0.8.dp, Color(0xFFE6C275).copy(alpha = 0.45f))
+                            ) {
+                                Text(
+                                    text = "أبطال الصف: ${QuranSurahsCatalog.toArabicIndicDigits(unifiedStars.totalPlatformStars)}",
+                                    fontFamily = tajawal,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFFFF4D2),
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                )
                             }
                         }
                     }
 
-                    // شريط تقدّم ناعم ومتحرك لتاج الحافظ
-                    val animatedOverallProgress by animateFloatAsState(
-                        targetValue = progress.overallProgress.coerceAtLeast(if (progress.totalStars > 0) 0.06f else 0.03f),
-                        animationSpec = tween(durationMillis = 520),
-                        label = "hafiz_crown_overall_progress"
-                    )
+                    // شريط تقدّم رفيع بتدرّج ذهبي متوهّج
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(7.dp)
+                            .height(6.dp)
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.24f))
+                            .background(Color.Black.copy(alpha = 0.28f))
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(fraction = animatedOverallProgress)
-                                .height(7.dp)
+                                .height(6.dp)
                                 .clip(CircleShape)
                                 .background(
                                     Brush.horizontalGradient(
-                                        colors = listOf(Color(0xFFFDE047), Color(0xFFF5B731), Color(0xFF34D399))
+                                        colors = listOf(Color(0xFFC89B3C), Color(0xFFE6C275), Color(0xFFFFF4D2))
                                     )
                                 )
                         )
@@ -568,10 +569,12 @@ private fun QuranArabicArchHeader(
 }
 
 /**
- * بطاقة الترحيب الـ 3D التي تضم شخصية «هُدهُد» بجانب تحية دافئة و«حكمة اليوم».
+ * 2. بطاقة الترحيب وحكمة اليوم بأسلوب «مخطوطة مذهّبة» (Illuminated Scroll Card):
+ * ورق مصحف كريمي دافئ (#FFFDF7 نهاراً / #0F2A22 ليلاً) محاط بإطار ذهبي مزدوج رفيع وزخارف زوايا أندلسية،
+ * مع شخصية هُدهُد داخل هالة دائرية ناعمة (بلا مربّع باهت) وشريط «حكمة اليوم» المزخرف.
  */
 @Composable
-private fun QuranHudhudWelcomeCard3D(
+private fun IlluminatedScrollWelcomeCard(
     palette: QuranOasisPalette,
     studentFirstName: String,
     todayWisdom: String,
@@ -579,129 +582,424 @@ private fun QuranHudhudWelcomeCard3D(
     onTapHudhud: () -> Unit
 ) {
     val tajawal = ArabicFontLoader.cachedFontFamily
-    val shape = RoundedCornerShape(26.dp)
+    val shape = RoundedCornerShape(24.dp)
 
-    Surface(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .shadow(
-                elevation = if (palette.isDark) 10.dp else 12.dp,
+                elevation = if (palette.isDark) 8.dp else 10.dp,
                 shape = shape,
-                ambientColor = palette.royalEmerald.copy(alpha = 0.18f),
-                spotColor = palette.warmGold.copy(alpha = 0.20f)
+                ambientColor = Color(0xFF063B2E).copy(alpha = if (palette.isDark) 0.30f else 0.14f),
+                spotColor = Color(0xFFC89B3C).copy(alpha = 0.18f)
             )
-            .testTag("quran_hudhud_welcome_card"),
-        shape = shape,
-        color = palette.cardSurfaceElevated,
-        border = BorderStroke(
-            width = 1.3.dp,
-            brush = Brush.horizontalGradient(
-                colors = listOf(
-                    palette.softGold.copy(alpha = 0.72f),
-                    palette.cardBorder,
-                    palette.calmTurquoise.copy(alpha = 0.55f)
-                )
-            )
-        )
+            .clip(shape)
+            .background(palette.cardSurfaceElevated)
+            .testTag("quran_hudhud_welcome_card")
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // شخصية «هُدهُد» 3D التفاعلية
-            Box(
-                modifier = Modifier
-                    .size(96.dp)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(
-                        Brush.radialGradient(
-                            colors = if (palette.isDark) {
-                                listOf(Color(0xFF19453B), Color(0xFF0E2C25))
-                            } else {
-                                listOf(Color(0xFFFEF3C7), Color(0xFFECFDF5))
-                            }
-                        )
-                    )
-                    .border(
-                        width = 1.1.dp,
-                        color = palette.softGold.copy(alpha = 0.55f),
-                        shape = RoundedCornerShape(22.dp)
-                    )
-                    .clickable(onClick = onTapHudhud),
-                contentAlignment = Alignment.Center
-            ) {
-                HudhudMascot3D(
-                    mood = mood,
-                    isDarkMode = palette.isDark,
-                    size = 92.dp
+        // إطار ذهبي مزدوج رفيع مع زخارف زوايا أندلسية ناعمة مرسومة بـ Canvas
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
+            val outerGold = if (palette.isDark) Color(0xFFE6C275).copy(alpha = 0.62f) else Color(0xFFC89B3C).copy(alpha = 0.68f)
+            val innerGold = if (palette.isDark) Color(0xFFF3DC9B).copy(alpha = 0.34f) else Color(0xFFE6C275).copy(alpha = 0.60f)
+
+            val outerPad = 3.5.dp.toPx()
+            val innerPad = 7.5.dp.toPx()
+
+            drawRoundRect(
+                color = outerGold,
+                topLeft = Offset(outerPad, outerPad),
+                size = Size(w - outerPad * 2f, h - outerPad * 2f),
+                cornerRadius = CornerRadius(21.dp.toPx(), 21.dp.toPx()),
+                style = Stroke(width = 1.25.dp.toPx())
+            )
+            drawRoundRect(
+                color = innerGold,
+                topLeft = Offset(innerPad, innerPad),
+                size = Size(w - innerPad * 2f, h - innerPad * 2f),
+                cornerRadius = CornerRadius(17.5.dp.toPx(), 17.5.dp.toPx()),
+                style = Stroke(width = 0.8.dp.toPx())
+            )
+
+            // زخارف زوايا أندلسية رقيقة (أقواس ونقاط ذهبية)
+            val cd = 14.dp.toPx()
+            val dotR = 2.1.dp.toPx()
+            val corners = listOf(
+                Offset(cd, cd),
+                Offset(w - cd, cd),
+                Offset(cd, h - cd),
+                Offset(w - cd, h - cd)
+            )
+            corners.forEach { pt ->
+                drawCircle(color = outerGold, radius = dotR, center = pt)
+                drawCircle(
+                    color = innerGold,
+                    radius = dotR * 2.1f,
+                    center = pt,
+                    style = Stroke(width = 0.75.dp.toPx())
                 )
             }
+        }
 
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = "أهلاً بك يا $studentFirstName!",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontFamily = tajawal,
-                        fontSize = 15.5.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    ),
-                    color = palette.primaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Text(
-                    text = "أنا صديقك هُدهُد، هيا نرتّل الآيات ونتعلّم أجمل الأدعية والأخلاق معاً.",
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = tajawal,
-                        fontSize = 12.sp,
-                        lineHeight = 17.5.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    color = palette.secondaryText,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                // كبسولة «حكمة اليوم»
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (palette.isDark) Color(0xFF183C33) else Color(0xFFFFFBEB),
-                    border = BorderStroke(
-                        0.9.dp,
-                        if (palette.isDark) Color(0xFFF5B731).copy(alpha = 0.42f) else Color(0xFFFDE68A)
-                    ),
-                    modifier = Modifier.fillMaxWidth()
+                // شخصية «هُدهُد» داخل هالة دائرية ناعمة مضيئة تندمج بسلاسة مع خلفية المخطوطة (بلا مربّع)
+                Box(
+                    modifier = Modifier
+                        .size(84.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onTapHudhud
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = "حكمة اليوم",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = tajawal,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = if (palette.isDark) {
+                                    listOf(
+                                        Color(0xFFE6C275).copy(alpha = 0.24f),
+                                        Color(0xFF10B981).copy(alpha = 0.10f),
+                                        Color.Transparent
+                                    )
+                                } else {
+                                    listOf(
+                                        Color(0xFFF3DC9B).copy(alpha = 0.45f),
+                                        Color(0xFFE6C275).copy(alpha = 0.14f),
+                                        Color.Transparent
+                                    )
+                                },
+                                center = Offset(size.width * 0.5f, size.height * 0.52f),
+                                radius = size.minDimension * 0.50f
                             ),
-                            color = palette.warmGold
+                            radius = size.minDimension * 0.50f,
+                            center = Offset(size.width * 0.5f, size.height * 0.52f)
+                        )
+                    }
+                    HudhudMascot3D(
+                        mood = mood,
+                        isDarkMode = palette.isDark,
+                        size = 82.dp
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "أهلاً بك يا $studentFirstName!",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = tajawal,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        ),
+                        color = palette.primaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "هيا نرتّل آيات القرآن الكريم ونتعلّم أجمل الأدعية والأخلاق معاً.",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = tajawal,
+                            fontSize = 12.5.sp,
+                            lineHeight = 19.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = palette.secondaryText
+                    )
+                }
+            }
+
+            // شريط «حكمة اليوم» المذهّب بعلامتي اقتباس أنيقتين وتشكيل واضح ومريح
+            Surface(
+                shape = RoundedCornerShape(15.dp),
+                color = if (palette.isDark) Color(0xFFE6C275).copy(alpha = 0.10f) else Color(0xFFE6C275).copy(alpha = 0.15f),
+                border = BorderStroke(
+                    width = 0.9.dp,
+                    color = if (palette.isDark) Color(0xFFE6C275).copy(alpha = 0.40f) else Color(0xFFC89B3C).copy(alpha = 0.48f)
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 18.dp, height = 1.2.dp)
+                                .background(palette.warmGold.copy(alpha = 0.65f))
                         )
                         Text(
-                            text = todayWisdom,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = tajawal,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            ),
-                            color = palette.primaryText,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                            text = "حكمة اليوم",
+                            fontFamily = tajawal,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = palette.warmGold
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(width = 18.dp, height = 1.2.dp)
+                                .background(palette.warmGold.copy(alpha = 0.65f))
+                        )
+                    }
+                    Text(
+                        text = todayWisdom,
+                        fontFamily = tajawal,
+                        fontSize = 13.5.sp,
+                        lineHeight = 23.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = palette.primaryText,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 3-أ) بطاقة الصدارة الملكية — «المصحف المعلّم»:
+ * عرض كامل، تدرّج زمردي ملكي (#084738 -> #0D644E -> #137A5E)، إطار محراب إسلامي مذهّب بـ Canvas،
+ * مصحف مفتوح على حامل خشبي مزخرف بدون مربّع باهت، وصف كامل، عدّاد عربي طبيعي، وزر كبسولة ذهبي «ابدأ التلاوة ←».
+ */
+@Composable
+private fun RoyalMushafHeroCard(
+    memorizedCount: Int,
+    totalSurahs: Int,
+    progressFraction: Float,
+    onClick: () -> Unit
+) {
+    val tajawal = ArabicFontLoader.cachedFontFamily
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.98f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "royal_mushaf_scale"
+    )
+    val animatedProgress by animateFloatAsState(
+        targetValue = progressFraction.coerceAtLeast(if (memorizedCount > 0) 0.08f else 0.04f),
+        animationSpec = tween(durationMillis = 520),
+        label = "royal_mushaf_progress"
+    )
+
+    val shape = RoundedCornerShape(28.dp)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .shadow(
+                elevation = if (pressed) 6.dp else 16.dp,
+                shape = shape,
+                ambientColor = Color(0xFF063B2E).copy(alpha = 0.42f),
+                spotColor = Color(0xFF04261D).copy(alpha = 0.48f)
+            )
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(Color(0xFF084738), Color(0xFF0D644E), Color(0xFF137A5E))
+                )
+            )
+            .border(
+                width = 1.25.dp,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFFFFF4D2).copy(alpha = 0.85f),
+                        Color(0xFFE6C275).copy(alpha = 0.90f),
+                        Color(0xFF6EE7B7).copy(alpha = 0.55f)
+                    )
+                ),
+                shape = shape
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
+            )
+            .testTag("quran_station_mushaf_card")
+    ) {
+        // زخرفة محراب إسلامي مذهّب رفيع + نجوم ثمانية خفيفة + إضاءة علوية دافئة
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
+
+            // إضاءة علوية ناعمة
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color(0xFFFFF4D2).copy(alpha = 0.14f), Color.Transparent),
+                    startY = 0f,
+                    endY = h * 0.48f
+                ),
+                cornerRadius = CornerRadius(28.dp.toPx(), 28.dp.toPx()),
+                size = Size(w, h * 0.48f)
+            )
+
+            // زخرفة نجمية خفيفة في الخلفية
+            drawEightPointIslamicStar(
+                center = Offset(w * 0.14f, h * 0.28f),
+                radius = 34.dp.toPx(),
+                color = Color(0xFFE6C275).copy(alpha = 0.09f),
+                strokeWidth = 1.0.dp.toPx()
+            )
+            drawEightPointIslamicStar(
+                center = Offset(w * 0.84f, h * 0.72f),
+                radius = 40.dp.toPx(),
+                color = Color(0xFFE6C275).copy(alpha = 0.08f),
+                strokeWidth = 1.0.dp.toPx()
+            )
+
+            // إطار محراب إسلامي مذهّب رفيع يحيط بداخل البطاقة
+            val inset = 7.dp.toPx()
+            val mihrabFrame = Path().apply {
+                moveTo(inset, h - inset)
+                lineTo(inset, inset + 18.dp.toPx())
+                quadraticTo(inset, inset, inset + 18.dp.toPx(), inset)
+                lineTo(w * 0.43f, inset)
+                quadraticTo(w * 0.50f, inset - 5.dp.toPx(), w * 0.57f, inset)
+                lineTo(w - inset - 18.dp.toPx(), inset)
+                quadraticTo(w - inset, inset, w - inset, inset + 18.dp.toPx())
+                lineTo(w - inset, h - inset)
+                close()
+            }
+            drawPath(
+                path = mihrabFrame,
+                color = Color(0xFFE6C275).copy(alpha = 0.34f),
+                style = Stroke(width = 1.0.dp.toPx())
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // يميناً (Start في RTL): المصحف المفتوح على الحامل الخشبي المزخرف بحرية دون مربّع باهت
+                QuranOpenMushafStand3DIcon(size = 98.dp)
+
+                // يساراً: التفاصيل الكاملة بمساحة مريحة بلا أي قصّ
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color(0xFF04261D).copy(alpha = 0.45f),
+                        border = BorderStroke(0.9.dp, Color(0xFFE6C275).copy(alpha = 0.80f))
+                    ) {
+                        Text(
+                            text = "١٦ سورة قصيرة • تلاوة المنشاوي",
+                            fontFamily = tajawal,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFFF3DC9B),
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+
+                    Text(
+                        text = "المصحف المعلّم",
+                        fontFamily = tajawal,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFFFFFDF7),
+                        maxLines = 1
+                    )
+
+                    Text(
+                        text = "استمع وردّد السور القصيرة واختبر حفظك",
+                        fontFamily = tajawal,
+                        fontSize = 12.5.sp,
+                        lineHeight = 19.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFFD6F3E8)
+                    )
+                }
+            }
+
+            // الجزء السفلي: شريط التقدّم الذهبي + نص الإنجاز العربي الطبيعي + كبسولة «ابدأ التلاوة ←»
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(7.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.26f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fraction = animatedProgress)
+                            .height(7.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(Color(0xFFC89B3C), Color(0xFFE6C275), Color(0xFFFFF4D2))
+                                )
+                            )
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "أتممت ${QuranSurahsCatalog.toArabicIndicDigits(memorizedCount)} من ${QuranSurahsCatalog.toArabicIndicDigits(totalSurahs)} سورة",
+                        fontFamily = tajawal,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFF3DC9B)
+                    )
+
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color(0xFFE6C275),
+                        border = BorderStroke(0.9.dp, Color(0xFFFFF4D2))
+                    ) {
+                        Text(
+                            text = "ابدأ التلاوة ←",
+                            fontFamily = tajawal,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFF063B2E),
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 5.dp)
                         )
                     }
                 }
@@ -711,226 +1009,202 @@ private fun QuranHudhudWelcomeCard3D(
 }
 
 /**
- * بطاقة محطة 3D عريضة:
- * - زوايا 26.dp، حافة سفلية 3D بارزة 4.dp، لمعة علوية، حركة ضغط Spring، شريط تقدّم، وأيقونة 3D بـ Canvas.
+ * 3-ب) بطاقة المحطة المعمارية المتوازنة (لأدعيتي اليومية وأخلاقي الجميلة في صفّ عمودين متطابقَي الارتفاع):
+ * قوس معماري علوي لطيف مرسوم بـ Canvas، مشهد فيكتور 3D عائم بحرية دون مربّع خلفه، عنوان كامل بلا قصّ،
+ * شريط تقدّم ذهبي أنيق، وعدّاد عربي واضح (X من ١٢ / X من ١٠)، بدون حافة سفلية سوداء سميكة.
  */
 @Composable
-private fun QuranStationCard3D(
+private fun ArchitecturalStationTileCard(
     title: String,
     subtitle: String,
-    countLabel: String,
-    progressText: String,
+    doneCount: Int,
+    totalCount: Int,
     progressFraction: Float,
     gradientColors: List<Color>,
-    lipColor: Color,
-    accentGold: Color,
+    shadowTint: Color,
     borderColors: List<Color>,
+    subtitleColor: Color,
+    showStarryNightDots: Boolean,
     testTagName: String,
     onClick: () -> Unit,
-    iconContent: @Composable () -> Unit
+    illustration: @Composable () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val tajawal = ArabicFontLoader.cachedFontFamily
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
 
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.975f else 1f,
+        targetValue = if (pressed) 0.97f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "station_scale_$testTagName"
+        label = "tile_scale_$testTagName"
     )
-    val pressOffsetY by animateDpAsState(
-        targetValue = if (pressed) 3.5.dp else 0.dp,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "station_press_y_$testTagName"
+    val animatedProgress by animateFloatAsState(
+        targetValue = progressFraction.coerceAtLeast(if (doneCount > 0) 0.10f else 0.05f),
+        animationSpec = tween(durationMillis = 520),
+        label = "tile_progress_$testTagName"
     )
 
     val shape = RoundedCornerShape(26.dp)
 
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(132.dp)
+        modifier = modifier
+            .height(228.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
+            .shadow(
+                elevation = if (pressed) 5.dp else 13.dp,
+                shape = shape,
+                ambientColor = shadowTint.copy(alpha = 0.36f),
+                spotColor = shadowTint.copy(alpha = 0.44f)
+            )
+            .clip(shape)
+            .background(Brush.verticalGradient(colors = gradientColors))
+            .border(
+                width = 1.15.dp,
+                brush = Brush.verticalGradient(colors = borderColors),
+                shape = shape
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
+            )
             .testTag(testTagName)
     ) {
-        // حافة سفلية 3D بارزة (4.dp)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(128.dp)
-                .align(Alignment.BottomCenter)
-                .shadow(
-                    elevation = if (pressed) 4.dp else 14.dp,
-                    shape = shape,
-                    ambientColor = lipColor.copy(alpha = 0.32f),
-                    spotColor = lipColor.copy(alpha = 0.42f)
-                )
-                .clip(shape)
-                .background(lipColor)
-        )
+        // قوس معماري علوي لطيف + إضاءة علوية خفيفة + نجوم ليلية صغيرة أو زخرفة هندسية ناعمة
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
 
-        // السطح العلوي الزجاجي ثلاثي الأبعاد
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(128.dp)
-                .align(Alignment.TopCenter)
-                .offset(y = pressOffsetY)
-                .clip(shape)
-                .background(Brush.linearGradient(colors = gradientColors))
-                .border(
-                    width = 1.4.dp,
-                    brush = Brush.linearGradient(colors = borderColors.map { it.copy(alpha = 0.65f) }),
-                    shape = shape
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.14f), Color.Transparent),
+                    startY = 0f,
+                    endY = h * 0.40f
+                ),
+                cornerRadius = CornerRadius(26.dp.toPx(), 26.dp.toPx()),
+                size = Size(w, h * 0.40f)
+            )
+
+            // قوس معماري علوي رفيع مذهّب داخل البطاقة
+            val inset = 7.dp.toPx()
+            val archLine = Path().apply {
+                moveTo(inset, h * 0.40f)
+                lineTo(inset, h * 0.22f)
+                cubicTo(inset, inset + 4.dp.toPx(), w * 0.28f, inset, w * 0.50f, inset)
+                cubicTo(w * 0.72f, inset, w - inset, inset + 4.dp.toPx(), w - inset, h * 0.22f)
+                lineTo(w - inset, h * 0.40f)
+            }
+            drawPath(
+                path = archLine,
+                color = Color(0xFFFFF4D2).copy(alpha = 0.32f),
+                style = Stroke(width = 1.0.dp.toPx(), cap = StrokeCap.Round)
+            )
+
+            if (showStarryNightDots) {
+                val dots = listOf(
+                    Triple(0.18f, 0.16f, 1.8f),
+                    Triple(0.82f, 0.19f, 1.6f),
+                    Triple(0.24f, 0.36f, 1.3f),
+                    Triple(0.80f, 0.38f, 1.9f),
+                    Triple(0.50f, 0.11f, 1.4f)
                 )
-                .clickable(
-                    interactionSource = interaction,
-                    indication = null,
-                    role = Role.Button,
-                    onClick = onClick
-                )
-        ) {
-            // لمعة علوية شفافة + زخرفة نجمة ثمانية خفيفة
-            Canvas(modifier = Modifier.matchParentSize()) {
-                val w = size.width
-                val h = size.height
-                drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.24f), Color.Transparent),
-                        startY = 0f,
-                        endY = h * 0.46f
-                    ),
-                    cornerRadius = CornerRadius(26.dp.toPx(), 26.dp.toPx()),
-                    size = Size(w, h * 0.46f)
-                )
+                dots.forEach { (fx, fy, rDp) ->
+                    drawCircle(
+                        color = Color(0xFFFFF4D2).copy(alpha = 0.68f),
+                        radius = rDp.dp.toPx(),
+                        center = Offset(w * fx, h * fy)
+                    )
+                }
+            } else {
                 drawEightPointIslamicStar(
-                    center = Offset(w * 0.14f, h * 0.50f),
-                    radius = h * 0.38f,
-                    color = Color.White.copy(alpha = 0.08f),
-                    strokeWidth = 1.1.dp.toPx()
+                    center = Offset(w * 0.50f, h * 0.24f),
+                    radius = 38.dp.toPx(),
+                    color = Color(0xFFFFF4D2).copy(alpha = 0.10f),
+                    strokeWidth = 0.95.dp.toPx()
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            // المشهد الفيكتوري 3D يطفو بحرية في الأعلى دون مربّع
+            Box(
+                modifier = Modifier.height(86.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                illustration()
+            }
+
+            // العنوان الكامل بلا قصّ + الوصف المختصر
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = title,
+                    fontFamily = tajawal,
+                    fontSize = 16.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color(0xFFFFFDF7),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Text(
+                    text = subtitle,
+                    fontFamily = tajawal,
+                    fontSize = 11.2.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = subtitleColor,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2
                 )
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            // شريط التقدّم الأنيق + العدّاد العربي الطبيعي (X من ١٢ / X من ١٠)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                // ميدالية الأيقونة الـ 3D المرسومة بـ Canvas
                 Box(
                     modifier = Modifier
-                        .size(82.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(Color.White.copy(alpha = 0.16f))
-                        .border(1.dp, Color.White.copy(alpha = 0.36f), RoundedCornerShape(22.dp)),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.24f))
                 ) {
-                    iconContent()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fraction = animatedProgress)
+                            .height(6.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(Color(0xFFE6C275), Color(0xFFFFFDF7))
+                                )
+                            )
+                    )
                 }
 
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontFamily = tajawal,
-                                fontSize = 17.5.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            ),
-                            color = Color(0xFFFFFDF6),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = Color.Black.copy(alpha = 0.20f),
-                            border = BorderStroke(0.8.dp, accentGold.copy(alpha = 0.72f))
-                        ) {
-                            Text(
-                                text = countLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = tajawal,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                ),
-                                color = accentGold,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = tajawal,
-                            fontSize = 11.5.sp,
-                            lineHeight = 16.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        color = Color(0xFFECFDF5).copy(alpha = 0.92f),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    Spacer(modifier = Modifier.height(1.dp))
-
-                    // شريط التقدّم السفلي المتحرك داخل البطاقة
-                    val animatedStationProgress by animateFloatAsState(
-                        targetValue = progressFraction.coerceAtLeast(if (progressFraction > 0f) 0.08f else 0.04f),
-                        animationSpec = tween(durationMillis = 520),
-                        label = "station_progress_$testTagName"
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(7.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.24f))
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(fraction = animatedStationProgress)
-                                    .height(7.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        Brush.horizontalGradient(
-                                            colors = listOf(accentGold, Color(0xFFFFFFFF))
-                                        )
-                                    )
-                            )
-                        }
-                        Text(
-                            text = progressText,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = tajawal,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            ),
-                            color = Color(0xFFFEF9C3)
-                        )
-                    }
-                }
+                Text(
+                    text = "${QuranSurahsCatalog.toArabicIndicDigits(doneCount)} من ${QuranSurahsCatalog.toArabicIndicDigits(totalCount)}",
+                    fontFamily = tajawal,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color(0xFFFFF4D2)
+                )
             }
         }
     }
@@ -1069,7 +1343,7 @@ private fun QuranAudioSettingsDialog(
             ) {
                 Text(
                     text = "تم",
-                    style = MaterialTheme.typography.titleSmall.copy(
+                    style = MaterialTheme.typography.labelLarge.copy(
                         fontFamily = tajawal,
                         fontWeight = FontWeight.ExtraBold
                     ),
