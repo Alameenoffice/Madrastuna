@@ -193,7 +193,7 @@ jobs:
               r'\b(?:questionPrompt|spokenText|audioText|pronunciation|speechText|'
               r'targetLetter|targetWord|letter|word|syllable|sentence|readingText|'
               r'voiceText|greeting|phrase|arabicName|spokenName|correctAnswer|'
-              r'storyText|narration|caption|fullText)\s*=\s*"((?:[^"\\]|\\.)*)"'
+              r'storyText|narration|caption|fullText|duaText|simpleMeaning|educationalWisdom|instructionSpoken)\s*=\s*"((?:[^"\\]|\\.)*)"'
           )
           spoken_list_re = re.compile(
               r'\b(?:words|syllables|letters|sentences|lines|lessonLines|phrases|'
@@ -291,7 +291,7 @@ jobs:
 
           kt_files = [
               p for p in Path(".").rglob("*.kt")
-              if any(part.lower() in ("reading", "qiraati") for part in p.parts)
+              if any(part.lower() in ("reading", "qiraati", "mathoasis", "quranoasis") for part in p.parts)
           ]
           print(f"Found {len(kt_files)} Kotlin files in reading/qiraati.")
 
@@ -300,7 +300,7 @@ jobs:
 
           # 1) الأولوية القصوى: ملف الفهرس الصوتي المركزي OasisSpokenCatalog.kt
           for kt_file in Path(".").rglob("*.kt"):
-              if kt_file.name in ("OasisSpokenCatalog.kt", "MathOasisSpokenCatalog.kt"):
+              if kt_file.name in ("OasisSpokenCatalog.kt", "MathOasisSpokenCatalog.kt", "QuranOasisSpokenCatalog.kt"):
                   content = kt_file.read_text(encoding="utf-8", errors="ignore")
                   content = re.sub(r"//.*", "", content)
                   content = re.sub(r"/\*[\s\S]*?\*/", "", content)
@@ -316,10 +316,10 @@ jobs:
 
           # 3) استخراج المنطوق فقط من بقية ملفات reading/qiraati
           if not ONLY_CATALOG:
-              skip_name_parts = ("vector", "canvas", "theme", "color", "icon", "drawing")
+              skip_name_parts = ("vector", "canvas", "theme", "color", "icon", "drawing", "surah")
               for kt_file in kt_files:
                   fname_l = kt_file.name.lower()
-                  if kt_file.name == "OasisSpokenCatalog.kt":
+                  if kt_file.name in ("OasisSpokenCatalog.kt", "MathOasisSpokenCatalog.kt", "QuranOasisSpokenCatalog.kt"):
                       continue
                   if any(s in fname_l for s in skip_name_parts) or fname_l.endswith("art.kt"):
                       continue
@@ -343,11 +343,6 @@ jobs:
                           add_spoken(sm.group(1), ordered_texts, seen_texts)
 
                   # ج) ملفات بيانات الدروس والقصص الصافية (مثل Unit1UsratyData.kt وReadingVocabNameQuizContent.kt)
-                  is_ui_file = "@Composable" in content
-                  is_engine_file = any(k in fname_l for k in ("manager", "player", "audio", "engine", "helper", "utils"))
-                  if not is_ui_file and not is_engine_file:
-                      for m in string_literal_re.finditer(content):
-                          add_spoken(m.group(1), ordered_texts, seen_texts)
 
           print(f"Total unique SPOKEN Arabic items extracted: {len(ordered_texts)}")
 
