@@ -448,7 +448,7 @@ jobs:
                   stats["custom"] += 1
                   continue
 
-              if not FORCE and target.exists() and target.stat().st_size > 400:
+              if not FORCE and done_map.get(fname) == CURRENT_SIG and target.exists() and target.stat().st_size > 400:
                   stats["skipped"] += 1
                   continue
 
@@ -527,11 +527,14 @@ jobs:
                       err_msg = str(exc)
                       print(f"Error [{fname}] attempt {attempts_on_current_key}: {err_msg[:180]}")
                       if "No audio returned" in err_msg:
+                          plain_spoken = re.sub("[\u064b-\u065f\u0670]", "", spoken).strip() or spoken
                           if attempts_on_current_key == 1:
-                              prompt = f"اقرأ بصوت واضح وهادئ دون أي إضافة: {spoken}."
+                              prompt = f"{plain_spoken}."
                           elif attempts_on_current_key == 2:
-                              prompt = f"Say aloud verbatim in Arabic: {spoken}"
-                      if attempts_on_current_key >= 3:
+                              prompt = f"Read aloud in a warm clear Arabic voice:\n{plain_spoken}."
+                          elif attempts_on_current_key == 3:
+                              prompt = f"{spoken}."
+                      if attempts_on_current_key >= 4:
                           break
                       time.sleep(5)
 
