@@ -390,8 +390,11 @@ jobs:
                   if tmp_raw.exists():
                       tmp_raw.unlink()
 
+          _retry_temp = None
           def call_gemini_tts(prompt: str, api_key: str, use_speech_config: bool) -> tuple[bytes, str]:
               gen_cfg = {"responseModalities": ["AUDIO"]}
+              if _retry_temp is not None:
+                  gen_cfg["temperature"] = _retry_temp
               if use_speech_config:
                   gen_cfg["speechConfig"] = {
                       "voiceConfig": {
@@ -529,11 +532,14 @@ jobs:
                       if "No audio returned" in err_msg:
                           plain_spoken = re.sub("[\u064b-\u065f\u0670]", "", spoken).strip() or spoken
                           if attempts_on_current_key == 1:
-                              prompt = f"{plain_spoken}."
+                              _retry_temp = 0.4
+                              prompt = f"Say clearly in Arabic: {plain_spoken}."
                           elif attempts_on_current_key == 2:
-                              prompt = f"Read aloud in a warm clear Arabic voice:\n{plain_spoken}."
+                              _retry_temp = 1.2
+                              prompt = f'Speak this Arabic phrase aloud naturally: "{spoken}"'
                           elif attempts_on_current_key == 3:
-                              prompt = f"{spoken}."
+                              _retry_temp = 0.8
+                              prompt = f"انطق بصوت معلمة واضح وهادئ: «{plain_spoken}»"
                       if attempts_on_current_key >= 4:
                           break
                       time.sleep(5)
