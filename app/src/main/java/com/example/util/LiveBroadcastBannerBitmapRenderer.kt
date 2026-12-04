@@ -37,7 +37,8 @@ object LiveBroadcastBannerBitmapRenderer {
     fun renderLiveBroadcastBanner(
         title: String,
         hostName: String,
-        isUrgentInvite: Boolean = false
+        isUrgentInvite: Boolean = false,
+        schoolName: String = ""
     ): Bitmap {
         val bitmap = Bitmap.createBitmap(BANNER_WIDTH, BANNER_HEIGHT, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -46,6 +47,7 @@ object LiveBroadcastBannerBitmapRenderer {
 
         val cleanTitle = InputSanitizer.stripEmojis(title).ifBlank { "جلسة بث صوتي مباشر" }
         val cleanHost = InputSanitizer.stripEmojis(hostName).ifBlank { "إدارة المدرسة" }
+        val cleanSchool = InputSanitizer.stripEmojis(schoolName).trim()
 
         // 1. Rich Emerald-Teal Platform Gradient Background
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -209,12 +211,18 @@ object LiveBroadcastBannerBitmapRenderer {
         canvas.drawLine(0f, h - 2.5f, w, h - 2.5f, accentPaint)
 
         val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
-            color = Color.argb(185, 243, 213, 141)
+            color = Color.argb(205, 243, 213, 141)
             textSize = 21f
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             textAlign = Paint.Align.RIGHT
         }
-        canvas.drawText("مدرستي الذكية • البث الصوتي المباشر", rightMargin, h - 24f, brandPaint)
+        val footerText = if (cleanSchool.isNotBlank()) {
+            val trimmedSchool = if (cleanSchool.length > 34) cleanSchool.take(31).trimEnd() + "..." else cleanSchool
+            "$trimmedSchool • مدرستي الذكية"
+        } else {
+            "مدرستي الذكية • البث الصوتي المباشر"
+        }
+        canvas.drawText(footerText, rightMargin, h - 24f, brandPaint)
 
         return bitmap
     }

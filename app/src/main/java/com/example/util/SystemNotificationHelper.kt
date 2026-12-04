@@ -13,6 +13,7 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.RingtoneManager
 import android.media.ToneGenerator
+import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
@@ -70,6 +71,7 @@ object SystemNotificationHelper {
 
     const val EXTRA_TARGET_SECTION = "extra_target_section"
     const val EXTRA_LIVE_ROOM_ID = "extra_live_room_id"
+    const val EXTRA_LIVE_SCHOOL_ID = "extra_live_school_id"
     const val EXTRA_AUTO_ENTER_ROOM = "extra_auto_enter_room"
 
     private const val CHANNEL_ID = "madrasati_realtime_alerts_channel"
@@ -231,7 +233,9 @@ object SystemNotificationHelper {
         isUrgentInvite: Boolean = false,
         roomId: String = "",
         roomTitle: String = "",
-        hostName: String = ""
+        hostName: String = "",
+        schoolId: String = "",
+        schoolName: String = ""
     ): Boolean {
         if (dedupKey.isNotBlank() && isKeyAlreadyNotified(context, dedupKey)) {
             return false
@@ -249,10 +253,30 @@ object SystemNotificationHelper {
             }
             val baseReqCode = (dedupKey.ifBlank { title }.hashCode() and 0x3FFFFFFF)
 
+            val deepLinkUri: Uri? = if (roomId.isNotBlank()) {
+                Uri.Builder()
+                    .scheme("madrasati")
+                    .authority("live")
+                    .appendQueryParameter("roomId", roomId)
+                    .apply {
+                        if (schoolId.isNotBlank()) {
+                            appendQueryParameter("schoolId", schoolId)
+                        }
+                    }
+                    .build()
+            } else null
+
             val launchIntent = Intent(context, MainActivity::class.java).apply {
+                if (deepLinkUri != null) {
+                    action = Intent.ACTION_VIEW
+                    data = deepLinkUri
+                }
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra("open_live_broadcast", true)
                 putExtra(EXTRA_TARGET_SECTION, AppSection.LIVE_AUDIO_BROADCAST.name)
+                if (schoolId.isNotBlank()) {
+                    putExtra(EXTRA_LIVE_SCHOOL_ID, schoolId)
+                }
                 if (roomId.isNotBlank()) {
                     putExtra(EXTRA_LIVE_ROOM_ID, roomId)
                     putExtra(EXTRA_AUTO_ENTER_ROOM, true)
@@ -261,9 +285,16 @@ object SystemNotificationHelper {
             val contentPendingIntent = PendingIntent.getActivity(context, baseReqCode, launchIntent, pendingFlags)
 
             val joinActionIntent = Intent(context, MainActivity::class.java).apply {
+                if (deepLinkUri != null) {
+                    action = Intent.ACTION_VIEW
+                    data = deepLinkUri
+                }
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra("open_live_broadcast", true)
                 putExtra(EXTRA_TARGET_SECTION, AppSection.LIVE_AUDIO_BROADCAST.name)
+                if (schoolId.isNotBlank()) {
+                    putExtra(EXTRA_LIVE_SCHOOL_ID, schoolId)
+                }
                 putExtra(EXTRA_LIVE_ROOM_ID, roomId)
                 putExtra(EXTRA_AUTO_ENTER_ROOM, true)
             }
@@ -291,7 +322,8 @@ object SystemNotificationHelper {
                 LiveBroadcastBannerBitmapRenderer.renderLiveBroadcastBanner(
                     title = resolvedBannerTitle,
                     hostName = resolvedHostName,
-                    isUrgentInvite = isUrgentInvite
+                    isUrgentInvite = isUrgentInvite,
+                    schoolName = schoolName
                 )
             }.getOrNull()
 

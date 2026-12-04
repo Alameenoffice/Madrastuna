@@ -3,7 +3,7 @@ package com.example.livebroadcast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,7 +82,7 @@ fun RoomParticipantsModerationSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val colorScheme = MaterialTheme.colorScheme
-    val isDark = isSystemInDarkTheme()
+    val isDark = colorScheme.background.luminance() < 0.5f
     val tajawal = ArabicFontLoader.cachedFontFamily
 
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -121,7 +121,7 @@ fun RoomParticipantsModerationSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
-        containerColor = if (isDark) Color(0xFF0A1D21) else Color.White
+        containerColor = if (isDark) EduBroadcastNightCard else EduBroadcastDayCard
     ) {
         Column(
             modifier = Modifier
@@ -816,7 +816,7 @@ fun UrgentMemberInviteSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val colorScheme = MaterialTheme.colorScheme
-    val isDark = isSystemInDarkTheme()
+    val isDark = colorScheme.background.luminance() < 0.5f
     val tajawal = ArabicFontLoader.cachedFontFamily
     var searchQuery by remember { mutableStateOf("") }
     val selectedIds = remember { mutableStateListOf<String>() }
@@ -836,7 +836,7 @@ fun UrgentMemberInviteSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
-        containerColor = if (isDark) Color(0xFF0A1D21) else Color.White
+        containerColor = if (isDark) EduBroadcastNightCard else EduBroadcastDayCard
     ) {
         Column(
             modifier = Modifier

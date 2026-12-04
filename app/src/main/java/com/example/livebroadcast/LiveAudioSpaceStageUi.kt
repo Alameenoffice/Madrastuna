@@ -1,6 +1,9 @@
 package com.example.livebroadcast
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -8,8 +11,11 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,29 +24,30 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -67,165 +74,226 @@ enum class AudioEngineConnectionState {
 }
 
 // =========================================================================================
-// 1. ULTRA-CLEAN SINGLE-ROW OBSIDIAN STUDIO TOP BAR (ZERO TRUNCATED BUTTONS)
+// 1. UNIFIED DAY / NIGHT CLEAN SINGLE-ROW TOP BAR (Google Meet / Zoom Educational Style)
 // =========================================================================================
 
 @Composable
-internal fun ObsidianStudioTopBar(
+internal fun EducationalStudioTopBar(
     room: LiveAudioRoom,
     isPrincipalOrCreator: Boolean,
     pendingHandRaiseCount: Int,
     connectionState: AudioEngineConnectionState,
     masterPhaseState: State<Float>,
     onRequestBack: () -> Unit,
+    onShareBroadcast: () -> Unit,
     onOpenStudioManageSheet: () -> Unit
 ) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val tajawal = ArabicFontLoader.cachedFontFamily
     val liveCount = room.activeParticipants.size.coerceAtLeast(1)
 
-    Row(
+    val barBg = if (isDark) EduBroadcastNightCard else EduBroadcastDayCard
+    val borderCol = if (isDark) EduBroadcastNightBorder else EduBroadcastDayBorder
+    val btnBg = if (isDark) EduBroadcastNightSurfaceMuted else EduBroadcastDaySurfaceMuted
+    val textPrimary = if (isDark) EduBroadcastNightTextPrimary else EduBroadcastDayTextPrimary
+    val textSecondary = if (isDark) EduBroadcastNightTextSecondary else EduBroadcastDayTextSecondary
+    val accentEmerald = if (isDark) Color(0xFF34D399) else EduBroadcastPrimary
+
+    val connectionLabel = when (connectionState) {
+        AudioEngineConnectionState.CONNECTED -> "متصل"
+        AudioEngineConnectionState.CONNECTING -> "جارٍ الاتصال..."
+        AudioEngineConnectionState.ERROR -> "انقطع الاتصال"
+    }
+
+    Surface(
+        color = barBg,
+        shadowElevation = 0.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp)
-            .testTag("obsidian_studio_top_bar"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+            .testTag("educational_studio_top_bar")
     ) {
-        // Right (RTL Start): Circular Frosted Glass Back Button
-        Surface(
-            onClick = onRequestBack,
-            shape = CircleShape,
-            color = ObsidianGlassFill,
-            border = BorderStroke(1.dp, ObsidianGlassBorder),
-            modifier = Modifier
-                .size(44.dp)
-                .semantics { contentDescription = "العودة" }
-                .testTag("studio_top_back_btn")
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                StudioBackArrowCanvasIcon(
-                    tint = Color.White,
-                    modifier = Modifier.size(19.dp)
-                )
-            }
-        }
-
-        // Center-Start: Room Title + Compact Live Subtitle
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = room.title,
-                fontFamily = tajawal,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                PulsingLiveDotCanvas(
-                    size = 8.dp,
-                    phaseState = masterPhaseState
-                )
-                Text(
-                    text = "مباشر",
-                    fontFamily = tajawal,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFFFCA5A5),
-                    maxLines = 1,
-                    softWrap = false
-                )
-                Text(
-                    text = "•",
-                    fontFamily = tajawal,
-                    fontSize = 11.sp,
-                    color = Color.White.copy(alpha = 0.45f)
-                )
-                Text(
-                    text = "$liveCount حاضر",
-                    fontFamily = tajawal,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White.copy(alpha = 0.80f),
-                    maxLines = 1,
-                    softWrap = false
-                )
-                Spacer(modifier = Modifier.width(2.dp))
-                StudioConnectionStatusDotCanvas(
-                    connectionState = connectionState,
-                    masterPhaseState = masterPhaseState,
-                    modifier = Modifier.size(9.dp)
-                )
-            }
-        }
-
-        // Left (RTL End — Host/Principal ONLY): Single Sleek Frosted Pill "الإدارة"
-        if (isPrincipalOrCreator) {
-            Surface(
-                onClick = onOpenStudioManageSheet,
-                shape = RoundedCornerShape(50),
-                color = ObsidianGlassFill,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (pendingHandRaiseCount > 0) StudioGoldGlow.copy(alpha = 0.72f) else ObsidianGlassBorder
-                ),
                 modifier = Modifier
-                    .height(42.dp)
-                    .testTag("studio_top_manage_pill_btn")
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 13.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                // Right (RTL Start): Clean Back Button
+                Surface(
+                    onClick = onRequestBack,
+                    shape = CircleShape,
+                    color = btnBg,
+                    border = BorderStroke(1.dp, borderCol),
+                    modifier = Modifier
+                        .size(44.dp)
+                        .semantics { contentDescription = "العودة" }
+                        .testTag("studio_top_back_btn")
                 ) {
-                    StudioShieldCanvasIcon(
-                        tint = StudioGoldGlow,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        StudioBackArrowCanvasIcon(
+                            tint = textPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                // Center: Session Title + Calm Live & Connection Status Line
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
-                        text = "الإدارة",
+                        text = room.title,
                         fontFamily = tajawal,
-                        fontSize = 13.sp,
+                        fontSize = 15.5.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color.White,
+                        color = textPrimary,
                         maxLines = 1,
-                        softWrap = false
+                        overflow = TextOverflow.Ellipsis
                     )
-                    if (pendingHandRaiseCount > 0) {
-                        Box(
-                            modifier = Modifier
-                                .size(20.dp)
-                                .clip(CircleShape)
-                                .background(StudioCoralMuted),
-                            contentAlignment = Alignment.Center
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        PulsingLiveDotCanvas(
+                            size = 8.dp,
+                            dotColor = EduBroadcastDangerRed,
+                            ringColor = EduBroadcastDangerRed.copy(alpha = 0.45f),
+                            phaseState = masterPhaseState
+                        )
+                        Text(
+                            text = "مباشر",
+                            fontFamily = tajawal,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isDark) Color(0xFFFCA5A5) else EduBroadcastDangerRed,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Text(
+                            text = "•",
+                            fontFamily = tajawal,
+                            fontSize = 11.sp,
+                            color = textSecondary.copy(alpha = 0.6f)
+                        )
+                        Text(
+                            text = "$liveCount حاضر",
+                            fontFamily = tajawal,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = textSecondary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Text(
+                            text = "•",
+                            fontFamily = tajawal,
+                            fontSize = 11.sp,
+                            color = textSecondary.copy(alpha = 0.6f)
+                        )
+                        StudioConnectionStatusDotCanvas(
+                            connectionState = connectionState,
+                            masterPhaseState = masterPhaseState,
+                            modifier = Modifier.size(8.dp)
+                        )
+                        Text(
+                            text = connectionLabel,
+                            fontFamily = tajawal,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                // Left (RTL End): Clean Share Invitation Button (Canvas icon)
+                Surface(
+                    onClick = onShareBroadcast,
+                    shape = CircleShape,
+                    color = btnBg,
+                    border = BorderStroke(1.dp, borderCol),
+                    modifier = Modifier
+                        .size(42.dp)
+                        .semantics { contentDescription = "مشاركة دعوة البث" }
+                        .testTag("studio_top_share_btn")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        StudioShareCanvasIcon(
+                            tint = accentEmerald,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                // Host / Principal Only: Tidy Capsule "الإدارة" Button
+                if (isPrincipalOrCreator) {
+                    Surface(
+                        onClick = onOpenStudioManageSheet,
+                        shape = RoundedCornerShape(50),
+                        color = if (isDark) EduBroadcastPrimarySoftNight else EduBroadcastPrimarySoftDay,
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = if (pendingHandRaiseCount > 0) EduBroadcastAmber else accentEmerald.copy(alpha = 0.40f)
+                        ),
+                        modifier = Modifier
+                            .height(42.dp)
+                            .testTag("studio_top_manage_pill_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            StudioShieldCanvasIcon(
+                                tint = accentEmerald,
+                                modifier = Modifier.size(15.dp)
+                            )
                             Text(
-                                text = pendingHandRaiseCount.coerceAtMost(99).toString(),
+                                text = "الإدارة",
                                 fontFamily = tajawal,
-                                fontSize = 10.sp,
+                                fontSize = 12.5.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Color.White,
+                                color = if (isDark) EduBroadcastNightTextPrimary else EduBroadcastPrimary,
                                 maxLines = 1,
                                 softWrap = false
                             )
+                            if (pendingHandRaiseCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(19.dp)
+                                        .clip(CircleShape)
+                                        .background(EduBroadcastDangerRed),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = pendingHandRaiseCount.coerceAtMost(99).toString(),
+                                        fontFamily = tajawal,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
+
+            HorizontalDivider(thickness = 1.dp, color = borderCol)
         }
     }
 }
 
 // =========================================================================================
-// 2. ORGANIZED DARK-OBSIDIAN STUDIO MANAGEMENT ACTION SHEET ("الإدارة")
+// 2. UNIFIED DAY / NIGHT STUDIO MANAGEMENT ACTION SHEET ("الإدارة")
 // =========================================================================================
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -238,21 +306,29 @@ internal fun StudioManagementActionSheet(
     onOpenCoHostManager: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val tajawal = ArabicFontLoader.cachedFontFamily
+
+    val sheetBg = if (isDark) EduBroadcastNightCard else EduBroadcastDayCard
+    val cardBg = if (isDark) EduBroadcastNightSurfaceMuted else EduBroadcastDayBg
+    val borderCol = if (isDark) EduBroadcastNightBorder else EduBroadcastDayBorder
+    val textPrimary = if (isDark) EduBroadcastNightTextPrimary else EduBroadcastDayTextPrimary
+    val textSecondary = if (isDark) EduBroadcastNightTextSecondary else EduBroadcastDayTextSecondary
+    val accentEmerald = if (isDark) Color(0xFF34D399) else EduBroadcastPrimary
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = ObsidianSheetSurface,
-        contentColor = Color.White
+        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+        containerColor = sheetBg,
+        contentColor = textPrimary
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 10.dp)
+                .padding(horizontal = 18.dp, vertical = 8.dp)
                 .testTag("studio_management_action_sheet"),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -269,11 +345,11 @@ internal fun StudioManagementActionSheet(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(CircleShape)
-                            .background(StudioGoldGlow.copy(alpha = 0.16f)),
+                            .background(accentEmerald.copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center
                     ) {
                         StudioShieldCanvasIcon(
-                            tint = StudioGoldGlow,
+                            tint = accentEmerald,
                             modifier = Modifier.size(19.dp)
                         )
                     }
@@ -281,15 +357,15 @@ internal fun StudioManagementActionSheet(
                         Text(
                             text = "إدارة البث المباشر",
                             fontFamily = tajawal,
-                            fontSize = 16.5.sp,
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = Color.White
+                            color = textPrimary
                         )
                         Text(
                             text = "تحكّم كامل بالمشاركين والمتحدثين والدعوات",
                             fontFamily = tajawal,
                             fontSize = 12.sp,
-                            color = Color.White.copy(alpha = 0.65f)
+                            color = textSecondary
                         )
                     }
                 }
@@ -297,19 +373,19 @@ internal fun StudioManagementActionSheet(
                 Surface(
                     onClick = onDismiss,
                     shape = CircleShape,
-                    color = ObsidianGlassFill,
+                    color = cardBg,
+                    border = BorderStroke(1.dp, borderCol),
                     modifier = Modifier.size(36.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         StudioCloseCanvasIcon(
-                            tint = Color.White.copy(alpha = 0.78f),
+                            tint = textSecondary,
                             modifier = Modifier.size(15.dp)
                         )
                     }
                 }
             }
 
-            // Action 1: المشاركون والرقابة
             ManagementActionRowCard(
                 title = "المشاركون والرقابة",
                 subtitle = if (pendingHandRaiseCount > 0) {
@@ -317,7 +393,11 @@ internal fun StudioManagementActionSheet(
                 } else {
                     "إدارة الحضور، طلبات المداخلة، الكتم، والطرد أو الحظر"
                 },
-                accentColor = StudioEmeraldNeon,
+                accentColor = accentEmerald,
+                cardBg = cardBg,
+                borderCol = borderCol,
+                textPrimary = textPrimary,
+                textSecondary = textSecondary,
                 badgeCount = pendingHandRaiseCount,
                 testTagName = "manage_sheet_moderation_btn",
                 onClick = {
@@ -326,17 +406,20 @@ internal fun StudioManagementActionSheet(
                 },
                 icon = {
                     StudioGroupCanvasIcon(
-                        tint = StudioEmeraldNeon,
-                        modifier = Modifier.size(21.dp)
+                        tint = accentEmerald,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             )
 
-            // Action 2: تنبيه عضو للدخول
             ManagementActionRowCard(
                 title = "تنبيه عضو للدخول",
                 subtitle = "إرسال تنبيه عاجل لعضو أو أكثر للانضمام فوراً إلى القاعة",
-                accentColor = StudioGoldGlow,
+                accentColor = EduBroadcastAmber,
+                cardBg = cardBg,
+                borderCol = borderCol,
+                textPrimary = textPrimary,
+                textSecondary = textSecondary,
                 badgeCount = 0,
                 testTagName = "manage_sheet_urgent_invite_btn",
                 onClick = {
@@ -345,17 +428,20 @@ internal fun StudioManagementActionSheet(
                 },
                 icon = {
                     StudioBellCanvasIcon(
-                        tint = StudioGoldGlow,
+                        tint = EduBroadcastAmber,
                         modifier = Modifier.size(20.dp)
                     )
                 }
             )
 
-            // Action 3: تخصيص المتحدثين
             ManagementActionRowCard(
                 title = "تخصيص المتحدثين",
                 subtitle = "تخويل أو سحب صلاحية التحدث من الكادر التدريسي",
-                accentColor = StudioCyanGlow,
+                accentColor = EduBroadcastPrimaryLight,
+                cardBg = cardBg,
+                borderCol = borderCol,
+                textPrimary = textPrimary,
+                textSecondary = textSecondary,
                 badgeCount = 0,
                 testTagName = "manage_sheet_cohosts_btn",
                 onClick = {
@@ -364,7 +450,7 @@ internal fun StudioManagementActionSheet(
                 },
                 icon = {
                     StudioAddSpeakerCanvasIcon(
-                        tint = StudioCyanGlow,
+                        tint = accentEmerald,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -380,6 +466,10 @@ private fun ManagementActionRowCard(
     title: String,
     subtitle: String,
     accentColor: Color,
+    cardBg: Color,
+    borderCol: Color,
+    textPrimary: Color,
+    textSecondary: Color,
     badgeCount: Int,
     testTagName: String,
     onClick: () -> Unit,
@@ -388,9 +478,9 @@ private fun ManagementActionRowCard(
     val tajawal = ArabicFontLoader.cachedFontFamily
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        color = ObsidianGlassFill,
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.28f)),
+        shape = RoundedCornerShape(16.dp),
+        color = cardBg,
+        border = BorderStroke(1.dp, borderCol),
         modifier = Modifier
             .fillMaxWidth()
             .testTag(testTagName)
@@ -398,15 +488,15 @@ private fun ManagementActionRowCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 14.dp),
+                .padding(horizontal = 14.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(13.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(42.dp)
                     .clip(CircleShape)
-                    .background(accentColor.copy(alpha = 0.16f)),
+                    .background(accentColor.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
                 icon()
@@ -414,20 +504,20 @@ private fun ManagementActionRowCard(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
                     text = title,
                     fontFamily = tajawal,
-                    fontSize = 14.5.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = Color.White
+                    color = textPrimary
                 )
                 Text(
                     text = subtitle,
                     fontFamily = tajawal,
                     fontSize = 11.5.sp,
-                    color = Color.White.copy(alpha = 0.68f),
+                    color = textSecondary,
                     lineHeight = 17.sp
                 )
             }
@@ -437,7 +527,7 @@ private fun ManagementActionRowCard(
                     modifier = Modifier
                         .size(24.dp)
                         .clip(CircleShape)
-                        .background(StudioCoralMuted),
+                        .background(EduBroadcastDangerRed),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -454,11 +544,11 @@ private fun ManagementActionRowCard(
 }
 
 // =========================================================================================
-// 3. FREE-FLOATING CENTRAL HOST STAGE + SILKY WAVE + FROSTED AUDIENCE CARD
+// 3. ORGANIZED DAY / NIGHT SPEAKERS STAGE + INSTANT HAND-RAISE STRIP + AUDIENCE GRID
 // =========================================================================================
 
 @Composable
-internal fun ObsidianStudioStageBody(
+internal fun EducationalStudioStageBody(
     room: LiveAudioRoom,
     currentUserId: String,
     schoolConfig: SchoolConfig,
@@ -482,7 +572,15 @@ internal fun ObsidianStudioStageBody(
     onOpenModerationForParticipant: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val tajawal = ArabicFontLoader.cachedFontFamily
+
+    val cardBg = if (isDark) EduBroadcastNightCard else EduBroadcastDayCard
+    val borderCol = if (isDark) EduBroadcastNightBorder else EduBroadcastDayBorder
+    val mutedSurface = if (isDark) EduBroadcastNightSurfaceMuted else EduBroadcastDaySurfaceMuted
+    val textPrimary = if (isDark) EduBroadcastNightTextPrimary else EduBroadcastDayTextPrimary
+    val textSecondary = if (isDark) EduBroadcastNightTextSecondary else EduBroadcastDayTextSecondary
+    val accentEmerald = if (isDark) Color(0xFF34D399) else EduBroadcastPrimary
 
     val participantsList = remember(room.activeParticipants) {
         room.activeParticipants.values.toList()
@@ -530,13 +628,15 @@ internal fun ObsidianStudioStageBody(
 
     val isSelfHost = hostParticipant.userId == currentUserId
     val hostMicOn = if (isSelfHost) (canSpeakNow && hasAudioPermission && isLocalMicOn) else hostParticipant.isMicOn
-    val anyPromotedSpeakerMicOn = promotedSpeakers.any { p ->
-        if (p.userId == currentUserId) (canSpeakNow && hasAudioPermission && isLocalMicOn) else p.isMicOn
-    }
-    val isAnyStageVoiceActive = hostMicOn || anyPromotedSpeakerMicOn
 
     val hostRoleEnum = remember(hostParticipant.role) {
         runCatching { UserRole.valueOf(hostParticipant.role) }.getOrDefault(UserRole.ADMIN)
+    }
+    val hostRoleCapsuleTitle = remember(hostRoleEnum) {
+        when (hostRoleEnum) {
+            UserRole.TEACHER -> "المعلّم"
+            else -> "مشرف البث"
+        }
     }
     val hostPersona = remember(hostParticipant.userId, hostParticipant.gender, hostParticipant.fullName, hostRoleEnum, schoolConfig.schoolGenderType) {
         resolveSmartAvatarPersona(
@@ -546,34 +646,34 @@ internal fun ObsidianStudioStageBody(
             fullName = hostParticipant.fullName
         )
     }
-    val hostAvatarBadge = remember {
+    val hostAvatarBadge = remember(isDark) {
         DailyStatusBadgeSpec(
             label = "مشرف",
-            ringColors = listOf(StudioGoldGlow, StudioEmeraldNeon),
-            pillBackground = ObsidianStudioTop,
-            pillBorder = StudioGoldGlow,
+            ringColors = listOf(EduBroadcastPrimary, EduBroadcastPrimaryLight),
+            pillBackground = EduBroadcastPrimary,
+            pillBorder = Color.White,
             pillTextColor = Color.White
         )
     }
 
-    val listenerRows = remember(listeners) { listeners.chunked(3) }
-
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            top = contentPadding.calculateTopPadding() + 8.dp,
-            bottom = contentPadding.calculateBottomPadding() + 28.dp,
-            start = 18.dp,
-            end = 18.dp
+            top = contentPadding.calculateTopPadding() + 14.dp,
+            bottom = contentPadding.calculateBottomPadding() + 24.dp,
+            start = 16.dp,
+            end = 16.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // Optional Banner 1: Connection Error
         if (connectionState == AudioEngineConnectionState.ERROR) {
             item(key = "banner_connection_error") {
-                StudioGlassBanner(
-                    accentColor = StudioCoralMuted,
+                CalmRoomStatusBanner(
+                    isDark = isDark,
+                    accentColor = EduBroadcastDangerRed,
+                    softBg = if (isDark) EduBroadcastDangerSoftNight else EduBroadcastDangerSoftDay,
                     title = connectionErrorText ?: "تعذّر الاتصال بخادم الصوت حالياً",
                     actionLabel = "إعادة الاتصال",
                     onAction = onRetryConnection,
@@ -585,8 +685,10 @@ internal fun ObsidianStudioStageBody(
         // Optional Banner 2: Admin-Muted Notice
         if (isMutedByAdmin) {
             item(key = "banner_admin_muted") {
-                StudioGlassBanner(
-                    accentColor = StudioCoralMuted,
+                CalmRoomStatusBanner(
+                    isDark = isDark,
+                    accentColor = EduBroadcastDangerRed,
+                    softBg = if (isDark) EduBroadcastDangerSoftNight else EduBroadcastDangerSoftDay,
                     title = "تم كتم صوتك من قِبل الإدارة — يمكنك الاستماع للبث فقط",
                     actionLabel = null,
                     onAction = {},
@@ -598,10 +700,12 @@ internal fun ObsidianStudioStageBody(
         // Optional Banner 3: Promoted Speaker Welcome
         if (showPromotionBanner && canSpeakNow && !isPrincipalOrCreator) {
             item(key = "banner_promoted_welcome") {
-                StudioGlassBanner(
-                    accentColor = StudioEmeraldNeon,
+                CalmRoomStatusBanner(
+                    isDark = isDark,
+                    accentColor = EduBroadcastPrimary,
+                    softBg = if (isDark) EduBroadcastPrimarySoftNight else EduBroadcastPrimarySoftDay,
                     title = "أنت الآن متحدث على المنصة — يمكنك استخدام الميكروفون",
-                    actionLabel = "إخفاء",
+                    actionLabel = "حسناً",
                     onAction = onDismissPromotionBanner,
                     testTagName = "studio_promoted_welcome_banner"
                 )
@@ -611,171 +715,239 @@ internal fun ObsidianStudioStageBody(
         // Optional Banner 4: Missing Mic Permission (Authorized Speakers ONLY)
         if (canSpeakNow && !hasAudioPermission) {
             item(key = "banner_mic_permission") {
-                StudioGlassBanner(
-                    accentColor = StudioGoldGlow,
+                CalmRoomStatusBanner(
+                    isDark = isDark,
+                    accentColor = EduBroadcastAmber,
+                    softBg = if (isDark) EduBroadcastAmberSoftNight else EduBroadcastAmberSoftDay,
                     title = if (permissionDeniedOnce) {
                         "يلزم تفعيل إذن الميكروفون من إعدادات التطبيق للتحدث"
                     } else {
                         "امنح إذن الميكروفون ليصل صوتك بوضوح للجميع"
                     },
-                    actionLabel = if (permissionDeniedOnce) "فتح الإعدادات" else "تفعيل",
+                    actionLabel = if (permissionDeniedOnce) "الإعدادات" else "تفعيل",
                     onAction = if (permissionDeniedOnce) onOpenAppSettings else onRequestMicPermission,
                     testTagName = "studio_grant_mic_permission_btn"
                 )
             }
         }
 
-        // HERO: Free-Floating Central Host Stage (NO white card, NO black equalizer box!)
-        item(key = "floating_central_host_stage") {
-            Column(
+        // 1) SPEAKERS STAGE CARD (Host at Lead — NO CROWN! — + Promoted Students/Staff smoothly below)
+        item(key = "educational_speakers_stage_card") {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = cardBg,
+                border = BorderStroke(1.dp, borderCol),
+                shadowElevation = if (isDark) 0.dp else 1.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 6.dp)
-                    .testTag("obsidian_central_host_stage"),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .testTag("educational_speakers_stage_card")
             ) {
-                // Free-Floating Host Avatar + Concentric Halos + Burnished Golden Crown
-                Box(
-                    modifier = Modifier.size(152.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    HostConcentricHaloCanvas(
-                        isMicOn = hostMicOn,
-                        isHost = true,
-                        masterPhaseState = masterPhaseState,
-                        modifier = Modifier.fillMaxSize()
-                    )
-
-                    SmartWelcomeProfileAvatar(
-                        photoSource = hostParticipant.avatarUrl,
-                        contentDescription = hostParticipant.fullName,
-                        persona = hostPersona,
-                        statusBadge = hostAvatarBadge,
-                        onClick = { if (isPrincipalOrCreator) onOpenModerationForParticipant() },
-                        avatarSize = 94.dp,
-                        showStatusBadge = false
-                    )
-
-                    // Sculpted Burnished Golden Crown perched cleanly atop the Host rim
-                    SculptedCrownCanvasIcon(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .offset(y = 11.dp)
-                            .size(30.dp)
-                    )
-                }
-
-                // Host Name in crisp white Tajawal
-                Text(
-                    text = if (isSelfHost) "${hostParticipant.fullName} (أنت)" else hostParticipant.fullName,
-                    fontFamily = tajawal,
-                    fontSize = 18.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color.White,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                // Slim Frosted Glass Status Pill
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = ObsidianGlassFill,
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (hostMicOn) StudioEmeraldNeon.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.14f)
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        StudioMicCanvasIcon(
-                            isMicOn = hostMicOn,
-                            tint = if (hostMicOn) StudioEmeraldNeon else Color(0xFFFCA5A5),
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = if (hostMicOn) "مشرف البث • الميكروفون مفتوح" else "مشرف البث • مكتوم",
-                            fontFamily = tajawal,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (hostMicOn) Color(0xFFD1FAE5) else Color.White.copy(alpha = 0.72f),
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
-
-                // Integrated Silky Studio Sine Waves floating seamlessly beneath the Host pill
-                SilkyStudioSineWavesCanvas(
-                    isActive = isAnyStageVoiceActive,
-                    masterPhaseState = masterPhaseState,
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp)
-                        .padding(top = 4.dp)
-                        .testTag("silky_studio_sine_waves")
-                )
-            }
-        }
-
-        // Promoted Speakers Row (appears cleanly when any hand-raiser / co-host is on stage)
-        if (promotedSpeakers.isNotEmpty()) {
-            item(key = "promoted_speakers_section") {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    // Stage header
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        StudioMicCanvasIcon(
-                            isMicOn = true,
-                            tint = StudioCyanGlow,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            text = "المتحدثون على المنصة (${promotedSpeakers.size})",
-                            fontFamily = tajawal,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White.copy(alpha = 0.90f)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            StudioMicCanvasIcon(
+                                isMicOn = true,
+                                tint = accentEmerald,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "منصة المتحدثين",
+                                fontFamily = tajawal,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = textPrimary
+                            )
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = mutedSurface,
+                            border = BorderStroke(1.dp, borderCol)
+                        ) {
+                            Text(
+                                text = "${1 + promotedSpeakers.size} على المنصة",
+                                fontFamily = tajawal,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = textSecondary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                        }
                     }
 
-                    LazyRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    // Lead Host Avatar (Clean circular frame + subtle Meet-style emerald ripple, ZERO crown!)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
                     ) {
-                        items(promotedSpeakers, key = { "spk_${it.userId}" }) { speaker ->
-                            val isSelf = speaker.userId == currentUserId
-                            val micOn = if (isSelf) (canSpeakNow && hasAudioPermission && isLocalMicOn) else speaker.isMicOn
-                            PromotedSpeakerFloatingTile(
-                                speaker = speaker,
-                                isSelf = isSelf,
-                                isMicOn = micOn,
-                                schoolConfig = schoolConfig,
+                        Box(
+                            modifier = Modifier.size(118.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            SpeakerSubtleRippleRingCanvas(
+                                isActive = hostMicOn,
+                                isHost = true,
+                                isDark = isDark,
                                 masterPhaseState = masterPhaseState,
-                                onClick = { if (isPrincipalOrCreator) onOpenModerationForParticipant() }
+                                modifier = Modifier.fillMaxSize()
                             )
+
+                            SmartWelcomeProfileAvatar(
+                                photoSource = hostParticipant.avatarUrl,
+                                contentDescription = hostParticipant.fullName,
+                                persona = hostPersona,
+                                statusBadge = hostAvatarBadge,
+                                onClick = { if (isPrincipalOrCreator) onOpenModerationForParticipant() },
+                                avatarSize = 88.dp,
+                                showStatusBadge = false
+                            )
+                        }
+
+                        // Host Name + Subtle Google Meet Speaking Bars right beside name
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Text(
+                                text = if (isSelfHost) "${hostParticipant.fullName} (أنت)" else hostParticipant.fullName,
+                                fontFamily = tajawal,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = textPrimary,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+
+                            MeetStyleSpeakingBarsCanvas(
+                                isActive = hostMicOn,
+                                barColor = accentEmerald,
+                                masterPhaseState = masterPhaseState,
+                                modifier = Modifier.size(width = 18.dp, height = 14.dp)
+                            )
+                        }
+
+                        // Clean capsule badge ("مشرف البث" / "المعلّم") + tiny mic status indicator
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (hostMicOn) {
+                                if (isDark) EduBroadcastPrimarySoftNight else EduBroadcastPrimarySoftDay
+                            } else {
+                                mutedSurface
+                            },
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (hostMicOn) accentEmerald.copy(alpha = 0.42f) else borderCol
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                StudioMicCanvasIcon(
+                                    isMicOn = hostMicOn,
+                                    tint = if (hostMicOn) accentEmerald else EduBroadcastDangerRed,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = "$hostRoleCapsuleTitle • ${if (hostMicOn) "يتحدث الآن" else "مكتوم"}",
+                                    fontFamily = tajawal,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (hostMicOn) {
+                                        if (isDark) Color(0xFFA7F3D0) else EduBroadcastPrimary
+                                    } else {
+                                        textSecondary
+                                    },
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+
+                    // Promoted Student / Staff Speakers (Smooth spring appearance below Host)
+                    AnimatedVisibility(
+                        visible = promotedSpeakers.isNotEmpty(),
+                        enter = fadeIn() + expandVertically(
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioLowBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        ),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            HorizontalDivider(thickness = 1.dp, color = borderCol)
+
+                            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                val columns = if (maxWidth >= 380.dp) 3 else 2
+                                val rows = remember(promotedSpeakers, columns) {
+                                    promotedSpeakers.chunked(columns)
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    rows.forEach { rowSpeakers ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            rowSpeakers.forEach { speaker ->
+                                                val isSelf = speaker.userId == currentUserId
+                                                val micOn = if (isSelf) {
+                                                    canSpeakNow && hasAudioPermission && isLocalMicOn
+                                                } else {
+                                                    speaker.isMicOn
+                                                }
+                                                PromotedSpeakerStageTile(
+                                                    speaker = speaker,
+                                                    isSelf = isSelf,
+                                                    isMicOn = micOn,
+                                                    isDark = isDark,
+                                                    schoolConfig = schoolConfig,
+                                                    masterPhaseState = masterPhaseState,
+                                                    onClick = { if (isPrincipalOrCreator) onOpenModerationForParticipant() },
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                            repeat(columns - rowSpeakers.size) {
+                                                Spacer(modifier = Modifier.weight(1f))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Host-Only Quick Hand-Raise Approval Strip
+        // 2) HOST-ONLY INSTANT HAND-RAISE APPROVAL BANNER (Above Audience Card)
         if (isPrincipalOrCreator && handRaisers.isNotEmpty()) {
             item(key = "host_hand_raise_queue") {
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = StudioGoldGlow.copy(alpha = 0.10f),
-                    border = BorderStroke(1.dp, StudioGoldGlow.copy(alpha = 0.36f)),
+                    shape = RoundedCornerShape(18.dp),
+                    color = if (isDark) EduBroadcastAmberSoftNight else EduBroadcastAmberSoftDay,
+                    border = BorderStroke(1.dp, EduBroadcastAmber.copy(alpha = if (isDark) 0.45f else 0.35f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("host_hand_raise_queue_card")
@@ -783,24 +955,25 @@ internal fun ObsidianStudioStageBody(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
-                            StudioHandRaiseCanvasIcon(
-                                tint = StudioGoldGlow,
-                                isRaised = true,
+                            WavingHandBadgeCanvasIcon(
+                                tint = EduBroadcastAmber,
+                                isWaving = true,
+                                masterPhaseState = masterPhaseState,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = "طلبات المداخلة الصوتية (${handRaisers.size})",
+                                text = "طلبات المداخلة (${handRaisers.size})",
                                 fontFamily = tajawal,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = StudioGoldGlow
+                                color = if (isDark) Color(0xFFFCD34D) else Color(0xFF92400E)
                             )
                         }
 
@@ -811,25 +984,26 @@ internal fun ObsidianStudioStageBody(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = requester.fullName,
+                                    text = "${requester.fullName} يطلب المداخلة",
                                     fontFamily = tajawal,
-                                    fontSize = 13.sp,
+                                    fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White,
+                                    color = textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
+
                                 Surface(
                                     onClick = { onGrantSpeak(requester) },
                                     shape = RoundedCornerShape(50),
-                                    color = StudioEmeraldNeon,
+                                    color = EduBroadcastPrimary,
                                     modifier = Modifier
-                                        .height(32.dp)
+                                        .height(34.dp)
                                         .testTag("stage_approve_hand_${requester.userId}")
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 11.dp),
+                                        modifier = Modifier.padding(horizontal = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
@@ -844,25 +1018,26 @@ internal fun ObsidianStudioStageBody(
                                         )
                                     }
                                 }
+
                                 Surface(
                                     onClick = { onDeclineSpeakRequest(requester) },
                                     shape = RoundedCornerShape(50),
-                                    color = StudioCoralMuted.copy(alpha = 0.24f),
-                                    border = BorderStroke(0.8.dp, StudioCoralMuted.copy(alpha = 0.55f)),
+                                    color = cardBg,
+                                    border = BorderStroke(1.dp, borderCol),
                                     modifier = Modifier
-                                        .height(32.dp)
+                                        .height(34.dp)
                                         .testTag("stage_decline_hand_${requester.userId}")
                                 ) {
                                     Box(
-                                        modifier = Modifier.padding(horizontal = 10.dp),
+                                        modifier = Modifier.padding(horizontal = 11.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
-                                            text = "رفض",
+                                            text = "تجاهل",
                                             fontFamily = tajawal,
                                             fontSize = 11.5.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFFFCA5A5),
+                                            color = textSecondary,
                                             softWrap = false
                                         )
                                     }
@@ -874,15 +1049,16 @@ internal fun ObsidianStudioStageBody(
             }
         }
 
-        // Translucent Frosted Glass Audience Card ("المستمعون في القاعة")
-        item(key = "frosted_glass_audience_card") {
+        // 3) CLEAN AUDIENCE GRID CARD ("المستمعون في القاعة")
+        item(key = "clean_audience_grid_card") {
             Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = ObsidianGlassFill,
-                border = BorderStroke(1.dp, ObsidianGlassBorder),
+                shape = RoundedCornerShape(22.dp),
+                color = cardBg,
+                border = BorderStroke(1.dp, borderCol),
+                shadowElevation = if (isDark) 0.dp else 1.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("frosted_glass_audience_card")
+                    .testTag("clean_audience_grid_card")
             ) {
                 Column(
                     modifier = Modifier
@@ -897,67 +1073,82 @@ internal fun ObsidianStudioStageBody(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
                             StudioGroupCanvasIcon(
-                                tint = StudioCyanGlow,
-                                modifier = Modifier.size(18.dp)
+                                tint = accentEmerald,
+                                modifier = Modifier.size(17.dp)
                             )
                             Text(
                                 text = "المستمعون في القاعة (${listeners.size})",
                                 fontFamily = tajawal,
-                                fontSize = 14.sp,
+                                fontSize = 13.5.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Color.White
+                                color = textPrimary
                             )
                         }
 
-                        Text(
-                            text = room.audienceDisplayLabel,
-                            fontFamily = tajawal,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White.copy(alpha = 0.60f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = mutedSurface,
+                            border = BorderStroke(1.dp, borderCol)
+                        ) {
+                            Text(
+                                text = room.audienceDisplayLabel,
+                                fontFamily = tajawal,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                        }
                     }
 
                     if (listeners.isEmpty()) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 18.dp),
+                                .padding(vertical = 20.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = "بانتظار انضمام المستمعين إلى القاعة...",
                                 fontFamily = tajawal,
                                 fontSize = 12.5.sp,
-                                color = Color.White.copy(alpha = 0.56f),
+                                color = textSecondary,
                                 textAlign = TextAlign.Center
                             )
                         }
                     } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            listenerRows.forEach { rowItems ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    rowItems.forEach { listener ->
-                                        AudienceMemberGridTile(
-                                            participant = listener,
-                                            isSelf = listener.userId == currentUserId,
-                                            hasRaisedHand = room.hasRaisedHand(listener.userId),
-                                            isMuted = room.isUserMuted(listener.userId),
-                                            schoolConfig = schoolConfig,
-                                            onClick = { if (isPrincipalOrCreator) onOpenModerationForParticipant() },
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                    repeat(3 - rowItems.size) {
-                                        Spacer(modifier = Modifier.weight(1f))
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val columns = if (maxWidth >= 420.dp) 4 else 3
+                            val listenerRows = remember(listeners, columns) {
+                                listeners.chunked(columns)
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                listenerRows.forEach { rowItems ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        rowItems.forEach { listener ->
+                                            AudienceMemberCleanTile(
+                                                participant = listener,
+                                                isSelf = listener.userId == currentUserId,
+                                                hasRaisedHand = room.hasRaisedHand(listener.userId),
+                                                isMuted = room.isUserMuted(listener.userId),
+                                                isDark = isDark,
+                                                schoolConfig = schoolConfig,
+                                                masterPhaseState = masterPhaseState,
+                                                onClick = { if (isPrincipalOrCreator) onOpenModerationForParticipant() },
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        repeat(columns - rowItems.size) {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        }
                                     }
                                 }
                             }
@@ -970,18 +1161,22 @@ internal fun ObsidianStudioStageBody(
 }
 
 @Composable
-private fun StudioGlassBanner(
+private fun CalmRoomStatusBanner(
+    isDark: Boolean,
     accentColor: Color,
+    softBg: Color,
     title: String,
     actionLabel: String?,
     onAction: () -> Unit,
     testTagName: String
 ) {
     val tajawal = ArabicFontLoader.cachedFontFamily
+    val textColor = if (isDark) EduBroadcastNightTextPrimary else EduBroadcastDayTextPrimary
+
     Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = accentColor.copy(alpha = 0.14f),
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+        shape = RoundedCornerShape(16.dp),
+        color = softBg,
+        border = BorderStroke(1.dp, accentColor.copy(alpha = if (isDark) 0.45f else 0.30f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag(testTagName)
@@ -998,7 +1193,7 @@ private fun StudioGlassBanner(
                 fontFamily = tajawal,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White,
+                color = textColor,
                 lineHeight = 18.sp,
                 modifier = Modifier.weight(1f)
             )
@@ -1030,17 +1225,24 @@ private fun StudioGlassBanner(
 }
 
 @Composable
-private fun PromotedSpeakerFloatingTile(
+private fun PromotedSpeakerStageTile(
     speaker: LiveRoomParticipant,
     isSelf: Boolean,
     isMicOn: Boolean,
+    isDark: Boolean,
     schoolConfig: SchoolConfig,
     masterPhaseState: State<Float>,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val tajawal = ArabicFontLoader.cachedFontFamily
+    val textPrimary = if (isDark) EduBroadcastNightTextPrimary else EduBroadcastDayTextPrimary
+    val textSecondary = if (isDark) EduBroadcastNightTextSecondary else EduBroadcastDayTextSecondary
+    val accentEmerald = if (isDark) Color(0xFF34D399) else EduBroadcastPrimary
+    val mutedSurface = if (isDark) EduBroadcastNightSurfaceMuted else EduBroadcastDaySurfaceMuted
+
     val roleEnum = remember(speaker.role) {
-        runCatching { UserRole.valueOf(speaker.role) }.getOrDefault(UserRole.TEACHER)
+        runCatching { UserRole.valueOf(speaker.role) }.getOrDefault(UserRole.STUDENT)
     }
     val persona = remember(speaker.userId, speaker.gender, speaker.fullName, roleEnum, schoolConfig.schoolGenderType) {
         resolveSmartAvatarPersona(
@@ -1053,103 +1255,9 @@ private fun PromotedSpeakerFloatingTile(
     val badge = remember {
         DailyStatusBadgeSpec(
             label = "متحدث",
-            ringColors = listOf(StudioCyanGlow, StudioEmeraldNeon),
-            pillBackground = ObsidianStudioTop,
-            pillBorder = StudioCyanGlow,
-            pillTextColor = Color.White
-        )
-    }
-
-    Column(
-        modifier = Modifier
-            .width(86.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Box(
-            modifier = Modifier.size(82.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            HostConcentricHaloCanvas(
-                isMicOn = isMicOn,
-                isHost = false,
-                masterPhaseState = masterPhaseState,
-                modifier = Modifier.fillMaxSize()
-            )
-            SmartWelcomeProfileAvatar(
-                photoSource = speaker.avatarUrl,
-                contentDescription = speaker.fullName,
-                persona = persona,
-                statusBadge = badge,
-                onClick = onClick,
-                avatarSize = 54.dp,
-                showStatusBadge = false
-            )
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .offset(x = (-8).dp, y = (-8).dp)
-                    .size(20.dp)
-                    .clip(CircleShape)
-                    .background(if (isMicOn) StudioEmeraldNeon else StudioCoralMuted),
-                contentAlignment = Alignment.Center
-            ) {
-                StudioMicCanvasIcon(
-                    isMicOn = isMicOn,
-                    tint = Color.White,
-                    modifier = Modifier.size(11.dp)
-                )
-            }
-        }
-
-        Text(
-            text = if (isSelf) "${speaker.fullName} (أنت)" else speaker.fullName,
-            fontFamily = tajawal,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center
-        )
-    }
-}
-
-@Composable
-private fun AudienceMemberGridTile(
-    participant: LiveRoomParticipant,
-    isSelf: Boolean,
-    hasRaisedHand: Boolean,
-    isMuted: Boolean,
-    schoolConfig: SchoolConfig,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val tajawal = ArabicFontLoader.cachedFontFamily
-    val roleEnum = remember(participant.role) {
-        runCatching { UserRole.valueOf(participant.role) }.getOrDefault(UserRole.STUDENT)
-    }
-    val persona = remember(participant.userId, participant.gender, participant.fullName, roleEnum, schoolConfig.schoolGenderType) {
-        resolveSmartAvatarPersona(
-            role = roleEnum,
-            gender = participant.gender,
-            schoolGenderType = schoolConfig.schoolGenderType,
-            fullName = participant.fullName
-        )
-    }
-    val badge = remember(hasRaisedHand, isMuted) {
-        DailyStatusBadgeSpec(
-            label = roleEnum.arabicTitle,
-            ringColors = when {
-                hasRaisedHand -> listOf(StudioGoldGlow, Color(0xFFFEF08A))
-                isMuted -> listOf(StudioCoralMuted, Color(0xFFFCA5A5))
-                else -> listOf(Color.White.copy(alpha = 0.25f), StudioCyanGlow.copy(alpha = 0.35f))
-            },
-            pillBackground = ObsidianStudioTop,
-            pillBorder = Color.White.copy(alpha = 0.3f),
+            ringColors = listOf(EduBroadcastPrimary, EduBroadcastPrimaryLight),
+            pillBackground = EduBroadcastPrimary,
+            pillBorder = Color.White,
             pillTextColor = Color.White
         )
     }
@@ -1162,68 +1270,218 @@ private fun AudienceMemberGridTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier.size(78.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            SpeakerSubtleRippleRingCanvas(
+                isActive = isMicOn,
+                isHost = false,
+                isDark = isDark,
+                masterPhaseState = masterPhaseState,
+                modifier = Modifier.fillMaxSize()
+            )
+            SmartWelcomeProfileAvatar(
+                photoSource = speaker.avatarUrl,
+                contentDescription = speaker.fullName,
+                persona = persona,
+                statusBadge = badge,
+                onClick = onClick,
+                avatarSize = 58.dp,
+                showStatusBadge = false
+            )
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = if (isSelf) "أنت" else speaker.fullName.substringBefore(" "),
+                fontFamily = tajawal,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            MeetStyleSpeakingBarsCanvas(
+                isActive = isMicOn,
+                barColor = accentEmerald,
+                masterPhaseState = masterPhaseState,
+                modifier = Modifier.size(width = 14.dp, height = 11.dp)
+            )
+        }
+
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = if (isMicOn) {
+                if (isDark) EduBroadcastPrimarySoftNight else EduBroadcastPrimarySoftDay
+            } else {
+                mutedSurface
+            }
+        ) {
+            Text(
+                text = if (isMicOn) "يتحدث الآن" else "مكتوم",
+                fontFamily = tajawal,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (isMicOn) {
+                    if (isDark) Color(0xFFA7F3D0) else EduBroadcastPrimary
+                } else {
+                    textSecondary
+                },
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun AudienceMemberCleanTile(
+    participant: LiveRoomParticipant,
+    isSelf: Boolean,
+    hasRaisedHand: Boolean,
+    isMuted: Boolean,
+    isDark: Boolean,
+    schoolConfig: SchoolConfig,
+    masterPhaseState: State<Float>,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tajawal = ArabicFontLoader.cachedFontFamily
+    val textPrimary = if (isDark) EduBroadcastNightTextPrimary else EduBroadcastDayTextPrimary
+    val textSecondary = if (isDark) EduBroadcastNightTextSecondary else EduBroadcastDayTextSecondary
+    val cardBg = if (isDark) EduBroadcastNightCard else EduBroadcastDayCard
+    val roleEnum = remember(participant.role) {
+        runCatching { UserRole.valueOf(participant.role) }.getOrDefault(UserRole.STUDENT)
+    }
+    val persona = remember(participant.userId, participant.gender, participant.fullName, roleEnum, schoolConfig.schoolGenderType) {
+        resolveSmartAvatarPersona(
+            role = roleEnum,
+            gender = participant.gender,
+            schoolGenderType = schoolConfig.schoolGenderType,
+            fullName = participant.fullName
+        )
+    }
+    val badge = remember(hasRaisedHand, isMuted, isDark) {
+        DailyStatusBadgeSpec(
+            label = roleEnum.arabicTitle,
+            ringColors = when {
+                hasRaisedHand -> listOf(EduBroadcastAmber, Color(0xFFF59E0B))
+                isMuted -> listOf(EduBroadcastDangerRed, Color(0xFFF87171))
+                isDark -> listOf(EduBroadcastNightBorder, Color(0xFF36524A))
+                else -> listOf(Color(0xFFC8DBD3), Color(0xFFE2ECE7))
+            },
+            pillBackground = EduBroadcastPrimary,
+            pillBorder = Color.White,
+            pillTextColor = Color.White
+        )
+    }
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 4.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Box(
+            modifier = Modifier.size(58.dp),
+            contentAlignment = Alignment.Center
+        ) {
             SmartWelcomeProfileAvatar(
                 photoSource = participant.avatarUrl,
                 contentDescription = participant.fullName,
                 persona = persona,
                 statusBadge = badge,
                 onClick = onClick,
-                avatarSize = 48.dp,
+                avatarSize = 52.dp,
                 showStatusBadge = false
             )
+
             if (hasRaisedHand) {
-                Box(
+                Surface(
+                    shape = CircleShape,
+                    color = EduBroadcastAmber,
+                    border = BorderStroke(1.5.dp, cardBg),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(StudioGoldGlow),
-                    contentAlignment = Alignment.Center
+                        .size(22.dp)
                 ) {
-                    StudioHandRaiseCanvasIcon(
-                        tint = Color(0xFF231602),
-                        isRaised = true,
-                        modifier = Modifier.size(11.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        WavingHandBadgeCanvasIcon(
+                            tint = Color.White,
+                            isWaving = true,
+                            masterPhaseState = masterPhaseState,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
                 }
             } else if (isMuted) {
-                Box(
+                Surface(
+                    shape = CircleShape,
+                    color = EduBroadcastDangerRed,
+                    border = BorderStroke(1.5.dp, cardBg),
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .background(StudioCoralMuted),
-                    contentAlignment = Alignment.Center
+                        .align(Alignment.BottomEnd)
+                        .size(20.dp)
                 ) {
-                    StudioMicCanvasIcon(
-                        isMicOn = false,
-                        tint = Color.White,
-                        modifier = Modifier.size(10.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        StudioMicCanvasIcon(
+                            isMicOn = false,
+                            tint = Color.White,
+                            modifier = Modifier.size(11.dp)
+                        )
+                    }
                 }
             }
         }
 
         Text(
-            text = if (isSelf) "${participant.fullName} (أنت)" else participant.fullName,
+            text = if (isSelf) "أنت" else participant.fullName,
             fontFamily = tajawal,
             fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Color.White.copy(alpha = 0.90f),
+            fontWeight = if (hasRaisedHand) FontWeight.ExtraBold else FontWeight.SemiBold,
+            color = if (hasRaisedHand) EduBroadcastAmber else textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
         )
+
+        if (hasRaisedHand) {
+            Text(
+                text = "يرفع يده",
+                fontFamily = tajawal,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = EduBroadcastAmber,
+                maxLines = 1,
+                softWrap = false
+            )
+        } else if (isMuted) {
+            Text(
+                text = "مكتوم",
+                fontFamily = tajawal,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = textSecondary,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
     }
 }
 
 // =========================================================================================
-// 4. FLOATING SCULPTED ORB DOCK (SLIM REACTION STRIP + 4 CIRCULAR GLOSSY ORBS)
+// 4. CLEAN MODERN MATTE BOTTOM DOCK (Google Meet / Zoom / Apple Style — ZERO SILENT REACTIONS!)
 // =========================================================================================
 
 @Composable
-internal fun FloatingSculptedOrbDock(
+internal fun CleanModernStudioDock(
     canSpeakNow: Boolean,
     isPrincipalOrCreator: Boolean,
     isMutedByAdmin: Boolean,
@@ -1237,220 +1495,185 @@ internal fun FloatingSculptedOrbDock(
     onCycleAudioRoute: () -> Unit,
     onToggleRaiseHand: () -> Unit,
     onOpenModeration: () -> Unit,
-    onSendReaction: (StudioReactionType) -> Unit,
     onRequestEndOrLeave: () -> Unit
 ) {
-    val tajawal = ArabicFontLoader.cachedFontFamily
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
-    Column(
+    val dockBg = if (isDark) EduBroadcastNightCard else EduBroadcastDayCard
+    val borderCol = if (isDark) EduBroadcastNightBorder else EduBroadcastDayBorder
+    val neutralBtnBg = if (isDark) EduBroadcastNightSurfaceMuted else EduBroadcastDaySurfaceMuted
+    val neutralIconTint = if (isDark) EduBroadcastNightTextPrimary else EduBroadcastDayTextPrimary
+    val labelColor = if (isDark) EduBroadcastNightTextSecondary else EduBroadcastDayTextSecondary
+
+    val routeShortWord = when (activeAudioRoute) {
+        BroadcastAudioRoute.SPEAKER -> "مكبّر"
+        BroadcastAudioRoute.EARPIECE -> "سماعة"
+        BroadcastAudioRoute.BLUETOOTH -> "بلوتوث"
+    }
+
+    Surface(
+        color = dockBg,
+        shadowElevation = if (isDark) 0.dp else 4.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp)
-            .testTag("floating_sculpted_orb_dock"),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .testTag("clean_modern_studio_dock")
     ) {
-        // Slim Integrated Frosted Glass Reaction Strip (3 Glossy Glass Beads)
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = Color(0xFF0A1D1B).copy(alpha = 0.80f),
-            border = BorderStroke(1.dp, ObsidianGlassBorder),
-            shadowElevation = 6.dp
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "تفاعل صامت",
-                    fontFamily = tajawal,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White.copy(alpha = 0.72f),
-                    maxLines = 1,
-                    softWrap = false
-                )
-                SculptedReactionOrbButton(
-                    type = StudioReactionType.CLAP,
-                    onClick = { onSendReaction(StudioReactionType.CLAP) }
-                )
-                SculptedReactionOrbButton(
-                    type = StudioReactionType.STAR,
-                    onClick = { onSendReaction(StudioReactionType.STAR) }
-                )
-                SculptedReactionOrbButton(
-                    type = StudioReactionType.LIKE,
-                    onClick = { onSendReaction(StudioReactionType.LIKE) }
-                )
-            }
-        }
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(thickness = 1.dp, color = borderCol)
 
-        // Main Floating Frosted Glass Capsule with Sculpted Circular Orbs
-        Surface(
-            shape = RoundedCornerShape(32.dp),
-            color = Color(0xFF0A1E1C).copy(alpha = 0.90f),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-            shadowElevation = 14.dp,
-            modifier = Modifier.fillMaxWidth()
-        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
-                // ORB 1: Primary Mic Orb (Authorized Speakers ONLY) OR Hand-Raise Orb (Listeners ONLY — ZERO Mic!)
+                // 1) Microphone Button (Authorized Speakers / Host ONLY — Listeners have ZERO mic button!)
                 if (canSpeakNow) {
-                    val micOrbColors = when {
-                        !hasAudioPermission -> listOf(Color(0xFFFEF08A), StudioGoldGlow, Color(0xFFB45309))
-                        isLocalMicOn -> listOf(Color(0xFF6EE7B7), StudioEmeraldNeon, Color(0xFF047857))
-                        else -> listOf(Color(0xFFFDA4AF), StudioCoralMuted, Color(0xFF881337))
+                    val micActive = hasAudioPermission && isLocalMicOn
+                    val micBg = when {
+                        !hasAudioPermission -> if (isDark) EduBroadcastAmberSoftNight else EduBroadcastAmberSoftDay
+                        micActive -> EduBroadcastPrimary
+                        else -> if (isDark) EduBroadcastDangerSoftNight else EduBroadcastDangerSoftDay
                     }
-                    val micGlow = when {
-                        !hasAudioPermission -> StudioGoldGlow
-                        isLocalMicOn -> StudioEmeraldNeon
-                        else -> StudioCoralMuted
+                    val micTint = when {
+                        !hasAudioPermission -> EduBroadcastAmber
+                        micActive -> Color.White
+                        else -> EduBroadcastDangerRed
                     }
-                    val micSingleWord = when {
+                    val micBorder = when {
+                        !hasAudioPermission -> EduBroadcastAmber.copy(alpha = 0.45f)
+                        micActive -> EduBroadcastPrimary
+                        else -> EduBroadcastDangerRed.copy(alpha = 0.35f)
+                    }
+                    val micLabel = when {
                         !hasAudioPermission -> "تفعيل"
-                        isLocalMicOn -> "الميكروفون"
+                        micActive -> "الميكروفون"
                         else -> "مكتوم"
                     }
 
-                    DockOrbColumn(label = micSingleWord) {
-                        SculptedOrbButton(
-                            orbSize = 58.dp,
-                            orbColors = micOrbColors,
-                            glowColor = micGlow,
-                            borderColor = Color.White.copy(alpha = 0.42f),
-                            contentDescriptionText = micSingleWord,
-                            testTagName = "studio_mic_toggle_orb_btn",
-                            onClick = onToggleMic
-                        ) {
-                            SculptedMicCanvasIcon(
-                                isMicOn = hasAudioPermission && isLocalMicOn,
-                                modifier = Modifier.size(27.dp)
-                            )
-                        }
-                    }
-                } else {
-                    val handOrbColors = when {
-                        isMutedByAdmin -> listOf(Color(0xFF64748B), Color(0xFF334155), Color(0xFF1E293B))
-                        hasSelfRaisedHand -> listOf(Color(0xFFFEF08A), StudioGoldGlow, Color(0xFFB45309))
-                        else -> listOf(Color(0xFF34D399), Color(0xFF059669), Color(0xFF064E3B))
-                    }
-                    val handSingleWord = when {
-                        isMutedByAdmin -> "مكتوم"
-                        hasSelfRaisedHand -> "بانتظار"
-                        else -> "مداخلة"
-                    }
-
-                    DockOrbColumn(label = handSingleWord) {
-                        SculptedOrbButton(
-                            orbSize = 56.dp,
-                            orbColors = handOrbColors,
-                            glowColor = if (hasSelfRaisedHand) StudioGoldGlow else StudioEmeraldNeon,
-                            borderColor = Color.White.copy(alpha = 0.36f),
-                            contentDescriptionText = if (hasSelfRaisedHand) "إلغاء رفع اليد" else "رفع اليد للمداخلة",
-                            testTagName = "studio_raise_hand_orb_btn",
-                            enabled = !isMutedByAdmin,
-                            onClick = onToggleRaiseHand
-                        ) {
-                            SculptedHandRaiseCanvasIcon(
-                                isRaised = hasSelfRaisedHand,
-                                masterPhaseState = masterPhaseState,
-                                modifier = Modifier.size(26.dp)
-                            )
-                        }
-                    }
-                }
-
-                // ORB 2: Audio Route Orb (Silver-Blue Glass)
-                val routeSingleWord = when (activeAudioRoute) {
-                    BroadcastAudioRoute.SPEAKER -> "مكبّر"
-                    BroadcastAudioRoute.EARPIECE -> "سماعة"
-                    BroadcastAudioRoute.BLUETOOTH -> "بلوتوث"
-                }
-                DockOrbColumn(label = routeSingleWord) {
-                    SculptedOrbButton(
-                        orbSize = 50.dp,
-                        orbColors = listOf(Color(0xFF38BDF8), Color(0xFF0284C7), Color(0xFF0C4A6E)),
-                        glowColor = StudioCyanGlow,
-                        borderColor = Color(0xFFBAE6FD).copy(alpha = 0.42f),
-                        contentDescriptionText = "تغيير مخرج الصوت: $routeSingleWord",
-                        testTagName = "studio_audio_route_orb_btn",
-                        onClick = onCycleAudioRoute
+                    MatteDockActionItem(
+                        label = micLabel,
+                        labelColor = if (micActive) (if (isDark) Color(0xFFA7F3D0) else EduBroadcastPrimary) else labelColor,
+                        containerColor = micBg,
+                        borderColor = micBorder,
+                        contentDescriptionText = micLabel,
+                        testTagName = "studio_mic_toggle_btn",
+                        onClick = onToggleMic
                     ) {
-                        SculptedAudioRouteCanvasIcon(
-                            route = activeAudioRoute,
-                            masterPhaseState = masterPhaseState,
-                            modifier = Modifier.size(23.dp)
-                        )
-                    }
-                }
-
-                // ORB 3: Moderation Shield Orb (Principal / Host ONLY)
-                if (isPrincipalOrCreator) {
-                    DockOrbColumn(label = "الرقابة") {
-                        Box(contentAlignment = Alignment.Center) {
-                            SculptedOrbButton(
-                                orbSize = 50.dp,
-                                orbColors = listOf(Color(0xFF334155), Color(0xFF1E293B), Color(0xFF0F172A)),
-                                glowColor = StudioGoldGlow,
-                                borderColor = StudioGoldGlow.copy(alpha = 0.55f),
-                                contentDescriptionText = "المشاركون والرقابة",
-                                testTagName = "studio_moderation_orb_btn",
-                                onClick = onOpenModeration
-                            ) {
-                                SculptedShieldCanvasIcon(
-                                    masterPhaseState = masterPhaseState,
-                                    modifier = Modifier.size(23.dp)
-                                )
-                            }
-                            if (pendingHandRaiseCount > 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .offset(x = 2.dp, y = (-2).dp)
-                                        .size(20.dp)
-                                        .clip(CircleShape)
-                                        .background(StudioCoralMuted),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = pendingHandRaiseCount.coerceAtMost(99).toString(),
-                                        fontFamily = tajawal,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color.White,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // ORB 4: End / Leave Crimson Orb
-                val exitSingleWord = if (isPrincipalOrCreator) "إنهاء" else "مغادرة"
-                DockOrbColumn(label = exitSingleWord) {
-                    SculptedOrbButton(
-                        orbSize = 50.dp,
-                        orbColors = listOf(Color(0xFFFB7185), StudioCoralMuted, Color(0xFF881337)),
-                        glowColor = StudioCoralMuted,
-                        borderColor = Color(0xFFFECDD3).copy(alpha = 0.42f),
-                        contentDescriptionText = if (isPrincipalOrCreator) "إنهاء البث" else "مغادرة البث",
-                        testTagName = "studio_end_or_leave_orb_btn",
-                        onClick = onRequestEndOrLeave
-                    ) {
-                        SculptedEndOrLeaveCanvasIcon(
-                            isEndBroadcast = isPrincipalOrCreator,
+                        StudioMatteMicCanvasIcon(
+                            isMicOn = micActive,
+                            tint = micTint,
                             modifier = Modifier.size(22.dp)
                         )
                     }
+                }
+
+                // 2) Audio Output Route Button (Speaker / Earpiece / Bluetooth)
+                MatteDockActionItem(
+                    label = routeShortWord,
+                    labelColor = labelColor,
+                    containerColor = neutralBtnBg,
+                    borderColor = borderCol,
+                    contentDescriptionText = "تبديل مخرج الصوت: ${activeAudioRoute.arabicLabel}",
+                    testTagName = "studio_audio_route_btn",
+                    onClick = onCycleAudioRoute
+                ) {
+                    StudioMatteAudioRouteCanvasIcon(
+                        route = activeAudioRoute,
+                        tint = neutralIconTint,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                // 3) Host Moderation OR Listener Raise Hand
+                if (isPrincipalOrCreator) {
+                    val modBg = if (pendingHandRaiseCount > 0) {
+                        if (isDark) EduBroadcastAmberSoftNight else EduBroadcastAmberSoftDay
+                    } else {
+                        neutralBtnBg
+                    }
+                    val modBorder = if (pendingHandRaiseCount > 0) {
+                        EduBroadcastAmber.copy(alpha = 0.55f)
+                    } else {
+                        borderCol
+                    }
+                    val modTint = if (pendingHandRaiseCount > 0) EduBroadcastAmber else neutralIconTint
+
+                    MatteDockActionItem(
+                        label = "الرقابة",
+                        labelColor = if (pendingHandRaiseCount > 0) EduBroadcastAmber else labelColor,
+                        containerColor = modBg,
+                        borderColor = modBorder,
+                        contentDescriptionText = "إدارة المشاركين والرقابة",
+                        badgeCount = pendingHandRaiseCount,
+                        testTagName = "studio_moderation_orb_btn",
+                        onClick = onOpenModeration
+                    ) {
+                        StudioShieldCanvasIcon(
+                            tint = modTint,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                } else if (!canSpeakNow) {
+                    val handEnabled = !isMutedByAdmin
+                    val handBg = when {
+                        isMutedByAdmin -> neutralBtnBg
+                        hasSelfRaisedHand -> EduBroadcastAmber
+                        else -> neutralBtnBg
+                    }
+                    val handBorder = when {
+                        isMutedByAdmin -> borderCol
+                        hasSelfRaisedHand -> EduBroadcastAmber
+                        else -> borderCol
+                    }
+                    val handTint = when {
+                        isMutedByAdmin -> labelColor.copy(alpha = 0.5f)
+                        hasSelfRaisedHand -> Color.White
+                        else -> neutralIconTint
+                    }
+                    val handLabel = when {
+                        isMutedByAdmin -> "مكتوم"
+                        hasSelfRaisedHand -> "بانتظار"
+                        else -> "رفع اليد"
+                    }
+
+                    MatteDockActionItem(
+                        label = handLabel,
+                        labelColor = if (hasSelfRaisedHand) EduBroadcastAmber else labelColor,
+                        containerColor = handBg,
+                        borderColor = handBorder,
+                        contentDescriptionText = if (hasSelfRaisedHand) "إلغاء رفع اليد" else "رفع اليد للمداخلة",
+                        enabled = handEnabled,
+                        testTagName = "studio_raise_hand_btn",
+                        onClick = onToggleRaiseHand
+                    ) {
+                        WavingHandBadgeCanvasIcon(
+                            tint = handTint,
+                            isWaving = hasSelfRaisedHand,
+                            masterPhaseState = masterPhaseState,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+
+                // 4) End Broadcast (Host) / Leave Room (Participant)
+                val endLabel = if (isPrincipalOrCreator) "إنهاء" else "مغادرة"
+                MatteDockActionItem(
+                    label = endLabel,
+                    labelColor = if (isDark) Color(0xFFFCA5A5) else EduBroadcastDangerRed,
+                    containerColor = EduBroadcastDangerRed,
+                    borderColor = EduBroadcastDangerRed,
+                    contentDescriptionText = if (isPrincipalOrCreator) "إنهاء البث للجميع" else "مغادرة البث",
+                    testTagName = "studio_end_or_leave_btn",
+                    onClick = onRequestEndOrLeave
+                ) {
+                    StudioMatteEndOrLeaveCanvasIcon(
+                        isEndBroadcast = isPrincipalOrCreator,
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
             }
         }
@@ -1458,22 +1681,86 @@ internal fun FloatingSculptedOrbDock(
 }
 
 @Composable
-private fun DockOrbColumn(
+private fun MatteDockActionItem(
     label: String,
-    orb: @Composable () -> Unit
+    labelColor: Color,
+    containerColor: Color,
+    borderColor: Color,
+    contentDescriptionText: String,
+    testTagName: String,
+    enabled: Boolean = true,
+    badgeCount: Int = 0,
+    onClick: () -> Unit,
+    iconContent: @Composable () -> Unit
 ) {
     val tajawal = ArabicFontLoader.cachedFontFamily
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed && enabled) 0.92f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "matte_dock_btn_scale"
+    )
+
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        orb()
+        Box(contentAlignment = Alignment.Center) {
+            Surface(
+                onClick = onClick,
+                enabled = enabled,
+                interactionSource = interactionSource,
+                shape = CircleShape,
+                color = containerColor,
+                border = BorderStroke(1.dp, borderColor),
+                shadowElevation = 2.dp,
+                modifier = Modifier
+                    .size(52.dp)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = if (enabled) 1f else 0.48f
+                    }
+                    .semantics { contentDescription = contentDescriptionText }
+                    .testTag(testTagName)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    iconContent()
+                }
+            }
+
+            if (badgeCount > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(EduBroadcastDangerRed),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = badgeCount.coerceAtMost(99).toString(),
+                        fontFamily = tajawal,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+
         Text(
             text = label,
             fontFamily = tajawal,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
-            color = Color.White.copy(alpha = 0.88f),
+            color = labelColor,
             maxLines = 1,
             softWrap = false
         )

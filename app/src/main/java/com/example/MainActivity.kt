@@ -142,21 +142,35 @@ class MainActivity : ComponentActivity() {
         val id: Long = System.nanoTime(),
         val targetSectionName: String = "",
         val liveRoomId: String = "",
+        val liveSchoolId: String = "",
         val autoEnterLiveRoom: Boolean = false
     )
 
     private fun extractNotificationAction(intent: android.content.Intent?): NotificationLaunchAction? {
         if (intent == null) return null
-        val openBroadcast = intent.getBooleanExtra("open_live_broadcast", false)
+        val uri = intent.data
+        val isMadrasatiLiveUri = uri != null &&
+            uri.scheme.equals("madrasati", ignoreCase = true) &&
+            uri.host.equals("live", ignoreCase = true)
+        val uriRoomId = if (isMadrasatiLiveUri) uri?.getQueryParameter("roomId").orEmpty().trim() else ""
+        val uriSchoolId = if (isMadrasatiLiveUri) uri?.getQueryParameter("schoolId").orEmpty().trim() else ""
+
+        val openBroadcast = intent.getBooleanExtra("open_live_broadcast", false) || isMadrasatiLiveUri
         val sectionName = intent.getStringExtra(com.example.util.SystemNotificationHelper.EXTRA_TARGET_SECTION).orEmpty()
-        val roomId = intent.getStringExtra(com.example.util.SystemNotificationHelper.EXTRA_LIVE_ROOM_ID).orEmpty()
-        val autoEnter = intent.getBooleanExtra(com.example.util.SystemNotificationHelper.EXTRA_AUTO_ENTER_ROOM, false)
+        val roomId = intent.getStringExtra(com.example.util.SystemNotificationHelper.EXTRA_LIVE_ROOM_ID)
+            .orEmpty().trim().ifBlank { uriRoomId }
+        val schoolId = intent.getStringExtra(com.example.util.SystemNotificationHelper.EXTRA_LIVE_SCHOOL_ID)
+            .orEmpty().trim().ifBlank { uriSchoolId }
+        val autoEnter = intent.getBooleanExtra(com.example.util.SystemNotificationHelper.EXTRA_AUTO_ENTER_ROOM, false) ||
+            isMadrasatiLiveUri
+
         if (!openBroadcast && sectionName.isBlank() && roomId.isBlank()) return null
         return NotificationLaunchAction(
             targetSectionName = sectionName.ifBlank {
                 if (openBroadcast) AppSection.LIVE_AUDIO_BROADCAST.name else ""
             },
             liveRoomId = roomId,
+            liveSchoolId = schoolId,
             autoEnterLiveRoom = autoEnter || openBroadcast
         )
     }
@@ -214,6 +228,7 @@ class MainActivity : ComponentActivity() {
                     viewModel = schoolViewModel,
                     pendingExternalSectionName = pendingNotifAction?.targetSectionName.orEmpty(),
                     pendingExternalLiveRoomId = pendingNotifAction?.liveRoomId.orEmpty(),
+                    pendingExternalLiveSchoolId = pendingNotifAction?.liveSchoolId.orEmpty(),
                     pendingExternalAutoEnterRoom = pendingNotifAction?.autoEnterLiveRoom == true,
                     pendingExternalActionToken = pendingNotifAction?.id ?: 0L,
                     onConsumeExternalAction = { notificationDeepLinkState.value = null }
@@ -228,6 +243,7 @@ fun MadrasatiRootApp(
     viewModel: SchoolViewModel,
     pendingExternalSectionName: String = "",
     pendingExternalLiveRoomId: String = "",
+    pendingExternalLiveSchoolId: String = "",
     pendingExternalAutoEnterRoom: Boolean = false,
     pendingExternalActionToken: Long = 0L,
     onConsumeExternalAction: () -> Unit = {}
@@ -482,6 +498,7 @@ fun MadrasatiRootApp(
                     viewModel = viewModel,
                     pendingExternalSectionName = pendingExternalSectionName,
                     pendingExternalLiveRoomId = pendingExternalLiveRoomId,
+                    pendingExternalLiveSchoolId = pendingExternalLiveSchoolId,
                     pendingExternalAutoEnterRoom = pendingExternalAutoEnterRoom,
                     pendingExternalActionToken = pendingExternalActionToken,
                     onConsumeExternalAction = onConsumeExternalAction
@@ -852,6 +869,7 @@ fun AuthenticatedMainPlatform(
     viewModel: SchoolViewModel,
     pendingExternalSectionName: String = "",
     pendingExternalLiveRoomId: String = "",
+    pendingExternalLiveSchoolId: String = "",
     pendingExternalAutoEnterRoom: Boolean = false,
     pendingExternalActionToken: Long = 0L,
     onConsumeExternalAction: () -> Unit = {}
@@ -1028,11 +1046,11 @@ fun AuthenticatedMainPlatform(
         activeLiveAudioRoom = room
     }
 
-    // Handle deep-link taps from external Android notifications ("انضمام للبث الآن" / section tap)
+    // Handle deep-link & notification taps (madrasati://live & "انضمام للبث الآن") with IO refresh & school validation
     LaunchedEffect(
         pendingExternalActionToken,
-        allLiveBroadcastRooms,
-        currentUser?.id
+        currentUser?.id,
+        activeLiveSchoolCode
     ) {
         if (pendingExternalActionToken == 0L || currentUser == null) return@LaunchedEffect
         val user = currentUser ?: return@LaunchedEffect
@@ -1044,26 +1062,66 @@ fun AuthenticatedMainPlatform(
             viewModel.navigateToSection(targetSection)
         }
         if (pendingExternalAutoEnterRoom || pendingExternalLiveRoomId.isNotBlank()) {
-            val matchedRoom = allLiveBroadcastRooms.firstOrNull { r ->
-                r.isLive && pendingExternalLiveRoomId.isNotBlank() && r.id == pendingExternalLiveRoomId
-            } ?: allLiveBroadcastRooms.firstOrNull { r ->
-                r.isLive &&
-                    (user.role == UserRole.ADMIN || !r.isUserBanned(user.id)) &&
+            viewModel.dismissSmartWelcomeHubToClassic()
+            viewModel.navigateToSection(AppSection.LIVE_AUDIO_BROADCAST)
+
+            val expectedSchool = com.example.util.InputSanitizer.sanitizeSchoolId(pendingExternalLiveSchoolId)
+            val currentSchool = com.example.util.InputSanitizer.sanitizeSchoolId(activeLiveSchoolCode)
+            if (expectedSchool.isNotBlank() && currentSchool.isNotBlank() &&
+                !expectedSchool.equals(currentSchool, ignoreCase = true)
+            ) {
+                viewModel.showToastAlert("هذا البث الصوتي تابع لمدرسة أخرى", isSuccess = false)
+                onConsumeExternalAction()
+                return@LaunchedEffect
+            }
+
+            // Fetch freshest rooms cleanly on Dispatchers.IO inside LiveAudioBroadcastCloudStore
+            val fetchedRooms = runCatching {
+                com.example.livebroadcast.LiveAudioBroadcastCloudStore.refreshRoomsFromCloud(
+                    context = context,
+                    rawSchoolId = activeLiveSchoolCode
+                )
+            }.getOrDefault(emptyList())
+            val candidateRooms = if (fetchedRooms.isNotEmpty()) fetchedRooms else allLiveBroadcastRooms
+
+            val exactRoom = if (pendingExternalLiveRoomId.isNotBlank()) {
+                candidateRooms.firstOrNull { it.id == pendingExternalLiveRoomId }
+            } else {
+                null
+            }
+
+            val matchedLiveRoom = when {
+                exactRoom != null && exactRoom.isLive -> exactRoom
+                pendingExternalLiveRoomId.isBlank() -> candidateRooms.firstOrNull { r ->
+                    r.isLive &&
+                        (user.role == UserRole.ADMIN || !r.isUserBanned(user.id)) &&
+                        com.example.livebroadcast.isUserIncludedInRoom(
+                            room = r,
+                            user = user,
+                            linkedStudent = loggedInStudentRecord,
+                            parentChildren = parentChildren
+                        )
+                }
+                else -> null
+            }
+
+            if (matchedLiveRoom != null) {
+                val isEligible = user.role == UserRole.ADMIN ||
                     com.example.livebroadcast.isUserIncludedInRoom(
-                        room = r,
+                        room = matchedLiveRoom,
                         user = user,
                         linkedStudent = loggedInStudentRecord,
                         parentChildren = parentChildren
                     )
+                if (!isEligible) {
+                    viewModel.showToastAlert("هذا البث الصوتي مخصص لفئة أخرى من المدرسة", isSuccess = false)
+                } else {
+                    enterLiveAudioRoomGuarded(matchedLiveRoom)
+                }
+            } else {
+                viewModel.showToastAlert("انتهى هذا البث الصوتي", isSuccess = false)
             }
-            if (matchedRoom != null) {
-                viewModel.dismissSmartWelcomeHubToClassic()
-                enterLiveAudioRoomGuarded(matchedRoom)
-                onConsumeExternalAction()
-            } else if (allLiveBroadcastRooms.isNotEmpty()) {
-                // Rooms loaded, none currently live -> stay on Live Audio Broadcast hub & consume
-                onConsumeExternalAction()
-            }
+            onConsumeExternalAction()
         } else {
             onConsumeExternalAction()
         }
@@ -1112,7 +1170,9 @@ fun AuthenticatedMainPlatform(
                     isUrgentInvite = false,
                     roomId = room.id,
                     roomTitle = room.title,
-                    hostName = room.hostName
+                    hostName = room.hostName,
+                    schoolId = activeLiveSchoolCode,
+                    schoolName = schoolConfig.schoolName
                 )
             }
         }
@@ -1142,7 +1202,9 @@ fun AuthenticatedMainPlatform(
                 isUrgentInvite = true,
                 roomId = targetRoom.id,
                 roomTitle = invite.roomTitle.ifBlank { targetRoom.title },
-                hostName = invite.senderName.ifBlank { targetRoom.hostName }
+                hostName = invite.senderName.ifBlank { targetRoom.hostName },
+                schoolId = activeLiveSchoolCode,
+                schoolName = schoolConfig.schoolName
             )
             if (activeLiveAudioRoom?.id != targetRoom.id) {
                 if (invite.id !in chimedUrgentInviteIds) {

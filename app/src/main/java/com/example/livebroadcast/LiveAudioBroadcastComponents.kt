@@ -220,12 +220,10 @@ fun PulsingLiveDotCanvas(
 }
 
 /**
- * Signature Kinetic Header: "وحدة الاستوديو الصوتي الزجاجي" (Glass Acoustic Spectrum Unit).
- * - Emerald gradient header with 22.dp rounded corners and translucent gold/white border.
- * - Left side (RTL end): Glass studio unit drawn with Compose Canvas showing 5 rounded-cap
- *   Acoustic Equalizer Bars in emerald & gold oscillating smoothly inside a gently pulsing
- *   circular broadcast ring via rememberInfiniteTransition.
- * - Subtitle strip cycling via Crossfade across the 3 exact Arabic phrases.
+ * Full-Bleed Sharp-Edge Educational Broadcast Banner ("مركز البث الصوتي المباشر").
+ * - Edge-to-edge full width (0.dp horizontal padding, RectangleShape, 0.dp corners, 0.dp shadow elevation)
+ *   aligning seamlessly beneath the app's top navigation tabs.
+ * - Calm unified school emerald palette in Day & Night themes with a minimal geometric Canvas sound wave.
  */
 @Composable
 fun GlassAcousticSpectrumHeader(
@@ -233,221 +231,144 @@ fun GlassAcousticSpectrumHeader(
     activeLiveCount: Int,
     modifier: Modifier = Modifier
 ) {
-    val phrases = remember {
-        listOf(
-            "بثٌ صوتي نقي ومباشر",
-            "تواصلٌ منظّم للكوادر والأهالي",
-            "إدارةٌ ذكية للمتحدثين"
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val tajawal = com.example.ui.theme.ArabicFontLoader.cachedFontFamily
+
+    val bannerGradient = if (isDark) {
+        Brush.horizontalGradient(
+            colors = listOf(
+                Color(0xFF0E2921),
+                Color(0xFF13382D),
+                Color(0xFF0F2E25)
+            )
+        )
+    } else {
+        Brush.horizontalGradient(
+            colors = listOf(
+                Color(0xFF0E6B4E),
+                Color(0xFF138562),
+                Color(0xFF0F7455)
+            )
         )
     }
-    var phraseIndex by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(3400L)
-            phraseIndex = (phraseIndex + 1) % phrases.size
-        }
-    }
-
-    val colorScheme = MaterialTheme.colorScheme
-    val wavePhase = 0.7f
-    val ringBreath = 0.94f
-
-    val headerShape = RoundedCornerShape(22.dp)
-    val emeraldGradient = Brush.linearGradient(
-        colors = listOf(
-            BroadcastDeepEmerald,
-            BroadcastRichEmerald,
-            colorScheme.primary
-        )
-    )
+    val bottomDividerColor = if (isDark) Color(0xFF263B35) else Color(0xFF0A553E)
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .testTag("live_audio_glass_studio_header"),
-        shape = headerShape,
+        shape = androidx.compose.ui.graphics.RectangleShape,
         color = Color.Transparent,
-        shadowElevation = 6.dp,
-        border = BorderStroke(
-            width = 1.2.dp,
-            brush = Brush.linearGradient(
-                colors = listOf(
-                    BroadcastGoldLight.copy(alpha = 0.65f),
-                    Color.White.copy(alpha = 0.32f),
-                    BroadcastGoldAccent.copy(alpha = 0.50f)
-                )
-            )
-        )
+        shadowElevation = 0.dp
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(emeraldGradient)
-                .padding(horizontal = 18.dp, vertical = 16.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(bannerGradient)
+                    .padding(horizontal = 20.dp, vertical = 18.dp)
             ) {
-                // Right side (RTL start): Title + School + Crossfade animated strip
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    // Right side (RTL start): Status label + Main Title + School Name + Calm Subtitle
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = if (activeLiveCount > 0) {
-                                Color(0xFFEF4444).copy(alpha = 0.24f)
-                            } else {
-                                Color.White.copy(alpha = 0.16f)
-                            },
-                            border = BorderStroke(
-                                0.8.dp,
-                                if (activeLiveCount > 0) Color(0xFFFCA5A5).copy(alpha = 0.7f)
-                                else BroadcastGoldLight.copy(alpha = 0.45f)
-                            )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                if (activeLiveCount > 0) {
-                                    PulsingLiveDotCanvas(size = 10.dp)
-                                    Text(
-                                        text = "بث مباشر الآن",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.ExtraBold
-                                    )
-                                } else {
-                                    Text(
-                                        text = "استوديو المدرسة",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = BroadcastGoldLight,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = "مركز البث الصوتي المباشر",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = Color.White,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-
-                    if (schoolName.isNotBlank()) {
-                        Text(
-                            text = schoolName,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = BroadcastMintSoft.copy(alpha = 0.92f),
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    // Smooth Crossfade kinetic text strip
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color.White.copy(alpha = 0.11f),
-                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.20f))
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Crossfade(
-                                targetState = phrases[phraseIndex],
-                                animationSpec = tween(durationMillis = 520),
-                                label = "acoustic_phrase_crossfade"
-                            ) { currentPhrase ->
+                            if (activeLiveCount > 0) {
+                                PulsingLiveDotCanvas(size = 9.dp)
                                 Text(
-                                    text = currentPhrase,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.95f),
-                                    fontWeight = FontWeight.Medium
+                                    text = "بث مباشر الآن",
+                                    fontFamily = tajawal,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFFFEE2E2)
+                                )
+                            } else {
+                                Text(
+                                    text = "استوديو المدرسة الصوتي",
+                                    fontFamily = tajawal,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = BroadcastMintSoft.copy(alpha = 0.88f)
                                 )
                             }
                         }
-                    }
-                }
 
-                // Left side (RTL end): Glass Acoustic Spectrum Unit drawn with Compose Canvas
-                Box(
-                    modifier = Modifier
-                        .size(84.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.20f),
-                                    Color.White.copy(alpha = 0.06f)
-                                )
+                        Text(
+                            text = "مركز البث الصوتي المباشر",
+                            fontFamily = tajawal,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        if (schoolName.isNotBlank()) {
+                            Text(
+                                text = schoolName,
+                                fontFamily = tajawal,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = BroadcastMintSoft,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                        )
-                        .border(
-                            width = 1.dp,
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    BroadcastGoldLight.copy(alpha = 0.72f),
-                                    Color.White.copy(alpha = 0.22f)
-                                )
-                            ),
-                            shape = RoundedCornerShape(20.dp)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Canvas(modifier = Modifier.fillMaxSize().padding(8.dp)) {
-                        val center = Offset(size.width / 2f, size.height / 2f)
-                        val outerRadius = (size.minDimension / 2f) * ringBreath
+                        }
 
-                        // Outer softly pulsing broadcast ring
-                        drawCircle(
-                            color = BroadcastGoldLight.copy(alpha = 0.24f),
-                            radius = outerRadius,
-                            center = center,
-                            style = Stroke(width = 1.6.dp.toPx())
+                        Text(
+                            text = "بث صوتي نقي ومباشر",
+                            fontFamily = tajawal,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White.copy(alpha = 0.82f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        // Inner halo circle
+                    }
+
+                    // Left side (RTL end): Calm Minimal Geometric Sound Wave drawn purely with Canvas
+                    Canvas(
+                        modifier = Modifier
+                            .size(58.dp)
+                            .testTag("hub_banner_calm_wave_canvas")
+                    ) {
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        val outerR = size.minDimension * 0.46f
+
                         drawCircle(
-                            color = BroadcastMintSoft.copy(alpha = 0.16f),
-                            radius = outerRadius * 0.78f,
+                            color = Color.White.copy(alpha = 0.12f),
+                            radius = outerR,
                             center = center
                         )
-
-                        // 5 geometric rounded-cap Acoustic Equalizer Bars alternating emerald & gold
-                        val barCount = 5
-                        val barWidth = 4.2.dp.toPx()
-                        val gap = 4.5.dp.toPx()
-                        val totalWidth = barCount * barWidth + (barCount - 1) * gap
-                        val startX = center.x - totalWidth / 2f + barWidth / 2f
-                        val maxBarHalfHeight = size.height * 0.27f
-
-                        val baseProfiles = floatArrayOf(0.46f, 0.78f, 1.0f, 0.74f, 0.44f)
-                        val phaseOffsets = floatArrayOf(0.0f, 1.15f, 2.25f, 3.4f, 4.55f)
-                        val barColors = listOf(
-                            BroadcastMintSoft,
-                            BroadcastGoldLight,
-                            Color.White,
-                            BroadcastGoldAccent,
-                            BroadcastMintSoft
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.24f),
+                            radius = outerR,
+                            center = center,
+                            style = Stroke(width = 1.2.dp.toPx())
                         )
 
-                        for (i in 0 until barCount) {
-                            val osc = 0.5f + 0.5f * sin((wavePhase + phaseOffsets[i]).toDouble()).toFloat()
-                            val dynamicFraction = (0.34f + 0.66f * osc) * baseProfiles[i]
-                            val halfH = (maxBarHalfHeight * dynamicFraction).coerceAtLeast(3.5.dp.toPx())
-                            val x = startX + i * (barWidth + gap)
+                        val barWidth = 3.4.dp.toPx()
+                        val gap = 4.2.dp.toPx()
+                        val fractions = floatArrayOf(0.32f, 0.64f, 0.92f, 0.60f, 0.30f)
+                        val totalW = fractions.size * barWidth + (fractions.size - 1) * gap
+                        val startX = center.x - totalW / 2f + barWidth / 2f
+                        val maxHalfH = size.height * 0.24f
+
+                        fractions.forEachIndexed { idx, frac ->
+                            val x = startX + idx * (barWidth + gap)
+                            val halfH = maxHalfH * frac
+                            val color = if (idx == 2) Color.White else BroadcastMintSoft.copy(alpha = 0.92f)
                             drawLine(
-                                color = barColors[i],
+                                color = color,
                                 start = Offset(x, center.y - halfH),
                                 end = Offset(x, center.y + halfH),
                                 strokeWidth = barWidth,
@@ -457,6 +378,11 @@ fun GlassAcousticSpectrumHeader(
                     }
                 }
             }
+
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = bottomDividerColor
+            )
         }
     }
 }

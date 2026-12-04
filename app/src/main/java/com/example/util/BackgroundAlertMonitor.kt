@@ -164,7 +164,9 @@ object BackgroundAlertPollEngine {
                             isUrgentInvite = true,
                             roomId = room.id,
                             roomTitle = invite.roomTitle.ifBlank { room.title },
-                            hostName = invite.senderName.ifBlank { room.hostName }
+                            hostName = invite.senderName.ifBlank { room.hostName },
+                            schoolId = session.schoolId,
+                            schoolName = session.schoolName
                         )
                     }
 
@@ -180,7 +182,9 @@ object BackgroundAlertPollEngine {
                         isUrgentInvite = false,
                         roomId = room.id,
                         roomTitle = room.title,
-                        hostName = room.hostName
+                        hostName = room.hostName,
+                        schoolId = session.schoolId,
+                        schoolName = session.schoolName
                     )
                 }
             }

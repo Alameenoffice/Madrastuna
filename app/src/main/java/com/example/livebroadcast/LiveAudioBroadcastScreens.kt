@@ -125,6 +125,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -234,10 +235,10 @@ fun LiveAudioBroadcastHubScreen(
         modifier = Modifier
             .fillMaxSize()
             .testTag("live_audio_broadcast_hub_screen"),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        contentPadding = PaddingValues(top = 0.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1) Signature Glass Acoustic Spectrum Header
+        // 1) Full-Bleed Sharp-Edge Educational Broadcast Banner (0.dp horizontal outer padding)
         item(key = "header_glass_studio") {
             GlassAcousticSpectrumHeader(
                 schoolName = schoolConfig.schoolName,
@@ -248,7 +249,9 @@ fun LiveAudioBroadcastHubScreen(
         // 2) Principal / Authorized Supervisor Launch Action Bar + Quick Archive Button
         item(key = "launch_broadcast_action") {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -361,6 +364,7 @@ fun LiveAudioBroadcastHubScreen(
         if (activeLiveRooms.isNotEmpty()) {
             item(key = "active_rooms_section_label") {
                 Row(
+                    modifier = Modifier.padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -378,12 +382,27 @@ fun LiveAudioBroadcastHubScreen(
                     room = room,
                     currentUser = currentUser,
                     schoolConfig = schoolConfig,
-                    onEnterClick = { attemptEnterRoom(room) }
+                    onEnterClick = { attemptEnterRoom(room) },
+                    onShareClick = {
+                        scope.launch {
+                            val ok = LiveBroadcastShareHelper.shareLiveBroadcastInviteCard(
+                                context = context,
+                                room = room,
+                                schoolName = schoolConfig.schoolName
+                            )
+                            if (!ok) {
+                                viewModel.showToastAlert("تعذّر فتح نافذة المشاركة حالياً", isSuccess = false)
+                            }
+                        }
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp)
                 )
             }
         } else {
             item(key = "calm_empty_state") {
-                CalmAcousticEmptyStateCard()
+                CalmAcousticEmptyStateCard(
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
             }
         }
 
@@ -393,7 +412,7 @@ fun LiveAudioBroadcastHubScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 6.dp),
+                        .padding(start = 16.dp, end = 16.dp, top = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -432,7 +451,8 @@ fun LiveAudioBroadcastHubScreen(
                     room = pastRoom,
                     schoolConfig = schoolConfig,
                     isPrincipal = isPrincipal,
-                    onRequestDelete = { pendingDeletePastRoom = pastRoom }
+                    onRequestDelete = { pendingDeletePastRoom = pastRoom },
+                    modifier = Modifier.padding(horizontal = 16.dp)
                 )
             }
         }
@@ -569,10 +589,12 @@ private fun ActiveLiveRoomHubCard(
     room: LiveAudioRoom,
     currentUser: UserAccount?,
     schoolConfig: SchoolConfig,
-    onEnterClick: () -> Unit
+    onEnterClick: () -> Unit,
+    onShareClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val isDark = isSystemInDarkTheme()
+    val isDark = colorScheme.background.luminance() < 0.5f
     val isHostOrCoHost = remember(room, currentUser) {
         isUserHostOrCoHost(room, currentUser)
     }
@@ -590,9 +612,9 @@ private fun ActiveLiveRoomHubCard(
     val hostRingBadge = remember {
         DailyStatusBadgeSpec(
             label = "مباشر",
-            ringColors = listOf(BroadcastGoldAccent, BroadcastRichEmerald, BroadcastMintSoft),
-            pillBackground = BroadcastDeepEmerald,
-            pillBorder = BroadcastGoldLight,
+            ringColors = listOf(EduBroadcastPrimary, EduBroadcastPrimaryLight),
+            pillBackground = EduBroadcastPrimary,
+            pillBorder = Color.White,
             pillTextColor = Color.White,
             dotColor = Color(0xFFEF4444),
             pulseDot = true
@@ -600,23 +622,18 @@ private fun ActiveLiveRoomHubCard(
     }
 
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .testTag("active_live_room_card"),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (isDark) colorScheme.surfaceVariant.copy(alpha = 0.72f) else Color.White
+            containerColor = if (isDark) EduBroadcastNightCard else EduBroadcastDayCard
         ),
         border = BorderStroke(
-            1.2.dp,
-            Brush.linearGradient(
-                colors = listOf(
-                    BroadcastGoldAccent.copy(alpha = 0.6f),
-                    colorScheme.primary.copy(alpha = 0.5f)
-                )
-            )
+            1.dp,
+            if (isDark) EduBroadcastNightBorder else EduBroadcastDayBorder
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isDark) 0.dp else 2.dp)
     ) {
         Column(
             modifier = Modifier
@@ -741,15 +758,38 @@ private fun ActiveLiveRoomHubCard(
                 }
             }
 
-            SpringBroadcastButton(
-                text = if (isHostOrCoHost) "دخول كمشرف" else "انضمام للاستماع",
-                icon = if (isHostOrCoHost) Icons.Filled.Mic else Icons.Filled.Headphones,
-                onClick = onEnterClick,
-                height = 48.dp,
-                cornerRadius = 14.dp,
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                testTagName = if (isHostOrCoHost) "enter_as_host_btn" else "join_listen_btn"
-            )
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SpringBroadcastButton(
+                    text = if (isHostOrCoHost) "دخول كمشرف" else "انضمام للاستماع",
+                    icon = if (isHostOrCoHost) Icons.Filled.Mic else Icons.Filled.Headphones,
+                    onClick = onEnterClick,
+                    height = 48.dp,
+                    cornerRadius = 14.dp,
+                    modifier = Modifier.weight(1f),
+                    testTagName = if (isHostOrCoHost) "enter_as_host_btn" else "join_listen_btn"
+                )
+
+                Surface(
+                    onClick = onShareClick,
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isDark) EduBroadcastNightSurfaceMuted else EduBroadcastDaySurfaceMuted,
+                    border = BorderStroke(1.dp, if (isDark) EduBroadcastNightBorder else EduBroadcastDayBorder),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("hub_share_live_room_${room.id}")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        StudioShareCanvasIcon(
+                            tint = if (isDark) Color(0xFF34D399) else EduBroadcastPrimary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -759,10 +799,11 @@ private fun PastBroadcastSessionCard(
     room: LiveAudioRoom,
     schoolConfig: SchoolConfig,
     isPrincipal: Boolean = false,
-    onRequestDelete: () -> Unit = {}
+    onRequestDelete: () -> Unit = {},
+    modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val isDark = isSystemInDarkTheme()
+    val isDark = colorScheme.background.luminance() < 0.5f
     val hostRoleEnum = remember(room.hostRole) {
         runCatching { UserRole.valueOf(room.hostRole) }.getOrDefault(UserRole.ADMIN)
     }
@@ -785,12 +826,12 @@ private fun PastBroadcastSessionCard(
     }
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (isDark) colorScheme.surfaceVariant.copy(alpha = 0.45f) else colorScheme.surface
+            containerColor = if (isDark) EduBroadcastNightCard else EduBroadcastDayCard
         ),
-        border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        border = BorderStroke(1.dp, if (isDark) EduBroadcastNightBorder else EduBroadcastDayBorder),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
@@ -1383,7 +1424,6 @@ fun LiveAudioBroadcastRoomScreen(
     var connectionErrorText by remember { mutableStateOf<String?>(null) }
     var engineReloadNonce by remember { mutableIntStateOf(0) }
     var showPromotionBanner by remember(initialRoom.id) { mutableStateOf(false) }
-    val floatingReactions = remember { mutableStateListOf<FloatingStudioReaction>() }
 
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var isWebViewDestroyed by remember { mutableStateOf(false) }
@@ -1726,8 +1766,10 @@ fun LiveAudioBroadcastRoomScreen(
     }
 
     val tajawal = ArabicFontLoader.cachedFontFamily
+    val isDarkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val roomRootBackground = if (isDarkTheme) EduBroadcastNightBg else EduBroadcastDayBg
 
-    // ONE SINGLE lightweight animation clock for the entire Obsidian Studio screen.
+    // ONE SINGLE lightweight animation clock for the entire Broadcast Room screen.
     // Kept as State<Float> (NOT delegated) so LiveAudioBroadcastRoomScreen NEVER recomposes per frame!
     val studioClock = rememberInfiniteTransition(label = "studio_master_clock")
     val masterPhaseState = studioClock.animateFloat(
@@ -1740,11 +1782,11 @@ fun LiveAudioBroadcastRoomScreen(
         label = "studio_master_phase"
     )
 
-    // Root container: Layer 0 = 1dp invisible WebRTC audio engine; Layer 1 = Obsidian Emerald Atmosphere; Layer 2 = Night Studio Scaffold
+    // Root container: Layer 0 = 1dp invisible WebRTC audio engine; Layer 1 = Unified Day/Night Educational Room Scaffold
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(ObsidianStudioTop)
+            .background(roomRootBackground)
             .testTag("live_audio_broadcast_room_screen")
     ) {
         // Layer 0: Hidden Background ZEGOCLOUD GroupCall (Audio-Only) WebRTC Audio Engine
@@ -1841,16 +1883,11 @@ fun LiveAudioBroadcastRoomScreen(
             )
         }
 
-        // Layer 1: Seamless Full-Screen Obsidian Emerald Night Studio Backdrop
-        ObsidianStudioAtmosphereBackdrop(
-            modifier = Modifier.fillMaxSize()
-        )
-
-        // Layer 2: Obsidian Night Studio Scaffold (Clean TopBar + Free-Floating Host Stage + Floating Sculpted Orb Dock)
+        // Layer 1: Unified Day & Night Educational Broadcast Room Scaffold
         Scaffold(
             containerColor = Color.Transparent,
             topBar = {
-                ObsidianStudioTopBar(
+                EducationalStudioTopBar(
                     room = liveRoom,
                     isPrincipalOrCreator = isPrincipalOrCreator,
                     pendingHandRaiseCount = pendingHandRaiseCount,
@@ -1860,12 +1897,24 @@ fun LiveAudioBroadcastRoomScreen(
                         if (isPrincipalOrCreator) showEndBroadcastConfirm = true
                         else showLeaveBroadcastConfirm = true
                     },
+                    onShareBroadcast = {
+                        scope.launch {
+                            val ok = LiveBroadcastShareHelper.shareLiveBroadcastInviteCard(
+                                context = context,
+                                room = liveRoom,
+                                schoolName = schoolConfig.schoolName
+                            )
+                            if (!ok) {
+                                viewModel.showToastAlert("تعذّر فتح نافذة المشاركة حالياً", isSuccess = false)
+                            }
+                        }
+                    },
                     onOpenStudioManageSheet = { showStudioManageSheet = true }
                 )
             },
             bottomBar = {
                 if (removalReasonDialog == null) {
-                    FloatingSculptedOrbDock(
+                    CleanModernStudioDock(
                         canSpeakNow = canSpeakNow,
                         isPrincipalOrCreator = isPrincipalOrCreator,
                         isMutedByAdmin = isMutedByAdmin,
@@ -1876,10 +1925,10 @@ fun LiveAudioBroadcastRoomScreen(
                         activeAudioRoute = activeAudioRoute,
                         masterPhaseState = masterPhaseState,
                         onToggleMic = {
-                            if (!canSpeakNow) return@FloatingSculptedOrbDock
+                            if (!canSpeakNow) return@CleanModernStudioDock
                             if (!hasAudioPermission) {
                                 audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                return@FloatingSculptedOrbDock
+                                return@CleanModernStudioDock
                             }
                             val nextMic = !isLocalMicOn
                             isLocalMicOn = nextMic
@@ -1898,7 +1947,7 @@ fun LiveAudioBroadcastRoomScreen(
                             )
                         },
                         onToggleRaiseHand = {
-                            if (currentUserId.isBlank() || canSpeakNow || isMutedByAdmin) return@FloatingSculptedOrbDock
+                            if (currentUserId.isBlank() || canSpeakNow || isMutedByAdmin) return@CleanModernStudioDock
                             val wasRaised = hasSelfRaisedHand
                             if (!wasRaised && !hasAudioPermission) {
                                 audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -1920,16 +1969,6 @@ fun LiveAudioBroadcastRoomScreen(
                         onOpenModeration = {
                             if (isPrincipalOrCreator) showModerationSheet = true
                         },
-                        onSendReaction = { type ->
-                            val lane = 0.20f + ((System.nanoTime() and 0x3F).toFloat() / 100f)
-                            floatingReactions.add(
-                                FloatingStudioReaction(
-                                    id = System.nanoTime(),
-                                    type = type,
-                                    horizontalFraction = lane.coerceIn(0.18f, 0.82f)
-                                )
-                            )
-                        },
                         onRequestEndOrLeave = {
                             if (isPrincipalOrCreator) showEndBroadcastConfirm = true
                             else showLeaveBroadcastConfirm = true
@@ -1945,7 +1984,7 @@ fun LiveAudioBroadcastRoomScreen(
                         .padding(innerPadding)
                 )
             } else {
-                ObsidianStudioStageBody(
+                EducationalStudioStageBody(
                     room = liveRoom,
                     currentUserId = currentUserId,
                     schoolConfig = schoolConfig,
@@ -2013,18 +2052,9 @@ fun LiveAudioBroadcastRoomScreen(
                 )
             }
         }
-
-        // Layer 3: Silent rising sculpted Canvas reactions overlay (pointer-transparent)
-        FloatingStudioReactionsOverlay(
-            reactions = floatingReactions,
-            onReactionExpired = { expiredId ->
-                floatingReactions.removeAll { it.id == expiredId }
-            },
-            modifier = Modifier.fillMaxSize()
-        )
     }
 
-    // Top-Bar "الإدارة" Consolidated Dark-Obsidian Action Sheet (Principal / Host ONLY)
+    // Top-Bar "الإدارة" Unified Day/Night Action Sheet (Principal / Host ONLY)
     if (showStudioManageSheet && isPrincipalOrCreator) {
         StudioManagementActionSheet(
             pendingHandRaiseCount = pendingHandRaiseCount,
