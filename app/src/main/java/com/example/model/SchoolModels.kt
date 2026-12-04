@@ -526,6 +526,79 @@ data class SchoolHolidaysConfig(
     val schoolId: String = ""
 )
 
+enum class EducationalOasisType(
+    val key: String,
+    val arabicTitle: String,
+    val shortDescription: String
+) {
+    QURAN(
+        key = "quran",
+        arabicTitle = "واحة القرآن الكريم والآداب",
+        shortDescription = "المصحف المعلّم، الأدعية اليومية، والأخلاق الجميلة"
+    ),
+    READING(
+        key = "reading",
+        arabicTitle = "واحة القراءة الذكية",
+        shortDescription = "تعلّم القراءة والكتابة بالصوت والصورة بالطريقة المقطعية"
+    ),
+    MATH(
+        key = "math",
+        arabicTitle = "واحة الرياضيات الذكية",
+        shortDescription = "الأرقام والحساب التفاعلي والألغاز الرياضية الممتعة"
+    ),
+    ENGLISH(
+        key = "english",
+        arabicTitle = "واحة تعلّم الإنكليزية",
+        shortDescription = "مختبر الحروف، ساحة الألعاب التفاعلية، الكلمات، وبِيبو"
+    )
+}
+
+data class SchoolOasesConfig(
+    val quranOasisEnabled: Boolean = true,
+    val readingOasisEnabled: Boolean = true,
+    val mathOasisEnabled: Boolean = true,
+    val englishOasisEnabled: Boolean = true
+) {
+    val anyEnabled: Boolean
+        get() = quranOasisEnabled || readingOasisEnabled || mathOasisEnabled || englishOasisEnabled
+
+    val enabledCount: Int
+        get() = listOf(
+            quranOasisEnabled,
+            readingOasisEnabled,
+            mathOasisEnabled,
+            englishOasisEnabled
+        ).count { it }
+
+    fun isEnabled(type: EducationalOasisType): Boolean = when (type) {
+        EducationalOasisType.QURAN -> quranOasisEnabled
+        EducationalOasisType.READING -> readingOasisEnabled
+        EducationalOasisType.MATH -> mathOasisEnabled
+        EducationalOasisType.ENGLISH -> englishOasisEnabled
+    }
+
+    fun withOasisEnabled(type: EducationalOasisType, enabled: Boolean): SchoolOasesConfig = when (type) {
+        EducationalOasisType.QURAN -> copy(quranOasisEnabled = enabled)
+        EducationalOasisType.READING -> copy(readingOasisEnabled = enabled)
+        EducationalOasisType.MATH -> copy(mathOasisEnabled = enabled)
+        EducationalOasisType.ENGLISH -> copy(englishOasisEnabled = enabled)
+    }
+
+    fun filteredTotalStars(
+        readingStars: Int,
+        mathStars: Int,
+        quranStars: Int,
+        englishStars: Int
+    ): Int {
+        var total = 0
+        if (readingOasisEnabled) total += readingStars.coerceAtLeast(0)
+        if (mathOasisEnabled) total += mathStars.coerceAtLeast(0)
+        if (quranOasisEnabled) total += quranStars.coerceAtLeast(0)
+        if (englishOasisEnabled) total += englishStars.coerceAtLeast(0)
+        return total
+    }
+}
+
 data class SchoolConfig(
     val schoolId: String = "",
     val isSetupCompleted: Boolean = false,
@@ -546,6 +619,7 @@ data class SchoolConfig(
     val phone: String = "",
     val subscriptionExpiryDate: String = "2027-10-29",
     val featureSettings: SchoolFeatureSettings = SchoolFeatureSettings(),
+    val oasesConfig: SchoolOasesConfig = SchoolOasesConfig(),
     val urgentAlert: UrgentSchoolAlert = UrgentSchoolAlert(),
     val holidaysConfig: SchoolHolidaysConfig = SchoolHolidaysConfig(),
     val isCanteenWalletEnabled: Boolean = true,

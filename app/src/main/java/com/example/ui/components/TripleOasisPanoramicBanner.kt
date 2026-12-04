@@ -69,24 +69,19 @@ import com.example.englishoasis.PipoMood
 import com.example.englishoasis.PipoParrot3D
 import com.example.mathoasis.DualOasisEdgeToEdgeBanner
 import com.example.mathoasis.MathOasisAudioAndProgressEngine
+import com.example.model.SchoolOasesConfig
 import com.example.quranoasis.MajesticMushafVector
-import com.example.quranoasis.QuranGoldenStar3DIcon
 import com.example.quranoasis.QuranOasisProgressStore
 import com.example.reading.ReadingAudioAndProgressEngine
 import com.example.reading.ReadingAvatarCanvas
-import com.example.reading.resolveReadingHeroTitle
 import com.example.ui.theme.ArabicFontLoader
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * كتلة الواحات البانورامية الموحّدة بعرض الشاشة الكامل (Edge-to-Edge) من 4 طبقات متّصلة بتموّجات انسيابية:
- * 1) الطبقة العلوية (بعرض الشاشة الكامل): «واحة القرآن الكريم والآداب» بتدرّج زمردي ملكي وتموّج أفقي سفلي ذهبي-لؤلؤي.
- * 2) الطبقة الوسطى (مقسومة نصفين بتموّج S عمودي): «واحة القراءة الذكية» يميناً و«واحة الرياضيات الذكية» يساراً.
- * 3) طبقة «واحة الإنكليزية الذكية» (بعرض الشاشة الكامل): بتدرّج نيلي-بنفسجي ملكي وتموّج علوي فيروزي-ذهبي وشخصية بِيبو ومكعبات A B C.
- * 4) الطبقة السفلية (بعرض الشاشة الكامل): شريط «ساحة أبطال الصف» بتموّج أفقي علوي ذهبي-لؤلؤي يعرض أفاتار الطالب المختار
- *    داخل إطار دائري ذهبي 3D يعلوه تاج، ومجموع النجوم الموحّد للواحات الأربع (القراءة + الرياضيات + القرآن + الإنكليزية).
+ * كتلة الواحات البانورامية الموحّدة بعرض الشاشة الكامل (Edge-to-Edge) بتموّجات انسيابية ديناميكية:
+ * تتكيّف تلقائياً مع الواحات المفعّلة في المدرسة (القرآن، القراءة/الرياضيات، الإنكليزية) وشريط «ساحة أبطال الصف».
  */
 @Composable
 fun TripleOasisPanoramicEdgeToEdgeBanner(
@@ -98,8 +93,11 @@ fun TripleOasisPanoramicEdgeToEdgeBanner(
     onOpenMathOasis: () -> Unit,
     onOpenEnglishOasis: () -> Unit = {},
     onOpenLeaderboard: () -> Unit = {},
+    oasesConfig: SchoolOasesConfig = SchoolOasesConfig(),
     modifier: Modifier = Modifier
 ) {
+    if (!oasesConfig.anyEnabled) return
+
     val context = LocalContext.current
     val effectiveSchool = schoolCode.ifBlank { "default_school" }
     val effectiveStudent = studentId.ifBlank { "guest_student" }
@@ -192,9 +190,16 @@ fun TripleOasisPanoramicEdgeToEdgeBanner(
         ).avatarId
     }
 
-    val heroRankInfo = remember(unifiedSummary.totalPlatformStars) {
-        resolveReadingHeroTitle(unifiedSummary.totalPlatformStars)
+    val filteredTotalStars = remember(unifiedSummary, oasesConfig) {
+        oasesConfig.filteredTotalStars(
+            readingStars = unifiedSummary.readingStars,
+            mathStars = unifiedSummary.mathStars,
+            quranStars = unifiedSummary.quranStars,
+            englishStars = unifiedSummary.englishStars
+        )
     }
+
+    var championsStarTapTick by remember { mutableIntStateOf(0) }
 
     val quranInteraction = remember { MutableInteractionSource() }
     val isQuranPressed by quranInteraction.collectIsPressedAsState()
@@ -222,23 +227,37 @@ fun TripleOasisPanoramicEdgeToEdgeBanner(
 
     val tajawal = ArabicFontLoader.cachedFontFamily
 
-    // أبعاد الالتحام البانورامي لأربع طبقات متّصلة بلا أي فراغ أبيض وبلا أي تداخل لمناطق اللمس:
-    // - الطبقة العلوية (واحة القرآن): لمس 0..116dp، موجة سفلية تمتد إلى 132dp
-    // - الطبقة الوسطى (القراءة + الرياضيات): 116..280dp (ارتفاع DualOasisEdgeToEdgeBanner = 164dp)
-    // - الطبقة الثالثة (واحة الإنكليزية الذكية): موجة علوية تبدأ عند 268dp، ولمس ومحتوى مستقل من 280..388dp
-    // - الطبقة السفلية (ساحة أبطال الصف): موجة علوية تبدأ عند 376dp، ولمس ومحتوى مستقل من 388..486dp
-    val bottomBannerTopOffset = 116.dp
+    val showQuran = oasesConfig.quranOasisEnabled
+    val showReading = oasesConfig.readingOasisEnabled
+    val showMath = oasesConfig.mathOasisEnabled
+    val showDual = showReading || showMath
+    val showEnglish = oasesConfig.englishOasisEnabled
+
+    // حساب الإزاحات العمودية ديناميكياً حسب الواحات المفعّلة في المدرسة بدون أي فراغات أو تداخل
     val quranWaveCanvasHeight = 132.dp
     val quranTouchHeight = 116.dp
     val dualBannerHeight = 164.dp
-    val englishWaveTopOffset = bottomBannerTopOffset + dualBannerHeight - 12.dp // 268.dp
-    val englishTouchTopOffset = bottomBannerTopOffset + dualBannerHeight // 280.dp
     val englishContentHeight = 108.dp
-    val englishCanvasHeight = englishContentHeight + 16.dp // 124.dp (extends softly behind champions wave)
-    val championsWaveTopOffset = englishTouchTopOffset + englishContentHeight - 12.dp // 376.dp
-    val championsTouchTopOffset = englishTouchTopOffset + englishContentHeight // 388.dp
+    val englishCanvasHeight = englishContentHeight + 16.dp
     val championsContentHeight = 98.dp
-    val championsCanvasHeight = championsContentHeight + 12.dp // 110.dp
+    val championsCanvasHeight = championsContentHeight + 12.dp
+
+    var cursorY = 0.dp
+    if (showQuran) {
+        cursorY += quranTouchHeight
+    }
+    val bottomBannerTopOffset = cursorY
+    if (showDual) {
+        cursorY += dualBannerHeight
+    }
+    val hasLayerAboveEnglish = showQuran || showDual
+    val englishWaveTopOffset = if (hasLayerAboveEnglish) (cursorY - 12.dp).coerceAtLeast(0.dp) else 0.dp
+    val englishTouchTopOffset = cursorY
+    if (showEnglish) {
+        cursorY += englishContentHeight
+    }
+    val championsWaveTopOffset = (cursorY - 12.dp).coerceAtLeast(0.dp)
+    val championsTouchTopOffset = cursorY
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         ProvideTextStyle(
@@ -249,18 +268,23 @@ fun TripleOasisPanoramicEdgeToEdgeBanner(
                     .fillMaxWidth()
                     .testTag("triple_oasis_panoramic_banner")
             ) {
-                // 1) الطبقة الوسطى المتّصلة: واحة القراءة الذكية يميناً + واحة الرياضيات الذكية يساراً
-                DualOasisEdgeToEdgeBanner(
-                    schoolCode = effectiveSchool,
-                    studentId = effectiveStudent,
-                    onOpenReadingOasis = onOpenReadingOasis,
-                    onOpenMathOasis = onOpenMathOasis,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = bottomBannerTopOffset)
-                )
+                // 1) الطبقة الوسطى المتّصلة: واحة القراءة الذكية و/أو واحة الرياضيات الذكية (تتمدّد تلقائياً عند إيقاف إحداهما)
+                if (showDual) {
+                    DualOasisEdgeToEdgeBanner(
+                        schoolCode = effectiveSchool,
+                        studentId = effectiveStudent,
+                        onOpenReadingOasis = onOpenReadingOasis,
+                        onOpenMathOasis = onOpenMathOasis,
+                        showReading = showReading,
+                        showMath = showMath,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = bottomBannerTopOffset)
+                    )
+                }
 
-                // 2) الخلفية البانورامية الـ 3D للطبقة العلوية «واحة القرآن الكريم والآداب» + التموّج الأفقي السفلي
+                // 2) الطبقة العلوية «واحة القرآن الكريم والآداب» + التموّج الأفقي السفلي
+                if (showQuran) {
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -488,7 +512,13 @@ fun TripleOasisPanoramicEdgeToEdgeBanner(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
-                                        QuranGoldenStar3DIcon(size = 12.dp)
+                                        AnimatedGoldenStar(
+                                            size = 16.dp,
+                                            starCount = quranStars,
+                                            phaseOffsetFraction = 0.0f,
+                                            showAura = false,
+                                            showTwinkleGlints = true
+                                        )
                                         Text(
                                             text = "$quranStars نجمة",
                                             fontFamily = tajawal,
@@ -525,8 +555,10 @@ fun TripleOasisPanoramicEdgeToEdgeBanner(
                         PanoramicGoldenChevronBadge()
                     }
                 }
+                } // end if (showQuran)
 
-                // 3B) الخلفية البانورامية الـ 3D للطبقة الثالثة «واحة الإنكليزية الذكية» + التموّج الأفقي العلوي الفاصل
+                // 3B) الطبقة الثالثة «واحة تعلّم الإنكليزية» + التموّج الأفقي العلوي الفاصل
+                if (showEnglish) {
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -553,30 +585,42 @@ fun TripleOasisPanoramicEdgeToEdgeBanner(
                         )
                     }
 
-                    val englishFillPath = Path().apply {
-                        moveTo(0f, waveBaseY + waveAmp * 0.25f)
-                        cubicTo(
-                            w * 0.20f, waveBaseY - waveAmp * 1.12f,
-                            w * 0.38f, waveBaseY + waveAmp * 1.05f,
-                            w * 0.54f, waveBaseY
-                        )
-                        cubicTo(
-                            w * 0.70f, waveBaseY - waveAmp * 1.05f,
-                            w * 0.85f, waveBaseY + waveAmp * 1.12f,
-                            w, waveBaseY - waveAmp * 0.22f
-                        )
-                        lineTo(w, h)
-                        lineTo(0f, h)
-                        close()
+                    val englishFillPath = if (hasLayerAboveEnglish) {
+                        Path().apply {
+                            moveTo(0f, waveBaseY + waveAmp * 0.25f)
+                            cubicTo(
+                                w * 0.20f, waveBaseY - waveAmp * 1.12f,
+                                w * 0.38f, waveBaseY + waveAmp * 1.05f,
+                                w * 0.54f, waveBaseY
+                            )
+                            cubicTo(
+                                w * 0.70f, waveBaseY - waveAmp * 1.05f,
+                                w * 0.85f, waveBaseY + waveAmp * 1.12f,
+                                w, waveBaseY - waveAmp * 0.22f
+                            )
+                            lineTo(w, h)
+                            lineTo(0f, h)
+                            close()
+                        }
+                    } else {
+                        Path().apply {
+                            moveTo(0f, 0f)
+                            lineTo(w, 0f)
+                            lineTo(w, h)
+                            lineTo(0f, h)
+                            close()
+                        }
                     }
 
-                    // ظل ناعم أعلى حافة التموّج يبرز العمق ثلاثي الأبعاد مع القراءة والرياضيات
-                    val upperShadowPath = buildEnglishTopWave(verticalShift = -2.2.dp.toPx())
-                    drawPath(
-                        path = upperShadowPath,
-                        color = Color(0xFF150E3B).copy(alpha = if (isDarkMode) 0.42f else 0.20f),
-                        style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
-                    )
+                    // ظل ناعم أعلى حافة التموّج فقط عند وجود طبقة فوقها
+                    if (hasLayerAboveEnglish) {
+                        val upperShadowPath = buildEnglishTopWave(verticalShift = -2.2.dp.toPx())
+                        drawPath(
+                            path = upperShadowPath,
+                            color = Color(0xFF150E3B).copy(alpha = if (isDarkMode) 0.42f else 0.20f),
+                            style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                    }
 
                     // خلفية متدرّجة نيلية-بنفسجية ملكية مميّزة لهوية «واحة الإنكليزية الذكية»
                     drawPath(
@@ -652,26 +696,28 @@ fun TripleOasisPanoramicEdgeToEdgeBanner(
                     drawPanoramicFivePointStar(Offset(w * 0.34f, h * 0.28f), 7.dp.toPx(), Color(0xFFFFD166).copy(alpha = 0.14f))
                     drawPanoramicFivePointStar(Offset(w * 0.60f, h * 0.72f), 6.5.dp.toPx(), Color(0xFF5CEEE1).copy(alpha = 0.14f))
 
-                    // خط التموّج الفيروزي-الذهبي المضيء الفاصل بين القراءة/الرياضيات وواحة الإنكليزية
-                    val waveBorderPath = buildEnglishTopWave(verticalShift = 0f)
-                    drawPath(
-                        path = waveBorderPath,
-                        color = Color(0xFF20C5B7).copy(alpha = 0.26f),
-                        style = Stroke(width = 4.6.dp.toPx(), cap = StrokeCap.Round)
-                    )
-                    drawPath(
-                        path = waveBorderPath,
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(
-                                Color(0xFF20C5B7).copy(alpha = 0.80f),
-                                Color(0xFFFFD166).copy(alpha = 0.92f),
-                                Color(0xFFFFFDF6).copy(alpha = 0.88f),
-                                Color(0xFF20C5B7).copy(alpha = 0.88f),
-                                Color(0xFFFFD166).copy(alpha = 0.80f)
-                            )
-                        ),
-                        style = Stroke(width = 1.7.dp.toPx(), cap = StrokeCap.Round)
-                    )
+                    // خط التموّج الفيروزي-الذهبي المضيء فقط عند وجود طبقة فوق واحة الإنكليزية
+                    if (hasLayerAboveEnglish) {
+                        val waveBorderPath = buildEnglishTopWave(verticalShift = 0f)
+                        drawPath(
+                            path = waveBorderPath,
+                            color = Color(0xFF20C5B7).copy(alpha = 0.26f),
+                            style = Stroke(width = 4.6.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                        drawPath(
+                            path = waveBorderPath,
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color(0xFF20C5B7).copy(alpha = 0.80f),
+                                    Color(0xFFFFD166).copy(alpha = 0.92f),
+                                    Color(0xFFFFFDF6).copy(alpha = 0.88f),
+                                    Color(0xFF20C5B7).copy(alpha = 0.88f),
+                                    Color(0xFFFFD166).copy(alpha = 0.80f)
+                                )
+                            ),
+                            style = Stroke(width = 1.7.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                    }
                 }
 
                 // 3C) طبقة التفاعل والمحتوى المستقلة لـ «واحة الإنكليزية الذكية» (280..388dp — صفر تداخل)
@@ -797,7 +843,13 @@ fun TripleOasisPanoramicEdgeToEdgeBanner(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
-                                        QuranGoldenStar3DIcon(size = 12.dp)
+                                        AnimatedGoldenStar(
+                                            size = 16.dp,
+                                            starCount = englishStars,
+                                            phaseOffsetFraction = 0.72f,
+                                            showAura = false,
+                                            showTwinkleGlints = true
+                                        )
                                         Text(
                                             text = "$englishStars نجمة",
                                             fontFamily = tajawal,
@@ -835,8 +887,9 @@ fun TripleOasisPanoramicEdgeToEdgeBanner(
                         PanoramicGoldenChevronBadge()
                     }
                 }
+                } // end if (showEnglish)
 
-                // 4) الخلفية البانورامية الـ 3D للطبقة السفلية «ساحة أبطال الصف» + التموّج الأفقي العلوي الفاصل
+                // 4) الطبقة السفلية «ساحة أبطال الصف» + التموّج الأفقي العلوي الفاصل
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -999,10 +1052,13 @@ fun TripleOasisPanoramicEdgeToEdgeBanner(
                             interactionSource = championsInteraction,
                             indication = null,
                             role = Role.Button,
-                            onClick = onOpenLeaderboard
+                            onClick = {
+                                championsStarTapTick++
+                                onOpenLeaderboard()
+                            }
                         )
                         .semantics {
-                            contentDescription = "ساحة أبطال الصف، مجموع نجومك الموحّد ${unifiedSummary.totalPlatformStars} نجمة، اضغط لاستعراض الصدارة"
+                            contentDescription = "ساحة أبطال الصف، مجموع النجوم $filteredTotalStars نجمة، اضغط لاستعراض الصدارة"
                         }
                         .testTag("student_home_class_champions_strip"),
                     contentAlignment = Alignment.Center
@@ -1062,48 +1118,27 @@ fun TripleOasisPanoramicEdgeToEdgeBanner(
                             )
                         }
 
-                        // في الوسط: العنوان + شارة اللقب + السطر الفرعي التشجيعي
+                        // في الوسط: العنوان الصافي بدون كبسولة إضافية + السطر الفرعي التشجيعي
                         Column(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = "ساحة أبطال الصف",
-                                    fontFamily = tajawal,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 15.5.sp,
-                                    color = Color(0xFFFFFDF6),
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = Color(0xFFFDE68A).copy(alpha = 0.22f),
-                                    border = BorderStroke(0.8.dp, Color(0xFFFDE68A).copy(alpha = 0.65f))
-                                ) {
-                                    Text(
-                                        text = heroRankInfo.title,
-                                        fontFamily = tajawal,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 9.5.sp,
-                                        color = Color(0xFFFEF08A),
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.5.dp)
-                                    )
-                                }
-                            }
+                            Text(
+                                text = "ساحة أبطال الصف",
+                                fontFamily = tajawal,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 16.sp,
+                                color = Color(0xFFFFFDF6),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
 
                             Text(
                                 text = "مركزك الحالي في الصف • اضغط لاستعراض الصدارة",
                                 fontFamily = tajawal,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
+                                fontSize = 11.2.sp,
                                 lineHeight = 15.sp,
                                 color = Color(0xFFE0F2FE),
                                 maxLines = 2,
@@ -1111,7 +1146,7 @@ fun TripleOasisPanoramicEdgeToEdgeBanner(
                             )
                         }
 
-                        // يساراً (End في RTL): شارة النجوم الذهبية الموحّدة مع كأس 3D مصغّر + سهم انتقال
+                        // يساراً (End في RTL): شارة مجموع النجوم مع النجمة الذهبية التفاعلية المتلألئة + سهم انتقال
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1123,30 +1158,37 @@ fun TripleOasisPanoramicEdgeToEdgeBanner(
                                 border = BorderStroke(1.3.dp, Color(0xFFF59E0B))
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(1.dp)
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        PanoramicMini3DTrophyCanvas(modifier = Modifier.size(16.dp))
+                                        AnimatedGoldenStar(
+                                            size = 24.dp,
+                                            starCount = filteredTotalStars,
+                                            triggerKey = championsStarTapTick,
+                                            phaseOffsetFraction = 0.36f,
+                                            showAura = true,
+                                            showTwinkleGlints = true
+                                        )
                                         Text(
-                                            text = "${unifiedSummary.totalPlatformStars}",
+                                            text = "$filteredTotalStars",
                                             fontFamily = tajawal,
                                             fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 14.sp,
+                                            fontSize = 15.sp,
                                             color = Color(0xFF78350F),
                                             maxLines = 1,
                                             softWrap = false
                                         )
                                     }
                                     Text(
-                                        text = "نجمة موحّدة",
+                                        text = "مجموع النجوم",
                                         fontFamily = tajawal,
                                         fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 9.sp,
+                                        fontSize = 9.5.sp,
                                         color = Color(0xFFB45309),
                                         maxLines = 1,
                                         softWrap = false

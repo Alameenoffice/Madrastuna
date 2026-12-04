@@ -3346,6 +3346,14 @@ fun SettingsScreen(
                 }
             }
 
+            com.example.ui.components.SchoolOasesControlCard(
+                oasesConfig = schoolConfig.oasesConfig,
+                isDarkMode = isDarkMode,
+                onToggleOasis = { oasisType, enabled ->
+                    viewModel.updateSchoolOasisEnabled(oasisType, enabled)
+                }
+            )
+
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),

@@ -72,6 +72,7 @@ fun ReadingOasisScreen(
     excludedStaffIds: Set<String> = emptySet(),
     excludedStaffNames: Set<String> = emptySet(),
     startDirectlyInLeaderboard: Boolean = false,
+    oasesConfig: com.example.model.SchoolOasesConfig = com.example.model.SchoolOasesConfig(),
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
@@ -304,6 +305,7 @@ fun ReadingOasisScreen(
                             validStudentIds = validStudentIds,
                             excludedStaffIds = excludedStaffIds,
                             excludedStaffNames = excludedStaffNames,
+                            oasesConfig = oasesConfig,
                             onOpenAvatarPicker = {
                                 if (isStudentParticipant) {
                                     engine.playTapPop()

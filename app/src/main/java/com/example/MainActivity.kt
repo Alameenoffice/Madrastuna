@@ -1192,6 +1192,28 @@ fun AuthenticatedMainPlatform(
         }
     }
 
+    // إغلاق تلقائي لأي واحة يتم إيقافها لحظياً من لوحة مدير المدرسة دون حذف تقدّم الطالب
+    LaunchedEffect(schoolConfig.oasesConfig) {
+        val oases = schoolConfig.oasesConfig
+        if (showReadingOasisOverlay) {
+            if (readingOasisStartInLeaderboard && !oases.anyEnabled) {
+                showReadingOasisOverlay = false
+                readingOasisStartInLeaderboard = false
+            } else if (!readingOasisStartInLeaderboard && !oases.readingOasisEnabled) {
+                showReadingOasisOverlay = false
+            }
+        }
+        if (showMathOasisOverlay && !oases.mathOasisEnabled) {
+            showMathOasisOverlay = false
+        }
+        if (showQuranOasisOverlay && !oases.quranOasisEnabled) {
+            showQuranOasisOverlay = false
+        }
+        if (showEnglishOasisOverlay && !oases.englishOasisEnabled) {
+            showEnglishOasisOverlay = false
+        }
+    }
+
     val unreadCount = remember(notifications) { notifications.count { !it.isRead } }
 
     // BackHandler to return to Dashboard from any secondary section
@@ -1317,6 +1339,7 @@ fun AuthenticatedMainPlatform(
             excludedStaffIds = readingExcludedStaffIds,
             excludedStaffNames = readingExcludedStaffNames,
             startDirectlyInLeaderboard = readingOasisStartInLeaderboard,
+            oasesConfig = schoolConfig.oasesConfig,
             onClose = {
                 showReadingOasisOverlay = false
                 readingOasisStartInLeaderboard = false
@@ -1436,8 +1459,12 @@ fun AuthenticatedMainPlatform(
             isStudentSubscribedToTransport = isStudentSubscribedToTransport,
             isSmartHubPinned = userInterfacePreferences.isSmartHubDefault,
             onOpenReadingOasis = {
-                readingOasisStartInLeaderboard = false
-                showReadingOasisOverlay = true
+                if (schoolConfig.oasesConfig.readingOasisEnabled) {
+                    readingOasisStartInLeaderboard = false
+                    showReadingOasisOverlay = true
+                } else {
+                    viewModel.showToastAlert("واحة القراءة الذكية موقوفة حالياً في مدرستك", isSuccess = false)
+                }
             },
             onNavigateSection = { targetSection ->
                 viewModel.markWelcomeHubSeenAndNavigate {
@@ -1756,55 +1783,63 @@ fun AuthenticatedMainPlatform(
                                                 }
                                             )
                                         }
-                                        LuxuryDrawerMenuItem(
-                                            title = "واحة القراءة الذكية",
-                                            subtitle = "تعلّم القراءة والكتابة بالصوت والصورة (الطريقة المقطعية)",
-                                            icon = Icons.Filled.MenuBook,
-                                            selected = showReadingOasisOverlay,
-                                            isDarkMode = isDarkMode,
-                                            testTag = "drawer_reading_oasis_button",
-                                            onClick = {
-                                                coroutineScope.launch { drawerState.close() }
-                                                readingOasisStartInLeaderboard = false
-                                                showReadingOasisOverlay = true
-                                            }
-                                        )
-                                        LuxuryDrawerMenuItem(
-                                            title = "واحة الرياضيات الذكية",
-                                            subtitle = "خريطة الجزر التفاعلية للأرقام والحساب والألغاز",
-                                            icon = Icons.Rounded.Calculate,
-                                            selected = showMathOasisOverlay,
-                                            isDarkMode = isDarkMode,
-                                            testTag = "drawer_math_oasis_button",
-                                            onClick = {
-                                                coroutineScope.launch { drawerState.close() }
-                                                showMathOasisOverlay = true
-                                            }
-                                        )
-                                        LuxuryDrawerMenuItem(
-                                            title = "واحة القرآن الكريم والآداب",
-                                            subtitle = "المصحف المعلّم، الأدعية اليومية، والأخلاق الجميلة",
-                                            icon = Icons.Filled.AutoStories,
-                                            selected = showQuranOasisOverlay,
-                                            isDarkMode = isDarkMode,
-                                            testTag = "drawer_quran_oasis_button",
-                                            onClick = {
-                                                coroutineScope.launch { drawerState.close() }
-                                                showQuranOasisOverlay = true
-                                            }
-                                        )
-                                        LuxuryDrawerMenuItem(
-                                            title = "واحة تعلّم الإنكليزية",
-                                            subtitle = "مختبر الحروف، ساحة الألعاب التفاعلية، الكلمات، وبِيبو",
-                                            icon = Icons.Filled.Translate,
-                                            selected = showEnglishOasisOverlay,
-                                            isDarkMode = isDarkMode,
-                                            testTag = "drawer_english_oasis_button",
-                                            onClick = {
-                                                coroutineScope.launch { drawerState.close() }
-                                                showEnglishOasisOverlay = true
-                                            }
-                                        )
+                                        if (schoolConfig.oasesConfig.readingOasisEnabled) {
+                                            LuxuryDrawerMenuItem(
+                                                title = "واحة القراءة الذكية",
+                                                subtitle = "تعلّم القراءة والكتابة بالصوت والصورة (الطريقة المقطعية)",
+                                                icon = Icons.Filled.MenuBook,
+                                                selected = showReadingOasisOverlay,
+                                                isDarkMode = isDarkMode,
+                                                testTag = "drawer_reading_oasis_button",
+                                                onClick = {
+                                                    coroutineScope.launch { drawerState.close() }
+                                                    readingOasisStartInLeaderboard = false
+                                                    showReadingOasisOverlay = true
+                                                }
+                                            )
+                                        }
+                                        if (schoolConfig.oasesConfig.mathOasisEnabled) {
+                                            LuxuryDrawerMenuItem(
+                                                title = "واحة الرياضيات الذكية",
+                                                subtitle = "خريطة الجزر التفاعلية للأرقام والحساب والألغاز",
+                                                icon = Icons.Rounded.Calculate,
+                                                selected = showMathOasisOverlay,
+                                                isDarkMode = isDarkMode,
+                                                testTag = "drawer_math_oasis_button",
+                                                onClick = {
+                                                    coroutineScope.launch { drawerState.close() }
+                                                    showMathOasisOverlay = true
+                                                }
+                                            )
+                                        }
+                                        if (schoolConfig.oasesConfig.quranOasisEnabled) {
+                                            LuxuryDrawerMenuItem(
+                                                title = "واحة القرآن الكريم والآداب",
+                                                subtitle = "المصحف المعلّم، الأدعية اليومية، والأخلاق الجميلة",
+                                                icon = Icons.Filled.AutoStories,
+                                                selected = showQuranOasisOverlay,
+                                                isDarkMode = isDarkMode,
+                                                testTag = "drawer_quran_oasis_button",
+                                                onClick = {
+                                                    coroutineScope.launch { drawerState.close() }
+                                                    showQuranOasisOverlay = true
+                                                }
+                                            )
+                                        }
+                                        if (schoolConfig.oasesConfig.englishOasisEnabled) {
+                                            LuxuryDrawerMenuItem(
+                                                title = "واحة تعلّم الإنكليزية",
+                                                subtitle = "مختبر الحروف، ساحة الألعاب التفاعلية، الكلمات، وبِيبو",
+                                                icon = Icons.Filled.Translate,
+                                                selected = showEnglishOasisOverlay,
+                                                isDarkMode = isDarkMode,
+                                                testTag = "drawer_english_oasis_button",
+                                                onClick = {
+                                                    coroutineScope.launch { drawerState.close() }
+                                                    showEnglishOasisOverlay = true
+                                                }
+                                            )
+                                        }
                                         LuxuryDrawerMenuItem(
                                             title = "طلبات الإجازة الإلكترونية",
                                             subtitle = if (pendingLeaveRequestsCount > 0) {
@@ -2695,21 +2730,31 @@ fun AuthenticatedMainPlatform(
                                     viewModel.markAllNotificationsRead()
                                 },
                                 onOpenReadingOasis = {
-                                    readingOasisStartInLeaderboard = false
-                                    showReadingOasisOverlay = true
+                                    if (schoolConfig.oasesConfig.readingOasisEnabled) {
+                                        readingOasisStartInLeaderboard = false
+                                        showReadingOasisOverlay = true
+                                    }
                                 },
                                 onOpenMathOasis = {
-                                    showMathOasisOverlay = true
+                                    if (schoolConfig.oasesConfig.mathOasisEnabled) {
+                                        showMathOasisOverlay = true
+                                    }
                                 },
                                 onOpenQuranOasis = {
-                                    showQuranOasisOverlay = true
+                                    if (schoolConfig.oasesConfig.quranOasisEnabled) {
+                                        showQuranOasisOverlay = true
+                                    }
                                 },
                                 onOpenEnglishOasis = {
-                                    showEnglishOasisOverlay = true
+                                    if (schoolConfig.oasesConfig.englishOasisEnabled) {
+                                        showEnglishOasisOverlay = true
+                                    }
                                 },
                                 onOpenLeaderboard = {
-                                    readingOasisStartInLeaderboard = true
-                                    showReadingOasisOverlay = true
+                                    if (schoolConfig.oasesConfig.anyEnabled) {
+                                        readingOasisStartInLeaderboard = true
+                                        showReadingOasisOverlay = true
+                                    }
                                 },
                                 onJoinLiveAudioRoom = { room ->
                                     enterLiveAudioRoomGuarded(room)

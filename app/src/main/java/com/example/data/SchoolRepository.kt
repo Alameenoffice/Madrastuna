@@ -208,6 +208,13 @@ class SchoolRepository(context: Context) {
                 loadHolidaysConfig(resolvedSchoolId)
             }
 
+            val oasesObj = obj.optJSONObject("oasesConfig") ?: featObj?.optJSONObject("oasesConfig")
+            val parsedOasesConfig = when {
+                oasesObj != null -> parseOasesConfigObject(oasesObj)
+                featObj != null && hasAnyOasisKey(featObj) -> parseOasesConfigObject(featObj)
+                else -> loadOasesConfig(resolvedSchoolId)
+            }
+
             val embeddedRatingsArr = obj.optJSONArray("teacherRatings")
             if (embeddedRatingsArr != null && embeddedRatingsArr.length() > 0 && resolvedSchoolId.isNotBlank()) {
                 mergeEmbeddedTeacherRatingsIntoLocalCache(embeddedRatingsArr.toString(), resolvedSchoolId)
@@ -235,6 +242,7 @@ class SchoolRepository(context: Context) {
                 },
                 subscriptionExpiryDate = obj.optString("subscriptionExpiryDate", "2027-10-29").ifBlank { "2027-10-29" },
                 featureSettings = parsedFeatures,
+                oasesConfig = parsedOasesConfig,
                 urgentAlert = parsedUrgentAlert,
                 holidaysConfig = parsedHolidaysConfig,
                 isCanteenWalletEnabled = obj.optBoolean("isCanteenWalletEnabled", parsedFeatures.canteenWalletEnabled),
@@ -451,13 +459,18 @@ class SchoolRepository(context: Context) {
         saveSchoolConfig(currentCfg.copy(schoolId = sid, holidaysConfig = stamped))
     }
 
-    fun saveSchoolConfig(config: SchoolConfig) {
-        val sid = config.schoolId.ifBlank { getActiveSchoolId() }.ifBlank {
-            generateUniqueThreeDigitSchoolCode()
+    private fun buildSchoolConfigJsonPayloads(
+        config: SchoolConfig,
+        sid: String
+    ): Pair<JSONObject, JSONObject> {
+        val oasesJson = oasesConfigToJsonObject(config.oasesConfig)
+        val featJson = featureSettingsToJsonObject(config.featureSettings).apply {
+            put("oasesConfig", oasesJson)
+            put("quranOasisEnabled", config.oasesConfig.quranOasisEnabled)
+            put("readingOasisEnabled", config.oasesConfig.readingOasisEnabled)
+            put("mathOasisEnabled", config.oasesConfig.mathOasisEnabled)
+            put("englishOasisEnabled", config.oasesConfig.englishOasisEnabled)
         }
-        setActiveSchoolId(sid)
-
-        val featJson = featureSettingsToJsonObject(config.featureSettings)
         val urgentAlertJson = urgentSchoolAlertToJsonObject(config.urgentAlert, sid)
         val holidaysJson = holidaysConfigToJsonObject(config.holidaysConfig, sid)
         val currentRatingsArr = teacherRatingsToJsonArray(loadTeacherRatingsDirectOnly(sid), sid)
@@ -481,6 +494,7 @@ class SchoolRepository(context: Context) {
             put("subscriptionExpiryDate", config.subscriptionExpiryDate.ifBlank { "2027-10-29" })
             put("featureSettings", featJson)
             put("enabledFeatures", featJson)
+            put("oasesConfig", oasesJson)
             put("urgentAlert", urgentAlertJson)
             put("holidaysConfig", holidaysJson)
             put("teacherRatings", currentRatingsArr)
@@ -531,6 +545,20 @@ class SchoolRepository(context: Context) {
             }
             put("registeredBusRoutes", routesJsonArr)
         }
+        return obj to featJson
+    }
+
+    fun saveSchoolConfig(config: SchoolConfig) {
+        val sid = config.schoolId.ifBlank { getActiveSchoolId() }.ifBlank {
+            generateUniqueThreeDigitSchoolCode()
+        }
+        setActiveSchoolId(sid)
+
+        val (obj, featJson) = buildSchoolConfigJsonPayloads(config, sid)
+        val urgentAlertJson = obj.optJSONObject("urgentAlert") ?: urgentSchoolAlertToJsonObject(config.urgentAlert, sid)
+        val holidaysJson = obj.optJSONObject("holidaysConfig") ?: holidaysConfigToJsonObject(config.holidaysConfig, sid)
+        val oasesStr = oasesConfigToJsonObject(config.oasesConfig).toString()
+
         val jsonStr = obj.toString()
         val featStr = featJson.toString()
         val urgentStr = urgentAlertJson.toString()
@@ -540,6 +568,7 @@ class SchoolRepository(context: Context) {
             .putString(scopedKey(sid, FirebaseConfigConstants.COL_FEATURE_SETTINGS), featStr)
             .putString(scopedKey(sid, FirebaseConfigConstants.COL_URGENT_ALERT), urgentStr)
             .putString(scopedKey(sid, FirebaseConfigConstants.COL_HOLIDAYS), holStr)
+            .putString(scopedKey(sid, "oases_config"), oasesStr)
             .apply()
         FirebaseCloudSync.pushSubCollectionAsync(sid, FirebaseConfigConstants.COL_SETTINGS, jsonStr)
         FirebaseCloudSync.pushSubCollectionAsync(sid, FirebaseConfigConstants.COL_FEATURE_SETTINGS, featStr)
@@ -549,6 +578,92 @@ class SchoolRepository(context: Context) {
         if (config.subjectConfigs.isNotEmpty()) {
             saveSubjectConfigs(config.subjectConfigs, sid)
         }
+    }
+
+    /**
+     * حفظ إعدادات الواحات التعليمية للمدرسة ومزامنتها فوراً مع السحابة مع انتظار النتيجة الفعلية،
+     * لضمان التراجع عن التبديل وإشعار المدير عند فشل الحفظ أو انقطاع الاتصال.
+     */
+    suspend fun saveSchoolOasesConfigAwait(config: SchoolConfig): Boolean {
+        val sid = config.schoolId.ifBlank { getActiveSchoolId() }
+        if (sid.isBlank()) return false
+        setActiveSchoolId(sid)
+
+        val (obj, featJson) = buildSchoolConfigJsonPayloads(config, sid)
+        val jsonStr = obj.toString()
+        val featStr = featJson.toString()
+        val oasesStr = oasesConfigToJsonObject(config.oasesConfig).toString()
+
+        val settingsOk = FirebaseCloudSync.pushSubCollectionAwait(
+            schoolId = sid,
+            subCollection = FirebaseConfigConstants.COL_SETTINGS,
+            jsonPayload = jsonStr
+        )
+        val featureOk = FirebaseCloudSync.pushSubCollectionAwait(
+            schoolId = sid,
+            subCollection = FirebaseConfigConstants.COL_FEATURE_SETTINGS,
+            jsonPayload = featStr
+        )
+        if (settingsOk || featureOk) {
+            prefs.edit()
+                .putString(scopedKey(sid, FirebaseConfigConstants.COL_SETTINGS), jsonStr)
+                .putString(scopedKey(sid, FirebaseConfigConstants.COL_FEATURE_SETTINGS), featStr)
+                .putString(scopedKey(sid, "oases_config"), oasesStr)
+                .apply()
+            return true
+        }
+        return false
+    }
+
+    fun loadOasesConfig(schoolId: String = getActiveSchoolId()): SchoolOasesConfig {
+        val sid = schoolId.ifBlank { getActiveSchoolId() }
+        if (sid.isBlank()) return SchoolOasesConfig()
+        val raw = prefs.getString(scopedKey(sid, "oases_config"), null)
+            ?: return SchoolOasesConfig()
+        return try {
+            parseOasesConfigObject(JSONObject(raw))
+        } catch (_: Exception) {
+            SchoolOasesConfig()
+        }
+    }
+
+    fun parseOasesConfigFromFeatureSettingsJson(raw: String): SchoolOasesConfig? {
+        return try {
+            val obj = JSONObject(raw)
+            val nested = obj.optJSONObject("oasesConfig")
+            when {
+                nested != null -> parseOasesConfigObject(nested)
+                hasAnyOasisKey(obj) -> parseOasesConfigObject(obj)
+                else -> null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun hasAnyOasisKey(obj: JSONObject): Boolean {
+        return obj.has("quranOasisEnabled") ||
+            obj.has("readingOasisEnabled") ||
+            obj.has("mathOasisEnabled") ||
+            obj.has("englishOasisEnabled")
+    }
+
+    private fun oasesConfigToJsonObject(c: SchoolOasesConfig): JSONObject {
+        return JSONObject().apply {
+            put("quranOasisEnabled", c.quranOasisEnabled)
+            put("readingOasisEnabled", c.readingOasisEnabled)
+            put("mathOasisEnabled", c.mathOasisEnabled)
+            put("englishOasisEnabled", c.englishOasisEnabled)
+        }
+    }
+
+    private fun parseOasesConfigObject(obj: JSONObject): SchoolOasesConfig {
+        return SchoolOasesConfig(
+            quranOasisEnabled = obj.optBoolean("quranOasisEnabled", true),
+            readingOasisEnabled = obj.optBoolean("readingOasisEnabled", true),
+            mathOasisEnabled = obj.optBoolean("mathOasisEnabled", true),
+            englishOasisEnabled = obj.optBoolean("englishOasisEnabled", true)
+        )
     }
 
     fun saveFeatureSettings(settings: SchoolFeatureSettings, schoolId: String = getActiveSchoolId()) {

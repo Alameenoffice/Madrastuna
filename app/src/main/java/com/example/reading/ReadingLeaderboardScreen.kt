@@ -89,6 +89,7 @@ fun ReadingLeaderboardScreen(
     validStudentIds: Set<String> = emptySet(),
     excludedStaffIds: Set<String> = emptySet(),
     excludedStaffNames: Set<String> = emptySet(),
+    oasesConfig: com.example.model.SchoolOasesConfig = com.example.model.SchoolOasesConfig(),
     onOpenAvatarPicker: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -157,7 +158,7 @@ fun ReadingLeaderboardScreen(
         }
     }
 
-    // تحديث فوري لشخصية الطالب ومجموع نجومه الموحّد (القراءة + الرياضيات + القرآن + الإنكليزية)
+    // تحديث فوري لشخصية الطالب ومجموع نجومه المحسوب من الواحات المفعّلة في المدرسة فقط (دون حذف نجوم أي واحة موقوفة)
     val displayedEntries = remember(
         uiState,
         progress.avatarId,
@@ -168,44 +169,58 @@ fun ReadingLeaderboardScreen(
         selectedGrade,
         defaultGrade,
         isStudentParticipant,
-        currentStudentId
+        currentStudentId,
+        oasesConfig
     ) {
         val ready = uiState as? LeaderboardUiState.Ready ?: return@remember emptyList()
-        if (!isStudentParticipant || selectedGrade != defaultGrade) {
-            ready.entries
-        } else {
-            val updated = ready.entries.map { entry ->
-                if (entry.studentId == currentStudentId) {
-                    val mergedReading = maxOf(entry.readingStars, adjustedLocalReadingStars)
-                    val mergedMath = maxOf(entry.mathStars, localMathStars)
-                    val mergedQuran = maxOf(entry.quranStars, localQuranStars)
-                    val mergedEnglish = maxOf(entry.englishStars, localEnglishStars)
-                    val mergedStars = mergedReading + mergedMath + mergedQuran + mergedEnglish
-                    val rankInfo = resolveReadingHeroTitle(mergedStars)
-                    entry.copy(
-                        avatarId = progress.avatarId,
-                        totalStars = mergedStars,
-                        readingStars = mergedReading,
-                        mathStars = mergedMath,
-                        quranStars = mergedQuran,
-                        englishStars = mergedEnglish,
-                        completedLessons = maxOf(entry.completedLessons, progress.completedLessonsCount),
-                        level = rankInfo.level,
-                        heroTitle = rankInfo.title,
-                        nextLevelStars = rankInfo.nextLevelStars
-                    )
-                } else {
-                    entry
-                }
-            }
-            updated
-                .sortedWith(
-                    compareByDescending<ReadingLeaderboardEntry> { it.totalStars }
-                        .thenByDescending { it.completedLessons }
-                        .thenBy { it.studentName }
+        val updated = ready.entries.map { entry ->
+            if (isStudentParticipant && selectedGrade == defaultGrade && entry.studentId == currentStudentId) {
+                val mergedReading = maxOf(entry.readingStars, adjustedLocalReadingStars)
+                val mergedMath = maxOf(entry.mathStars, localMathStars)
+                val mergedQuran = maxOf(entry.quranStars, localQuranStars)
+                val mergedEnglish = maxOf(entry.englishStars, localEnglishStars)
+                val filteredStars = oasesConfig.filteredTotalStars(
+                    readingStars = mergedReading,
+                    mathStars = mergedMath,
+                    quranStars = mergedQuran,
+                    englishStars = mergedEnglish
                 )
-                .mapIndexed { idx, item -> item.copy(rank = idx + 1) }
+                val rankInfo = resolveReadingHeroTitle(filteredStars)
+                entry.copy(
+                    avatarId = progress.avatarId,
+                    totalStars = filteredStars,
+                    readingStars = mergedReading,
+                    mathStars = mergedMath,
+                    quranStars = mergedQuran,
+                    englishStars = mergedEnglish,
+                    completedLessons = maxOf(entry.completedLessons, progress.completedLessonsCount),
+                    level = rankInfo.level,
+                    heroTitle = rankInfo.title,
+                    nextLevelStars = rankInfo.nextLevelStars
+                )
+            } else {
+                val filteredStars = oasesConfig.filteredTotalStars(
+                    readingStars = entry.readingStars,
+                    mathStars = entry.mathStars,
+                    quranStars = entry.quranStars,
+                    englishStars = entry.englishStars
+                )
+                val rankInfo = resolveReadingHeroTitle(filteredStars)
+                entry.copy(
+                    totalStars = filteredStars,
+                    level = rankInfo.level,
+                    heroTitle = rankInfo.title,
+                    nextLevelStars = rankInfo.nextLevelStars
+                )
+            }
         }
+        updated
+            .sortedWith(
+                compareByDescending<ReadingLeaderboardEntry> { it.totalStars }
+                    .thenByDescending { it.completedLessons }
+                    .thenBy { it.studentName }
+            )
+            .mapIndexed { idx, item -> item.copy(rank = idx + 1) }
     }
 
     val effectiveHighlightStudentId = if (isStudentParticipant) currentStudentId else ""
@@ -346,7 +361,8 @@ fun ReadingLeaderboardScreen(
                                     first = displayedEntries.getOrNull(0),
                                     second = displayedEntries.getOrNull(1),
                                     third = displayedEntries.getOrNull(2),
-                                    currentStudentId = effectiveHighlightStudentId
+                                    currentStudentId = effectiveHighlightStudentId,
+                                    oasesConfig = oasesConfig
                                 )
                             }
 
@@ -391,7 +407,8 @@ fun ReadingLeaderboardScreen(
                                     LeaderboardStudentRowCard(
                                         entry = entry,
                                         isCurrentStudent = effectiveHighlightStudentId.isNotBlank() &&
-                                            entry.studentId == effectiveHighlightStudentId
+                                            entry.studentId == effectiveHighlightStudentId,
+                                        oasesConfig = oasesConfig
                                     )
                                 }
                             }
@@ -667,7 +684,8 @@ private fun ChampionsPodiumSection(
     first: ReadingLeaderboardEntry?,
     second: ReadingLeaderboardEntry?,
     third: ReadingLeaderboardEntry?,
-    currentStudentId: String
+    currentStudentId: String,
+    oasesConfig: com.example.model.SchoolOasesConfig = com.example.model.SchoolOasesConfig()
 ) {
     Surface(
         shape = RoundedCornerShape(28.dp),
@@ -707,6 +725,7 @@ private fun ChampionsPodiumSection(
                     avatarSize = 66.dp,
                     podiumColors = listOf(Color(0xFFF1F5F9), Color(0xFFCBD5E1), Color(0xFF94A3B8)),
                     badgeBg = Color(0xFF64748B),
+                    oasesConfig = oasesConfig,
                     modifier = Modifier.weight(1f)
                 )
 
@@ -720,6 +739,7 @@ private fun ChampionsPodiumSection(
                     podiumColors = listOf(Color(0xFFFFF7B2), ReadingColors.SunYellow, Color(0xFFD97706)),
                     badgeBg = Color(0xFFB45309),
                     isChampion = true,
+                    oasesConfig = oasesConfig,
                     modifier = Modifier.weight(1.15f)
                 )
 
@@ -732,6 +752,7 @@ private fun ChampionsPodiumSection(
                     avatarSize = 62.dp,
                     podiumColors = listOf(Color(0xFFFED7AA), Color(0xFFEA580C), Color(0xFF9A3412)),
                     badgeBg = Color(0xFF9A3412),
+                    oasesConfig = oasesConfig,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -749,6 +770,7 @@ private fun PodiumColumnSlot(
     podiumColors: List<Color>,
     badgeBg: Color,
     isChampion: Boolean = false,
+    oasesConfig: com.example.model.SchoolOasesConfig = com.example.model.SchoolOasesConfig(),
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -816,6 +838,7 @@ private fun PodiumColumnSlot(
                 mathStars = entry.mathStars,
                 quranStars = entry.quranStars,
                 englishStars = entry.englishStars,
+                oasesConfig = oasesConfig,
                 centered = true,
                 compact = true
             )
@@ -912,7 +935,8 @@ private fun PodiumColumnSlot(
 @Composable
 private fun LeaderboardStudentRowCard(
     entry: ReadingLeaderboardEntry,
-    isCurrentStudent: Boolean
+    isCurrentStudent: Boolean,
+    oasesConfig: com.example.model.SchoolOasesConfig = com.example.model.SchoolOasesConfig()
 ) {
     val rankInfo = resolveReadingHeroTitle(entry.totalStars)
     val levelProgress = if (rankInfo.nextLevelStars == null) {
@@ -1025,6 +1049,7 @@ private fun LeaderboardStudentRowCard(
                     mathStars = entry.mathStars,
                     quranStars = entry.quranStars,
                     englishStars = entry.englishStars,
+                    oasesConfig = oasesConfig,
                     centered = false,
                     compact = false
                 )
@@ -1320,6 +1345,7 @@ private fun OasisThreeStarsBreakdown(
     mathStars: Int,
     quranStars: Int,
     englishStars: Int = 0,
+    oasesConfig: com.example.model.SchoolOasesConfig = com.example.model.SchoolOasesConfig(),
     centered: Boolean,
     compact: Boolean
 ) {
@@ -1336,42 +1362,50 @@ private fun OasisThreeStarsBreakdown(
         },
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        OasisBreakdownMiniPill(
-            label = "القراءة: $readingStars",
-            bgColor = Color(0xFFE0F2FE),
-            textColor = Color(0xFF0369A1),
-            borderColor = Color(0xFF7DD3FC),
-            fontSize = fontSize,
-            hPad = hPad,
-            vPad = vPad
-        )
-        OasisBreakdownMiniPill(
-            label = "الرياضيات: $mathStars",
-            bgColor = Color(0xFFCCFBF1),
-            textColor = Color(0xFF0F766E),
-            borderColor = Color(0xFF5EEAD4),
-            fontSize = fontSize,
-            hPad = hPad,
-            vPad = vPad
-        )
-        OasisBreakdownMiniPill(
-            label = "القرآن: $quranStars",
-            bgColor = Color(0xFFFEF3C7),
-            textColor = Color(0xFF92400E),
-            borderColor = Color(0xFFFCD34D),
-            fontSize = fontSize,
-            hPad = hPad,
-            vPad = vPad
-        )
-        OasisBreakdownMiniPill(
-            label = "الإنكليزية: $englishStars",
-            bgColor = Color(0xFFEDE9FE),
-            textColor = Color(0xFF3F2A9E),
-            borderColor = Color(0xFFC4B5FD),
-            fontSize = fontSize,
-            hPad = hPad,
-            vPad = vPad
-        )
+        if (oasesConfig.readingOasisEnabled) {
+            OasisBreakdownMiniPill(
+                label = "القراءة: $readingStars",
+                bgColor = Color(0xFFE0F2FE),
+                textColor = Color(0xFF0369A1),
+                borderColor = Color(0xFF7DD3FC),
+                fontSize = fontSize,
+                hPad = hPad,
+                vPad = vPad
+            )
+        }
+        if (oasesConfig.mathOasisEnabled) {
+            OasisBreakdownMiniPill(
+                label = "الرياضيات: $mathStars",
+                bgColor = Color(0xFFCCFBF1),
+                textColor = Color(0xFF0F766E),
+                borderColor = Color(0xFF5EEAD4),
+                fontSize = fontSize,
+                hPad = hPad,
+                vPad = vPad
+            )
+        }
+        if (oasesConfig.quranOasisEnabled) {
+            OasisBreakdownMiniPill(
+                label = "القرآن: $quranStars",
+                bgColor = Color(0xFFFEF3C7),
+                textColor = Color(0xFF92400E),
+                borderColor = Color(0xFFFCD34D),
+                fontSize = fontSize,
+                hPad = hPad,
+                vPad = vPad
+            )
+        }
+        if (oasesConfig.englishOasisEnabled) {
+            OasisBreakdownMiniPill(
+                label = "الإنكليزية: $englishStars",
+                bgColor = Color(0xFFEDE9FE),
+                textColor = Color(0xFF3F2A9E),
+                borderColor = Color(0xFFC4B5FD),
+                fontSize = fontSize,
+                hPad = hPad,
+                vPad = vPad
+            )
+        }
     }
 }
 

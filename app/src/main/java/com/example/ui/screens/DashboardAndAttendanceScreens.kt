@@ -265,6 +265,7 @@ fun DashboardScreen(
             excludedStaffIds = localExcludedStaffIds,
             excludedStaffNames = localExcludedStaffNames,
             startDirectlyInLeaderboard = showLocalLeaderboard,
+            oasesConfig = schoolConfig.oasesConfig,
             onClose = {
                 showLocalReadingOasis = false
                 showLocalLeaderboard = false
@@ -1088,60 +1089,72 @@ fun DashboardScreen(
                     )
                 }
 
-                // كتلة الواحات الثلاث البانورامية الموحّدة بعرض الشاشة الكامل (Edge-to-Edge):
-                // واحة القرآن الكريم والآداب في الأعلى بتموّج أفقي ذهبي-لؤلؤي ناعم فوق واحتي القراءة والرياضيات أسفلها
-                com.example.ui.components.TripleOasisPanoramicEdgeToEdgeBanner(
-                    schoolCode = schoolConfig.schoolId.ifBlank { "default_school" },
-                    studentId = myStudent.id,
-                    isDarkMode = isDarkMode,
-                    onOpenQuranOasis = {
-                        if (onOpenQuranOasis != null) {
-                            onOpenQuranOasis()
-                        } else {
-                            showLocalQuranOasis = true
-                        }
-                    },
-                    onOpenReadingOasis = {
-                        if (onOpenReadingOasis != null) {
-                            onOpenReadingOasis()
-                        } else {
-                            showLocalReadingOasis = true
-                        }
-                    },
-                    onOpenMathOasis = {
-                        if (onOpenMathOasis != null) {
-                            onOpenMathOasis()
-                        } else {
-                            showLocalMathOasis = true
-                        }
-                    },
-                    onOpenEnglishOasis = {
-                        if (onOpenEnglishOasis != null) {
-                            onOpenEnglishOasis()
-                        } else {
-                            showLocalEnglishOasis = true
-                        }
-                    },
-                    onOpenLeaderboard = {
-                        if (onOpenLeaderboard != null) {
-                            onOpenLeaderboard()
-                        } else {
-                            showLocalLeaderboard = true
-                        }
-                    },
-                    modifier = Modifier
-                        .padding(bottom = 10.dp)
-                        .layout { measurable, constraints ->
-                            val bleedPx = 32.dp.roundToPx()
-                            val fullW = (constraints.maxWidth + bleedPx).coerceAtLeast(constraints.minWidth)
-                            val placeable = measurable.measure(
-                                constraints.copy(minWidth = fullW, maxWidth = fullW)
-                            )
-                            layout(constraints.maxWidth, placeable.height) {
-                                placeable.place(-16.dp.roundToPx(), 0)
+                // كتلة الواحات البانورامية الموحّدة بعرض الشاشة الكامل (تتكيّف تلقائياً مع الواحات المفعّلة في المدرسة)
+                if (schoolConfig.oasesConfig.anyEnabled) {
+                    com.example.ui.components.TripleOasisPanoramicEdgeToEdgeBanner(
+                        schoolCode = schoolConfig.schoolId.ifBlank { "default_school" },
+                        studentId = myStudent.id,
+                        isDarkMode = isDarkMode,
+                        oasesConfig = schoolConfig.oasesConfig,
+                        onOpenQuranOasis = {
+                            if (schoolConfig.oasesConfig.quranOasisEnabled) {
+                                if (onOpenQuranOasis != null) {
+                                    onOpenQuranOasis()
+                                } else {
+                                    showLocalQuranOasis = true
+                                }
                             }
-                        }
-                )
+                        },
+                        onOpenReadingOasis = {
+                            if (schoolConfig.oasesConfig.readingOasisEnabled) {
+                                if (onOpenReadingOasis != null) {
+                                    onOpenReadingOasis()
+                                } else {
+                                    showLocalReadingOasis = true
+                                }
+                            }
+                        },
+                        onOpenMathOasis = {
+                            if (schoolConfig.oasesConfig.mathOasisEnabled) {
+                                if (onOpenMathOasis != null) {
+                                    onOpenMathOasis()
+                                } else {
+                                    showLocalMathOasis = true
+                                }
+                            }
+                        },
+                        onOpenEnglishOasis = {
+                            if (schoolConfig.oasesConfig.englishOasisEnabled) {
+                                if (onOpenEnglishOasis != null) {
+                                    onOpenEnglishOasis()
+                                } else {
+                                    showLocalEnglishOasis = true
+                                }
+                            }
+                        },
+                        onOpenLeaderboard = {
+                            if (schoolConfig.oasesConfig.anyEnabled) {
+                                if (onOpenLeaderboard != null) {
+                                    onOpenLeaderboard()
+                                } else {
+                                    showLocalLeaderboard = true
+                                }
+                            }
+                        },
+                        modifier = Modifier
+                            .padding(bottom = 10.dp)
+                            .layout { measurable, constraints ->
+                                val bleedPx = 32.dp.roundToPx()
+                                val fullW = (constraints.maxWidth + bleedPx).coerceAtLeast(constraints.minWidth)
+                                val placeable = measurable.measure(
+                                    constraints.copy(minWidth = fullW, maxWidth = fullW)
+                                )
+                                layout(constraints.maxWidth, placeable.height) {
+                                    placeable.place(-16.dp.roundToPx(), 0)
+                                }
+                            }
+                    )
+                }
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -1295,6 +1308,15 @@ fun DashboardScreen(
                             showSmartAdvisor = featureSettings.isAiAdvisorVisibleOnHome,
                             onOpenSmartAdvisor = { viewModel.openAiSchoolAdvisor(0) },
                             onOpenManagementCenter = { viewModel.openMinistryExecutiveSuite(0) }
+                        )
+
+                        // بطاقة إدارة الواحات التعليمية الأربع لمدير المدرسة (تفعيل/إيقاف فوري خاص بهذه المدرسة)
+                        com.example.ui.components.SchoolOasesControlCard(
+                            oasesConfig = schoolConfig.oasesConfig,
+                            isDarkMode = isDarkMode,
+                            onToggleOasis = { oasisType, enabled ->
+                                viewModel.updateSchoolOasisEnabled(oasisType, enabled)
+                            }
                         )
                     }
 

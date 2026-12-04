@@ -542,8 +542,12 @@ fun DualOasisEdgeToEdgeBanner(
     studentId: String,
     onOpenReadingOasis: () -> Unit,
     onOpenMathOasis: () -> Unit,
+    showReading: Boolean = true,
+    showMath: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    if (!showReading && !showMath) return
+
     val context = LocalContext.current
     val effectiveSchool = schoolCode.ifBlank { "default_school" }
     val effectiveStudent = studentId.ifBlank { "guest_student" }
@@ -622,232 +626,430 @@ fun DualOasisEdgeToEdgeBanner(
                     .fillMaxWidth()
                     .height(164.dp)
             ) {
-            // Full-width seamless Canvas background with smooth S-curve center divider
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val w = size.width
-                val h = size.height
-                val midX = w * 0.50f
-                val amp = (w * 0.036f).coerceIn(10.dp.toPx(), 16.dp.toPx())
+                when {
+                    showReading && showMath -> {
+                        // Full-width seamless Canvas background with smooth S-curve center divider
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val w = size.width
+                            val h = size.height
+                            val midX = w * 0.50f
+                            val amp = (w * 0.036f).coerceIn(10.dp.toPx(), 16.dp.toPx())
 
-                // 1) Physical LEFT half (Math Oasis in RTL) — full-rect base so zero seam ever appears
-                drawRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFF059669),
-                            Color(0xFF0D9488),
-                            Color(0xFF14B8A6),
-                            Color(0xFF2DD4BF)
-                        ),
-                        start = Offset(0f, h),
-                        end = Offset(w * 0.56f, 0f)
-                    ),
-                    size = Size(w, h)
-                )
+                            // 1) Physical LEFT half (Math Oasis in RTL) — full-rect base so zero seam ever appears
+                            drawRect(
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0xFF059669),
+                                        Color(0xFF0D9488),
+                                        Color(0xFF14B8A6),
+                                        Color(0xFF2DD4BF)
+                                    ),
+                                    start = Offset(0f, h),
+                                    end = Offset(w * 0.56f, 0f)
+                                ),
+                                size = Size(w, h)
+                            )
 
-                // Soft decorative orbs on Math Oasis (left) side
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.11f),
-                    radius = h * 0.44f,
-                    center = Offset(w * 0.08f, h * 0.18f)
-                )
-                drawCircle(
-                    color = Color(0xFFCCFBF1).copy(alpha = 0.14f),
-                    radius = h * 0.28f,
-                    center = Offset(w * 0.34f, h * 0.88f)
-                )
+                            drawCircle(
+                                color = Color.White.copy(alpha = 0.11f),
+                                radius = h * 0.44f,
+                                center = Offset(w * 0.08f, h * 0.18f)
+                            )
+                            drawCircle(
+                                color = Color(0xFFCCFBF1).copy(alpha = 0.14f),
+                                radius = h * 0.28f,
+                                center = Offset(w * 0.34f, h * 0.88f)
+                            )
 
-                // 2) Physical RIGHT half (Reading Oasis in RTL) bounded cleanly by smooth S-curve
-                val rightReadingPath = Path().apply {
-                    moveTo(midX + amp, 0f)
-                    cubicTo(
-                        midX - amp * 1.45f, h * 0.34f,
-                        midX + amp * 1.45f, h * 0.66f,
-                        midX - amp, h
-                    )
-                    lineTo(w, h)
-                    lineTo(w, 0f)
-                    close()
-                }
-                drawPath(
-                    path = rightReadingPath,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFF38BDF8),
-                            Color(0xFF6366F1),
-                            Color(0xFF8B5CF6)
-                        ),
-                        start = Offset(w * 0.45f, 0f),
-                        end = Offset(w, h)
-                    )
-                )
+                            // 2) Physical RIGHT half (Reading Oasis in RTL) bounded cleanly by smooth S-curve
+                            val rightReadingPath = Path().apply {
+                                moveTo(midX + amp, 0f)
+                                cubicTo(
+                                    midX - amp * 1.45f, h * 0.34f,
+                                    midX + amp * 1.45f, h * 0.66f,
+                                    midX - amp, h
+                                )
+                                lineTo(w, h)
+                                lineTo(w, 0f)
+                                close()
+                            }
+                            drawPath(
+                                path = rightReadingPath,
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0xFF38BDF8),
+                                        Color(0xFF6366F1),
+                                        Color(0xFF8B5CF6)
+                                    ),
+                                    start = Offset(w * 0.45f, 0f),
+                                    end = Offset(w, h)
+                                )
+                            )
 
-                // Soft decorative orbs on Reading Oasis (right) side
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.11f),
-                    radius = h * 0.46f,
-                    center = Offset(w * 0.93f, h * 0.16f)
-                )
-                drawCircle(
-                    color = Color(0xFFE0F2FE).copy(alpha = 0.14f),
-                    radius = h * 0.26f,
-                    center = Offset(w * 0.68f, h * 0.90f)
-                )
+                            drawCircle(
+                                color = Color.White.copy(alpha = 0.11f),
+                                radius = h * 0.46f,
+                                center = Offset(w * 0.93f, h * 0.16f)
+                            )
+                            drawCircle(
+                                color = Color(0xFFE0F2FE).copy(alpha = 0.14f),
+                                radius = h * 0.26f,
+                                center = Offset(w * 0.68f, h * 0.90f)
+                            )
 
-                // 3) Smooth vertical S-curve luminous semi-transparent white divider thread
-                val sCurveStrokePath = Path().apply {
-                    moveTo(midX + amp, 0f)
-                    cubicTo(
-                        midX - amp * 1.45f, h * 0.34f,
-                        midX + amp * 1.45f, h * 0.66f,
-                        midX - amp, h
-                    )
-                }
-                // Soft outer ambient halo along the S-curve
-                drawPath(
-                    path = sCurveStrokePath,
-                    color = Color.White.copy(alpha = 0.14f),
-                    style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
-                )
-                // Crisp luminous white thread (alpha 0.38f)
-                drawPath(
-                    path = sCurveStrokePath,
-                    color = Color.White.copy(alpha = 0.38f),
-                    style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
-                )
+                            // 3) Smooth vertical S-curve luminous semi-transparent white divider thread
+                            val sCurveStrokePath = Path().apply {
+                                moveTo(midX + amp, 0f)
+                                cubicTo(
+                                    midX - amp * 1.45f, h * 0.34f,
+                                    midX + amp * 1.45f, h * 0.66f,
+                                    midX - amp, h
+                                )
+                            }
+                            drawPath(
+                                path = sCurveStrokePath,
+                                color = Color.White.copy(alpha = 0.14f),
+                                style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
+                            )
+                            drawPath(
+                                path = sCurveStrokePath,
+                                color = Color.White.copy(alpha = 0.38f),
+                                style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+                            )
 
-                // Subtle top & bottom framing hairlines for clean integration into the home feed
-                drawLine(
-                    color = Color.White.copy(alpha = 0.26f),
-                    start = Offset(0f, 0.5f),
-                    end = Offset(w, 0.5f),
-                    strokeWidth = 1.dp.toPx()
-                )
-                drawLine(
-                    color = Color(0xFF0F172A).copy(alpha = 0.10f),
-                    start = Offset(0f, h - 0.5f),
-                    end = Offset(w, h - 0.5f),
-                    strokeWidth = 1.dp.toPx()
-                )
-            }
-
-            // Two independent interactive halves side-by-side (RTL: First = Right Reading, Second = Left Math)
-            Row(modifier = Modifier.fillMaxSize()) {
-                // RIGHT HALF (Start in RTL) — واحة القراءة الذكية مع فصيح
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clickable(
-                            interactionSource = readingInteraction,
-                            indication = null,
-                            role = Role.Button,
-                            onClick = onOpenReadingOasis
-                        )
-                        .testTag("home_reading_oasis_entry_card")
-                        .semantics {
-                            contentDescription = "واحة القراءة الذكية، تعلّم مع فصيح"
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.26f),
+                                start = Offset(0f, 0.5f),
+                                end = Offset(w, 0.5f),
+                                strokeWidth = 1.dp.toPx()
+                            )
+                            drawLine(
+                                color = Color(0xFF0F172A).copy(alpha = 0.10f),
+                                start = Offset(0f, h - 0.5f),
+                                end = Offset(w, h - 0.5f),
+                                strokeWidth = 1.dp.toPx()
+                            )
                         }
-                        .padding(start = 10.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                        modifier = Modifier.graphicsLayer {
-                            scaleX = readingScale
-                            scaleY = readingScale
+
+                        // Two independent interactive halves side-by-side (RTL: First = Right Reading, Second = Left Math)
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clickable(
+                                        interactionSource = readingInteraction,
+                                        indication = null,
+                                        role = Role.Button,
+                                        onClick = onOpenReadingOasis
+                                    )
+                                    .testTag("home_reading_oasis_entry_card")
+                                    .semantics {
+                                        contentDescription = "واحة القراءة الذكية، تعلّم مع فصيح"
+                                    }
+                                    .padding(start = 10.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                    modifier = Modifier.graphicsLayer {
+                                        scaleX = readingScale
+                                        scaleY = readingScale
+                                    }
+                                ) {
+                                    com.example.reading.ReadingMascotCanvas(
+                                        modifier = Modifier.size(66.dp),
+                                        isCelebrating = readingStars > 0
+                                    )
+                                    Text(
+                                        text = "واحة القراءة الذكية",
+                                        fontFamily = MathTajawalFont,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 14.sp,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Text(
+                                        text = "تعلّم مع فصيح",
+                                        fontFamily = MathTajawalFont,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.5.sp,
+                                        color = Color.White.copy(alpha = 0.92f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    DualBannerStarPill(
+                                        starsCount = readingStars,
+                                        phaseOffsetFraction = 0.22f
+                                    )
+                                }
+                            }
+
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clickable(
+                                        interactionSource = mathInteraction,
+                                        indication = null,
+                                        role = Role.Button,
+                                        onClick = onOpenMathOasis
+                                    )
+                                    .testTag("home_math_oasis_entry_card")
+                                    .semantics {
+                                        contentDescription = "واحة الرياضيات الذكية، تعلّم مع لبيب"
+                                    }
+                                    .padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp)
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                    modifier = Modifier.graphicsLayer {
+                                        scaleX = mathScale
+                                        scaleY = mathScale
+                                    }
+                                ) {
+                                    LabeebMascot(
+                                        modifier = Modifier.size(66.dp),
+                                        enableBreathing = true
+                                    )
+                                    Text(
+                                        text = "واحة الرياضيات الذكية",
+                                        fontFamily = MathTajawalFont,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 14.sp,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Text(
+                                        text = "تعلّم مع لبيب",
+                                        fontFamily = MathTajawalFont,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.5.sp,
+                                        color = Color.White.copy(alpha = 0.92f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    DualBannerStarPill(
+                                        starsCount = mathStars,
+                                        phaseOffsetFraction = 0.52f
+                                    )
+                                }
+                            }
                         }
-                    ) {
-                        com.example.reading.ReadingMascotCanvas(
-                            modifier = Modifier.size(66.dp),
-                            isCelebrating = readingStars > 0
-                        )
-                        Text(
-                            text = "واحة القراءة الذكية",
-                            fontFamily = MathTajawalFont,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 14.sp,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
-                        )
-                        Text(
-                            text = "تعلّم مع فصيح",
-                            fontFamily = MathTajawalFont,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.5.sp,
-                            color = Color.White.copy(alpha = 0.92f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
-                        )
-                        DualBannerStarPill(starsCount = readingStars)
+                    }
+
+                    showReading -> {
+                        // التمدّد التلقائي الكامل بعرض الشاشة لواحة القراءة عند إيقاف الرياضيات
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val w = size.width
+                            val h = size.height
+                            drawRect(
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0xFF0284C7),
+                                        Color(0xFF38BDF8),
+                                        Color(0xFF6366F1),
+                                        Color(0xFF8B5CF6)
+                                    ),
+                                    start = Offset(0f, 0f),
+                                    end = Offset(w, h)
+                                ),
+                                size = Size(w, h)
+                            )
+                            drawCircle(
+                                color = Color.White.copy(alpha = 0.12f),
+                                radius = h * 0.52f,
+                                center = Offset(w * 0.90f, h * 0.22f)
+                            )
+                            drawCircle(
+                                color = Color(0xFFE0F2FE).copy(alpha = 0.14f),
+                                radius = h * 0.38f,
+                                center = Offset(w * 0.14f, h * 0.84f)
+                            )
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.26f),
+                                start = Offset(0f, 0.5f),
+                                end = Offset(w, 0.5f),
+                                strokeWidth = 1.dp.toPx()
+                            )
+                        }
+
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clickable(
+                                    interactionSource = readingInteraction,
+                                    indication = null,
+                                    role = Role.Button,
+                                    onClick = onOpenReadingOasis
+                                )
+                                .testTag("home_reading_oasis_entry_card")
+                                .semantics {
+                                    contentDescription = "واحة القراءة الذكية، تعلّم مع فصيح"
+                                }
+                                .padding(horizontal = 20.dp, vertical = 14.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer {
+                                        scaleX = readingScale
+                                        scaleY = readingScale
+                                    },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                com.example.reading.ReadingMascotCanvas(
+                                    modifier = Modifier.size(84.dp),
+                                    isCelebrating = readingStars > 0
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    DualBannerStarPill(
+                                        starsCount = readingStars,
+                                        phaseOffsetFraction = 0.22f
+                                    )
+                                    Text(
+                                        text = "واحة القراءة الذكية",
+                                        fontFamily = MathTajawalFont,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 17.sp,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "تعلّم مع فصيح • الحروف والكلمات والقراءة المقطعية",
+                                        fontFamily = MathTajawalFont,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
+                                        color = Color.White.copy(alpha = 0.92f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    else -> {
+                        // التمدّد التلقائي الكامل بعرض الشاشة لواحة الرياضيات عند إيقاف القراءة
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val w = size.width
+                            val h = size.height
+                            drawRect(
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0xFF047857),
+                                        Color(0xFF059669),
+                                        Color(0xFF0D9488),
+                                        Color(0xFF14B8A6)
+                                    ),
+                                    start = Offset(0f, h),
+                                    end = Offset(w, 0f)
+                                ),
+                                size = Size(w, h)
+                            )
+                            drawCircle(
+                                color = Color.White.copy(alpha = 0.12f),
+                                radius = h * 0.50f,
+                                center = Offset(w * 0.12f, h * 0.22f)
+                            )
+                            drawCircle(
+                                color = Color(0xFFCCFBF1).copy(alpha = 0.15f),
+                                radius = h * 0.36f,
+                                center = Offset(w * 0.86f, h * 0.82f)
+                            )
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.26f),
+                                start = Offset(0f, 0.5f),
+                                end = Offset(w, 0.5f),
+                                strokeWidth = 1.dp.toPx()
+                            )
+                        }
+
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clickable(
+                                    interactionSource = mathInteraction,
+                                    indication = null,
+                                    role = Role.Button,
+                                    onClick = onOpenMathOasis
+                                )
+                                .testTag("home_math_oasis_entry_card")
+                                .semantics {
+                                    contentDescription = "واحة الرياضيات الذكية، تعلّم مع لبيب"
+                                }
+                                .padding(horizontal = 20.dp, vertical = 14.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer {
+                                        scaleX = mathScale
+                                        scaleY = mathScale
+                                    },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                LabeebMascot(
+                                    modifier = Modifier.size(84.dp),
+                                    enableBreathing = true
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    DualBannerStarPill(
+                                        starsCount = mathStars,
+                                        phaseOffsetFraction = 0.52f
+                                    )
+                                    Text(
+                                        text = "واحة الرياضيات الذكية",
+                                        fontFamily = MathTajawalFont,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 17.sp,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "تعلّم مع لبيب • الأرقام والحساب التفاعلي والألغاز",
+                                        fontFamily = MathTajawalFont,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
+                                        color = Color.White.copy(alpha = 0.92f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-
-                // LEFT HALF (End in RTL) — واحة الرياضيات الذكية مع لبيب
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clickable(
-                            interactionSource = mathInteraction,
-                            indication = null,
-                            role = Role.Button,
-                            onClick = onOpenMathOasis
-                        )
-                        .testTag("home_math_oasis_entry_card")
-                        .semantics {
-                            contentDescription = "واحة الرياضيات الذكية، تعلّم مع لبيب"
-                        }
-                        .padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp)
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                        modifier = Modifier.graphicsLayer {
-                            scaleX = mathScale
-                            scaleY = mathScale
-                        }
-                    ) {
-                        LabeebMascot(
-                            modifier = Modifier.size(66.dp),
-                            enableBreathing = true
-                        )
-                        Text(
-                            text = "واحة الرياضيات الذكية",
-                            fontFamily = MathTajawalFont,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 14.sp,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
-                        )
-                        Text(
-                            text = "تعلّم مع لبيب",
-                            fontFamily = MathTajawalFont,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.5.sp,
-                            color = Color.White.copy(alpha = 0.92f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
-                        )
-                        DualBannerStarPill(starsCount = mathStars)
-                    }
-                }
             }
-        }
         }
     }
 }
 
 @Composable
 private fun DualBannerStarPill(
-    starsCount: Int
+    starsCount: Int,
+    phaseOffsetFraction: Float = 0f
 ) {
     Surface(
         shape = RoundedCornerShape(50),
@@ -858,11 +1060,14 @@ private fun DualBannerStarPill(
         Row(
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            MathCurvedStarIcon(
-                filled = true,
-                modifier = Modifier.size(12.dp)
+            com.example.ui.components.AnimatedGoldenStar(
+                size = 16.dp,
+                starCount = starsCount,
+                phaseOffsetFraction = phaseOffsetFraction,
+                showAura = false,
+                showTwinkleGlints = true
             )
             Text(
                 text = "$starsCount نجمة",

@@ -1,6 +1,7 @@
 package com.example.livebroadcast
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -19,29 +20,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.PanTool
-import androidx.compose.material.icons.filled.PersonRemove
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.VoiceOverOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -59,7 +42,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,11 +57,12 @@ import com.example.model.UserRole
 import com.example.ui.components.DailyStatusBadgeSpec
 import com.example.ui.components.SmartWelcomeProfileAvatar
 import com.example.ui.components.resolveSmartAvatarPersona
+import com.example.ui.theme.ArabicFontLoader
 
 /**
- * Principal Moderation Sheet inside LiveAudioBroadcastRoomScreen:
- * - Tab 0: Active Participants with Mute/Unmute, Kick, and Ban controls next to every participant.
- * - Tab 1: Banned Users list for this broadcast with one-tap Unban ("فك الحظر").
+ * Spatial Studio Moderation Sheet for the Principal / Broadcast Host.
+ * Provides 1-tap Approve/Decline for Hand-Raise requests, 1-tap Grant/Demote Speaker,
+ * Mute/Unmute, Kick, Ban, and Unban — built with pure Compose Canvas icons and Tajawal font.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,29 +77,41 @@ fun RoomParticipantsModerationSheet(
     onToggleMute: (LiveRoomParticipant) -> Unit,
     onKick: (LiveRoomParticipant) -> Unit,
     onBan: (LiveRoomParticipant) -> Unit,
-    onUnban: (userId: String, displayName: String) -> Unit,
+    onUnban: (String, String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val colorScheme = MaterialTheme.colorScheme
     val isDark = isSystemInDarkTheme()
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Active, 1 = Banned
+    val tajawal = ArabicFontLoader.cachedFontFamily
+
+    var selectedTab by remember { mutableIntStateOf(0) }
     var confirmKickTarget by remember { mutableStateOf<LiveRoomParticipant?>(null) }
     var confirmBanTarget by remember { mutableStateOf<LiveRoomParticipant?>(null) }
 
-    val activeList = remember(room.activeParticipants, room.hostId, room.handRaisedUserIds, room.coHosts) {
+    val sortedParticipants = remember(
+        room.activeParticipants,
+        room.hostId,
+        room.coHosts,
+        room.handRaisedUserIds,
+        room.mutedUserIds
+    ) {
         room.activeParticipants.values.sortedWith(
             compareByDescending<LiveRoomParticipant> { it.userId == room.hostId }
                 .thenByDescending { room.hasRaisedHand(it.userId) }
-                .thenByDescending { room.isUserCoHostSpeaker(it.userId) }
-                .thenBy { it.joinedAt }
+                .thenByDescending { room.canParticipantSpeak(it.userId, it.role) }
+                .thenBy { it.fullName }
         )
     }
 
+    val pendingRequestsCount = remember(sortedParticipants, room.handRaisedUserIds) {
+        sortedParticipants.count { room.hasRaisedHand(it.userId) }
+    }
+
     val bannedEntries = remember(room.bannedUserIds, room.bannedUsersInfo, allAccounts) {
-        room.bannedUserIds.distinct().map { uid ->
-            val resolvedName = room.bannedUsersInfo[uid]
-                ?: allAccounts.firstOrNull { it.id == uid }?.fullName
+        room.bannedUserIds.map { uid ->
+            val resolvedName = room.bannedUsersInfo[uid]?.takeIf { it.isNotBlank() }
+                ?: allAccounts.firstOrNull { it.id == uid }?.fullName?.takeIf { it.isNotBlank() }
                 ?: "مستخدم محظور"
             uid to resolvedName
         }
@@ -121,15 +120,15 @@ fun RoomParticipantsModerationSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        containerColor = colorScheme.surface
+        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+        containerColor = if (isDark) Color(0xFF0A1D21) else Color.White
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
-                .testTag("room_moderation_sheet"),
+                .testTag("room_participants_moderation_sheet"),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Header
@@ -140,44 +139,61 @@ fun RoomParticipantsModerationSheet(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Shield,
-                        contentDescription = null,
-                        tint = colorScheme.primary
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(StudioEmeraldNeon.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        StudioShieldCanvasIcon(
+                            tint = if (isDark) StudioCyanGlow else BroadcastRichEmerald,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                     Column {
                         Text(
-                            text = "إدارة المشاركين والرقابة الفورية",
-                            style = MaterialTheme.typography.titleMedium,
+                            text = "إدارة المشاركين وطلبات المداخلة",
+                            fontFamily = tajawal,
+                            fontSize = 15.5.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = colorScheme.onSurface
                         )
                         Text(
-                            text = "التحكم الفوري بالصوت والطرد والحظر وفك الحظر داخل الغرفة",
-                            style = MaterialTheme.typography.labelSmall,
+                            text = if (pendingRequestsCount > 0) {
+                                "$pendingRequestsCount طلب مداخلة بانتظار موافقتك • ${sortedParticipants.size} حاضر"
+                            } else {
+                                "منح الميكروفون، الإعادة لمستمع، الكتم، والرقابة الفورية"
+                            },
+                            fontFamily = tajawal,
+                            fontSize = 11.5.sp,
                             color = colorScheme.onSurfaceVariant
                         )
                     }
                 }
                 IconButton(onClick = onDismiss) {
-                    Icon(imageVector = Icons.Filled.Close, contentDescription = "إغلاق")
+                    StudioCloseCanvasIcon(
+                        tint = colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
 
-            // Tab Switcher: Active vs Banned
+            // Two-tab segmented selector
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Surface(
                     onClick = { selectedTab = 0 },
-                    shape = RoundedCornerShape(13.dp),
-                    color = if (selectedTab == 0) colorScheme.primary else colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (selectedTab == 0) BroadcastRichEmerald else colorScheme.surfaceVariant.copy(alpha = 0.6f),
                     border = BorderStroke(
                         1.dp,
-                        if (selectedTab == 0) BroadcastGoldLight else colorScheme.outline.copy(alpha = 0.25f)
+                        if (selectedTab == 0) StudioCyanGlow.copy(alpha = 0.6f) else colorScheme.outline.copy(alpha = 0.22f)
                     ),
                     modifier = Modifier
                         .weight(1f)
@@ -185,33 +201,31 @@ fun RoomParticipantsModerationSheet(
                         .testTag("moderation_tab_active")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Groups,
-                            contentDescription = null,
-                            tint = if (selectedTab == 0) colorScheme.onPrimary else colorScheme.onSurfaceVariant,
+                        StudioGroupCanvasIcon(
+                            tint = if (selectedTab == 0) Color.White else colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "المشاركون الآن (${activeList.size})",
-                            style = MaterialTheme.typography.labelMedium,
+                            text = "الحاضرون (${sortedParticipants.size})",
+                            fontFamily = tajawal,
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = if (selectedTab == 0) colorScheme.onPrimary else colorScheme.onSurface
+                            color = if (selectedTab == 0) Color.White else colorScheme.onSurfaceVariant
                         )
                     }
                 }
 
                 Surface(
                     onClick = { selectedTab = 1 },
-                    shape = RoundedCornerShape(13.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = if (selectedTab == 1) BroadcastCoralEnd else colorScheme.surfaceVariant.copy(alpha = 0.6f),
                     border = BorderStroke(
                         1.dp,
-                        if (selectedTab == 1) Color.White.copy(alpha = 0.35f) else colorScheme.outline.copy(alpha = 0.25f)
+                        if (selectedTab == 1) BroadcastCoralEnd else colorScheme.outline.copy(alpha = 0.22f)
                     ),
                     modifier = Modifier
                         .weight(1f)
@@ -219,29 +233,27 @@ fun RoomParticipantsModerationSheet(
                         .testTag("moderation_tab_banned")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Block,
-                            contentDescription = null,
+                        StudioBlockCanvasIcon(
                             tint = if (selectedTab == 1) Color.White else colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "المحظورون (${bannedEntries.size})",
-                            style = MaterialTheme.typography.labelMedium,
+                            fontFamily = tajawal,
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = if (selectedTab == 1) Color.White else colorScheme.onSurface
+                            color = if (selectedTab == 1) Color.White else colorScheme.onSurfaceVariant
                         )
                     }
                 }
             }
 
             if (selectedTab == 0) {
-                if (activeList.isEmpty()) {
+                if (sortedParticipants.isEmpty()) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -249,8 +261,9 @@ fun RoomParticipantsModerationSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "لا يوجد مشاركون متصلون حالياً غيرك في الغرفة.",
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = "لا يوجد مشاركون متصلون حالياً غيرك في هذه الغرفة.",
+                            fontFamily = tajawal,
+                            fontSize = 13.sp,
                             color = colorScheme.onSurfaceVariant
                         )
                     }
@@ -258,17 +271,22 @@ fun RoomParticipantsModerationSheet(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 360.dp),
+                            .heightIn(max = 390.dp),
                         verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
-                        items(activeList, key = { "active_p_${it.userId}" }) { participant ->
-                            val isSelf = participant.userId == currentUserId
-                            val isHost = participant.userId == room.hostId
+                        items(sortedParticipants, key = { it.userId }) { participant ->
+                            val isHostRow = participant.userId == room.hostId
+                            val isSelfRow = participant.userId == currentUserId
                             val isMuted = room.isUserMuted(participant.userId)
                             val hasRaisedHand = room.hasRaisedHand(participant.userId)
-                            val isAuthorizedSpeaker = room.isUserCoHostSpeaker(participant.userId) && !isMuted
-                            val roleEnum = runCatching { UserRole.valueOf(participant.role) }.getOrDefault(UserRole.TEACHER)
-                            val persona = remember(participant.userId, participant.gender, participant.fullName) {
+                            val isAuthorizedSpeaker = !isMuted && room.canParticipantSpeak(participant.userId, participant.role)
+                            val canModerateRow = !isHostRow && !isSelfRow &&
+                                !participant.role.equals(UserRole.ADMIN.name, ignoreCase = true)
+
+                            val roleEnum = remember(participant.role) {
+                                runCatching { UserRole.valueOf(participant.role) }.getOrDefault(UserRole.STUDENT)
+                            }
+                            val persona = remember(participant.userId, participant.gender, participant.fullName, roleEnum) {
                                 resolveSmartAvatarPersona(
                                     role = roleEnum,
                                     gender = participant.gender,
@@ -276,18 +294,14 @@ fun RoomParticipantsModerationSheet(
                                     fullName = participant.fullName
                                 )
                             }
-                            val badge = remember(isMuted, hasRaisedHand, isAuthorizedSpeaker) {
+                            val badge = remember(isHostRow, isMuted, hasRaisedHand, isAuthorizedSpeaker) {
                                 DailyStatusBadgeSpec(
-                                    label = when {
-                                        isMuted -> "مكتوم"
-                                        hasRaisedHand -> "يطلب التحدث"
-                                        isAuthorizedSpeaker -> "متحدث"
-                                        else -> "مستمع"
-                                    },
+                                    label = roleEnum.arabicTitle,
                                     ringColors = when {
+                                        isHostRow -> listOf(BroadcastGoldAccent, BroadcastGoldLight)
+                                        hasRaisedHand -> listOf(BroadcastGoldAccent, StudioGoldGlow)
                                         isMuted -> listOf(BroadcastCoralEnd, Color(0xFFFCA5A5))
-                                        hasRaisedHand -> listOf(BroadcastGoldAccent, BroadcastGoldLight)
-                                        isAuthorizedSpeaker -> listOf(BroadcastRichEmerald, BroadcastMintSoft)
+                                        isAuthorizedSpeaker -> listOf(StudioCyanGlow, StudioEmeraldNeon)
                                         else -> listOf(Color(0xFF94A3B8), Color(0xFFCBD5E1))
                                     },
                                     pillBackground = BroadcastDeepEmerald,
@@ -297,27 +311,31 @@ fun RoomParticipantsModerationSheet(
                             }
 
                             Surface(
-                                shape = RoundedCornerShape(15.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 color = when {
-                                    hasRaisedHand -> if (isDark) Color(0xFF2B2412) else Color(0xFFFFFBEB)
-                                    isDark -> colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                    hasRaisedHand -> if (isDark) Color(0xFF28200D) else Color(0xFFFFFBEB)
+                                    isMuted -> if (isDark) Color(0xFF2B1317) else Color(0xFFFEF2F2)
+                                    isAuthorizedSpeaker -> if (isDark) Color(0xFF0E2927) else Color(0xFFECFDF5)
+                                    isDark -> Color.White.copy(alpha = 0.05f)
                                     else -> Color(0xFFF8FAFC)
                                 },
                                 border = BorderStroke(
-                                    width = if (hasRaisedHand) 1.25.dp else 0.9.dp,
+                                    width = if (hasRaisedHand) 1.2.dp else 0.85.dp,
                                     color = when {
-                                        hasRaisedHand -> BroadcastGoldAccent.copy(alpha = 0.78f)
-                                        isMuted -> BroadcastCoralEnd.copy(alpha = 0.45f)
-                                        isAuthorizedSpeaker -> colorScheme.primary.copy(alpha = 0.45f)
-                                        else -> colorScheme.outlineVariant.copy(alpha = 0.65f)
+                                        hasRaisedHand -> StudioGoldGlow.copy(alpha = 0.85f)
+                                        isMuted -> StudioCoralMuted.copy(alpha = 0.50f)
+                                        isAuthorizedSpeaker -> StudioEmeraldNeon.copy(alpha = 0.45f)
+                                        else -> colorScheme.outlineVariant.copy(alpha = 0.45f)
                                     }
                                 ),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("moderation_participant_row_${participant.userId}")
                             ) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(11.dp),
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Row(
@@ -331,189 +349,145 @@ fun RoomParticipantsModerationSheet(
                                             persona = persona,
                                             statusBadge = badge,
                                             onClick = {},
-                                            avatarSize = 40.dp,
+                                            avatarSize = 42.dp,
                                             showStatusBadge = false
                                         )
+
                                         Column(modifier = Modifier.weight(1f)) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
                                                 Text(
-                                                    text = participant.fullName,
-                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    text = if (isSelfRow) "${participant.fullName} (أنت)" else participant.fullName,
+                                                    fontFamily = tajawal,
+                                                    fontSize = 13.5.sp,
                                                     fontWeight = FontWeight.ExtraBold,
                                                     color = colorScheme.onSurface,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                     modifier = Modifier.weight(1f, fill = false)
                                                 )
-                                                when {
-                                                    isHost || roleEnum == UserRole.ADMIN -> {
-                                                        Surface(
-                                                            shape = RoundedCornerShape(50),
-                                                            color = BroadcastGoldAccent.copy(alpha = 0.22f)
+                                                if (hasRaisedHand) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(50),
+                                                        color = BroadcastGoldAccent
+                                                    ) {
+                                                        Row(
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
                                                         ) {
-                                                            Text(
-                                                                text = "مشرف البث",
-                                                                style = MaterialTheme.typography.labelSmall,
-                                                                color = if (isDark) BroadcastGoldLight else Color(0xFF784E06),
-                                                                fontWeight = FontWeight.Bold,
-                                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                            StudioHandRaiseCanvasIcon(
+                                                                tint = Color(0xFF1F1604),
+                                                                isRaised = true,
+                                                                modifier = Modifier.size(11.dp)
                                                             )
-                                                        }
-                                                    }
-                                                    hasRaisedHand -> {
-                                                        Surface(
-                                                            shape = RoundedCornerShape(50),
-                                                            color = BroadcastGoldAccent.copy(alpha = 0.26f),
-                                                            border = BorderStroke(0.7.dp, BroadcastGoldAccent.copy(alpha = 0.65f))
-                                                        ) {
-                                                            Row(
-                                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                                                verticalAlignment = Alignment.CenterVertically,
-                                                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                                            ) {
-                                                                Icon(
-                                                                    imageVector = Icons.Filled.PanTool,
-                                                                    contentDescription = null,
-                                                                    tint = if (isDark) BroadcastGoldLight else Color(0xFF92400E),
-                                                                    modifier = Modifier.size(11.dp)
-                                                                )
-                                                                Text(
-                                                                    text = "يطلب التحدث",
-                                                                    style = MaterialTheme.typography.labelSmall,
-                                                                    color = if (isDark) BroadcastGoldLight else Color(0xFF92400E),
-                                                                    fontWeight = FontWeight.ExtraBold
-                                                                )
-                                                            }
-                                                        }
-                                                    }
-                                                    isAuthorizedSpeaker -> {
-                                                        Surface(
-                                                            shape = RoundedCornerShape(50),
-                                                            color = colorScheme.primary.copy(alpha = 0.16f)
-                                                        ) {
                                                             Text(
-                                                                text = "متحدث مخوّل",
-                                                                style = MaterialTheme.typography.labelSmall,
-                                                                color = colorScheme.primary,
-                                                                fontWeight = FontWeight.Bold,
-                                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                                            )
-                                                        }
-                                                    }
-                                                    isMuted -> {
-                                                        Surface(
-                                                            shape = RoundedCornerShape(50),
-                                                            color = BroadcastCoralEnd.copy(alpha = 0.16f)
-                                                        ) {
-                                                            Text(
-                                                                text = "مكتوم",
-                                                                style = MaterialTheme.typography.labelSmall,
-                                                                color = if (isDark) Color(0xFFFCA5A5) else BroadcastCoralEnd,
-                                                                fontWeight = FontWeight.Bold,
-                                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                                            )
-                                                        }
-                                                    }
-                                                    else -> {
-                                                        Surface(
-                                                            shape = RoundedCornerShape(50),
-                                                            color = colorScheme.surfaceVariant.copy(alpha = 0.85f)
-                                                        ) {
-                                                            Text(
-                                                                text = "مستمع",
-                                                                style = MaterialTheme.typography.labelSmall,
-                                                                color = colorScheme.onSurfaceVariant,
-                                                                fontWeight = FontWeight.SemiBold,
-                                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                                text = "يطلب التحدث",
+                                                                fontFamily = tajawal,
+                                                                fontSize = 9.5.sp,
+                                                                fontWeight = FontWeight.ExtraBold,
+                                                                color = Color(0xFF1F1604)
                                                             )
                                                         }
                                                     }
                                                 }
                                             }
                                             Text(
-                                                text = roleEnum.arabicTitle,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = colorScheme.onSurfaceVariant
+                                                text = buildString {
+                                                    append(roleEnum.arabicTitle)
+                                                    when {
+                                                        isHostRow -> append(" • مشرف البث")
+                                                        isMuted -> append(" • مكتوم")
+                                                        isAuthorizedSpeaker -> append(" • متحدث على المنصة")
+                                                        else -> append(" • مستمع")
+                                                    }
+                                                },
+                                                fontFamily = tajawal,
+                                                fontSize = 11.sp,
+                                                color = if (isMuted) {
+                                                    if (isDark) Color(0xFFFCA5A5) else StudioCoralMuted
+                                                } else if (isAuthorizedSpeaker) {
+                                                    if (isDark) StudioCyanGlow else BroadcastRichEmerald
+                                                } else {
+                                                    colorScheme.onSurfaceVariant
+                                                },
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }
 
-                                    // Speak Authorization / Hand Raise Decision Row + Moderation Row
-                                    if (!isSelf && roleEnum != UserRole.ADMIN) {
-                                        if (hasRaisedHand) {
+                                    if (canModerateRow) {
+                                        // 1-Tap Approve / Decline bar for Hand-Raisers
+                                        if (hasRaisedHand && !isAuthorizedSpeaker && !isMuted) {
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
                                                 Surface(
                                                     onClick = { onGrantSpeak(participant) },
-                                                    shape = RoundedCornerShape(10.dp),
-                                                    color = colorScheme.primary,
+                                                    shape = RoundedCornerShape(11.dp),
+                                                    color = BroadcastRichEmerald,
                                                     modifier = Modifier
                                                         .weight(1.3f)
                                                         .height(36.dp)
-                                                        .testTag("mod_accept_speak_${participant.userId}")
+                                                        .testTag("mod_accept_hand_raise_${participant.userId}")
                                                 ) {
                                                     Row(
-                                                        modifier = Modifier.padding(horizontal = 8.dp),
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         horizontalArrangement = Arrangement.Center
                                                     ) {
-                                                        Icon(
-                                                            imageVector = Icons.Filled.Check,
-                                                            contentDescription = "قبول ومنح الميكروفون",
-                                                            tint = colorScheme.onPrimary,
-                                                            modifier = Modifier.size(15.dp)
-                                                        )
-                                                        Spacer(modifier = Modifier.width(4.dp))
+                                                        StudioCheckCanvasIcon(tint = Color.White, modifier = Modifier.size(14.dp))
+                                                        Spacer(modifier = Modifier.width(5.dp))
                                                         Text(
-                                                            text = "قبول وتخويل التحدث",
-                                                            fontSize = 11.sp,
+                                                            text = "السماح بالتحدث الآن",
+                                                            fontFamily = tajawal,
+                                                            fontSize = 11.5.sp,
                                                             fontWeight = FontWeight.ExtraBold,
-                                                            color = colorScheme.onPrimary,
-                                                            maxLines = 1,
-                                                            softWrap = false
+                                                            color = Color.White
                                                         )
                                                     }
                                                 }
 
                                                 Surface(
                                                     onClick = { onDeclineSpeakRequest(participant) },
-                                                    shape = RoundedCornerShape(10.dp),
-                                                    color = BroadcastCoralEnd.copy(alpha = if (isDark) 0.24f else 0.12f),
-                                                    border = BorderStroke(0.8.dp, BroadcastCoralEnd.copy(alpha = 0.5f)),
+                                                    shape = RoundedCornerShape(11.dp),
+                                                    color = StudioCoralMuted.copy(alpha = 0.16f),
+                                                    border = BorderStroke(0.9.dp, StudioCoralMuted.copy(alpha = 0.45f)),
                                                     modifier = Modifier
-                                                        .weight(0.75f)
+                                                        .weight(0.7f)
                                                         .height(36.dp)
-                                                        .testTag("mod_decline_speak_${participant.userId}")
+                                                        .testTag("mod_decline_hand_raise_${participant.userId}")
                                                 ) {
                                                     Row(
-                                                        modifier = Modifier.padding(horizontal = 8.dp),
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         horizontalArrangement = Arrangement.Center
                                                     ) {
-                                                        Icon(
-                                                            imageVector = Icons.Filled.Close,
-                                                            contentDescription = "رفض الطلب",
-                                                            tint = if (isDark) Color(0xFFFCA5A5) else BroadcastCoralEnd,
-                                                            modifier = Modifier.size(14.dp)
+                                                        StudioCloseCanvasIcon(
+                                                            tint = if (isDark) Color(0xFFFCA5A5) else StudioCoralMuted,
+                                                            modifier = Modifier.size(13.dp)
                                                         )
-                                                        Spacer(modifier = Modifier.width(3.dp))
+                                                        Spacer(modifier = Modifier.width(4.dp))
                                                         Text(
                                                             text = "رفض",
-                                                            fontSize = 11.sp,
+                                                            fontFamily = tajawal,
+                                                            fontSize = 11.5.sp,
                                                             fontWeight = FontWeight.ExtraBold,
-                                                            color = if (isDark) Color(0xFFFCA5A5) else BroadcastCoralEnd,
-                                                            maxLines = 1,
-                                                            softWrap = false
+                                                            color = if (isDark) Color(0xFFFCA5A5) else StudioCoralMuted
                                                         )
                                                     }
                                                 }
                                             }
-                                        } else {
+                                        }
+
+                                        // Direct 1-tap moderation actions row: Promote/Demote, Mute/Unmute, Kick, Ban
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            // Promote / Demote to Listener
                                             Surface(
                                                 onClick = {
                                                     if (isAuthorizedSpeaker) onRevokeSpeak(participant)
@@ -521,73 +495,64 @@ fun RoomParticipantsModerationSheet(
                                                 },
                                                 shape = RoundedCornerShape(10.dp),
                                                 color = if (isAuthorizedSpeaker) {
-                                                    Color(0xFF0F766E).copy(alpha = if (isDark) 0.26f else 0.11f)
+                                                    BroadcastGoldAccent.copy(alpha = if (isDark) 0.25f else 0.16f)
                                                 } else {
-                                                    colorScheme.primary.copy(alpha = if (isDark) 0.22f else 0.12f)
+                                                    StudioEmeraldNeon.copy(alpha = if (isDark) 0.22f else 0.14f)
                                                 },
                                                 border = BorderStroke(
-                                                    0.85.dp,
-                                                    if (isAuthorizedSpeaker) Color(0xFF0F766E).copy(alpha = 0.5f)
-                                                    else colorScheme.primary.copy(alpha = 0.45f)
+                                                    0.8.dp,
+                                                    if (isAuthorizedSpeaker) BroadcastGoldAccent.copy(alpha = 0.6f)
+                                                    else StudioEmeraldNeon.copy(alpha = 0.5f)
                                                 ),
                                                 modifier = Modifier
-                                                    .fillMaxWidth()
+                                                    .weight(1.25f)
                                                     .height(34.dp)
-                                                    .testTag(
-                                                        if (isAuthorizedSpeaker) "mod_revoke_speak_${participant.userId}"
-                                                        else "mod_grant_speak_${participant.userId}"
-                                                    )
+                                                    .testTag("mod_toggle_speak_${participant.userId}")
                                             ) {
                                                 Row(
-                                                    modifier = Modifier.padding(horizontal = 10.dp),
+                                                    modifier = Modifier.padding(horizontal = 6.dp),
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.Center
                                                 ) {
-                                                    Icon(
-                                                        imageVector = if (isAuthorizedSpeaker) Icons.Filled.VoiceOverOff else Icons.Filled.RecordVoiceOver,
-                                                        contentDescription = if (isAuthorizedSpeaker) "سحب صلاحية التحدث" else "تخويل للتحدث",
+                                                    StudioMicCanvasIcon(
+                                                        isMicOn = !isAuthorizedSpeaker,
                                                         tint = if (isAuthorizedSpeaker) {
-                                                            if (isDark) Color(0xFF5EEAD4) else Color(0xFF0F766E)
+                                                            if (isDark) BroadcastGoldLight else Color(0xFF92400E)
                                                         } else {
-                                                            colorScheme.primary
+                                                            if (isDark) StudioCyanGlow else BroadcastRichEmerald
                                                         },
-                                                        modifier = Modifier.size(15.dp)
+                                                        modifier = Modifier.size(14.dp)
                                                     )
-                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Spacer(modifier = Modifier.width(4.dp))
                                                     Text(
-                                                        text = if (isAuthorizedSpeaker) "سحب التخويل (إعادة لمستمع)" else "تخويل للتحدث (منح الميكروفون)",
-                                                        fontSize = 11.5.sp,
+                                                        text = if (isAuthorizedSpeaker) "إعادة لمستمع" else "منح التحدث",
+                                                        fontFamily = tajawal,
+                                                        fontSize = 10.5.sp,
                                                         fontWeight = FontWeight.ExtraBold,
                                                         color = if (isAuthorizedSpeaker) {
-                                                            if (isDark) Color(0xFF5EEAD4) else Color(0xFF0F766E)
+                                                            if (isDark) BroadcastGoldLight else Color(0xFF92400E)
                                                         } else {
-                                                            colorScheme.primary
+                                                            if (isDark) StudioCyanGlow else BroadcastRichEmerald
                                                         },
                                                         maxLines = 1,
                                                         softWrap = false
                                                     )
                                                 }
                                             }
-                                        }
 
-                                        // Moderation Controls Row (Mute/Unmute, Kick, Ban)
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            // 1) Mute / Unmute
+                                            // Mute / Unmute
                                             Surface(
                                                 onClick = { onToggleMute(participant) },
                                                 shape = RoundedCornerShape(10.dp),
-                                                color = if (isMuted) colorScheme.primary.copy(alpha = 0.14f)
-                                                else Color(0xFFD97706).copy(alpha = if (isDark) 0.24f else 0.13f),
+                                                color = if (isMuted) BroadcastRichEmerald.copy(alpha = 0.18f)
+                                                else StudioCoralMuted.copy(alpha = 0.14f),
                                                 border = BorderStroke(
                                                     0.8.dp,
-                                                    if (isMuted) colorScheme.primary.copy(alpha = 0.45f)
-                                                    else Color(0xFFD97706).copy(alpha = 0.48f)
+                                                    if (isMuted) BroadcastRichEmerald.copy(alpha = 0.5f)
+                                                    else StudioCoralMuted.copy(alpha = 0.45f)
                                                 ),
                                                 modifier = Modifier
-                                                    .weight(1.2f)
+                                                    .weight(0.95f)
                                                     .height(34.dp)
                                                     .testTag("mod_mute_${participant.userId}")
                                             ) {
@@ -596,90 +561,62 @@ fun RoomParticipantsModerationSheet(
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.Center
                                                 ) {
-                                                    Icon(
-                                                        imageVector = if (isMuted) Icons.Filled.Mic else Icons.Filled.MicOff,
-                                                        contentDescription = if (isMuted) "إلغاء الكتم" else "كتم الصوت",
-                                                        tint = if (isMuted) colorScheme.primary
-                                                        else if (isDark) Color(0xFFFBBF24) else Color(0xFFB45309),
+                                                    StudioMicCanvasIcon(
+                                                        isMicOn = isMuted,
+                                                        tint = if (isMuted) {
+                                                            if (isDark) BroadcastMintSoft else BroadcastRichEmerald
+                                                        } else {
+                                                            if (isDark) Color(0xFFFCA5A5) else StudioCoralMuted
+                                                        },
                                                         modifier = Modifier.size(14.dp)
                                                     )
-                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Spacer(modifier = Modifier.width(3.dp))
                                                     Text(
-                                                        text = if (isMuted) "إلغاء الكتم" else "كتم الصوت",
-                                                        fontSize = 11.sp,
+                                                        text = if (isMuted) "فك الكتم" else "كتم",
+                                                        fontFamily = tajawal,
+                                                        fontSize = 10.5.sp,
                                                         fontWeight = FontWeight.ExtraBold,
-                                                        color = if (isMuted) colorScheme.primary
-                                                        else if (isDark) Color(0xFFFBBF24) else Color(0xFFB45309),
+                                                        color = if (isMuted) {
+                                                            if (isDark) BroadcastMintSoft else BroadcastRichEmerald
+                                                        } else {
+                                                            if (isDark) Color(0xFFFCA5A5) else StudioCoralMuted
+                                                        },
                                                         maxLines = 1,
                                                         softWrap = false
                                                     )
                                                 }
                                             }
 
-                                            // 2) Kick
+                                            // Kick
                                             Surface(
                                                 onClick = { confirmKickTarget = participant },
                                                 shape = RoundedCornerShape(10.dp),
-                                                color = Color(0xFF475569).copy(alpha = if (isDark) 0.30f else 0.12f),
-                                                border = BorderStroke(0.8.dp, Color(0xFF64748B).copy(alpha = 0.45f)),
+                                                color = colorScheme.surfaceVariant.copy(alpha = 0.7f),
                                                 modifier = Modifier
-                                                    .weight(0.9f)
-                                                    .height(34.dp)
+                                                    .size(34.dp)
                                                     .testTag("mod_kick_${participant.userId}")
                                             ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 6.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.PersonRemove,
-                                                        contentDescription = "طرد من البث",
-                                                        tint = if (isDark) Color(0xFFCBD5E1) else Color(0xFF334155),
-                                                        modifier = Modifier.size(14.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(4.dp))
-                                                    Text(
-                                                        text = "طرد",
-                                                        fontSize = 11.sp,
-                                                        fontWeight = FontWeight.ExtraBold,
-                                                        color = if (isDark) Color(0xFFE2E8F0) else Color(0xFF334155),
-                                                        maxLines = 1,
-                                                        softWrap = false
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    StudioKickUserCanvasIcon(
+                                                        tint = colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(16.dp)
                                                     )
                                                 }
                                             }
 
-                                            // 3) Ban
+                                            // Ban
                                             Surface(
                                                 onClick = { confirmBanTarget = participant },
                                                 shape = RoundedCornerShape(10.dp),
-                                                color = BroadcastCoralEnd.copy(alpha = if (isDark) 0.25f else 0.13f),
-                                                border = BorderStroke(0.8.dp, BroadcastCoralEnd.copy(alpha = 0.55f)),
+                                                color = StudioCoralMuted.copy(alpha = 0.20f),
                                                 modifier = Modifier
-                                                    .weight(0.9f)
-                                                    .height(34.dp)
+                                                    .size(34.dp)
                                                     .testTag("mod_ban_${participant.userId}")
                                             ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 6.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.Block,
-                                                        contentDescription = "حظر من البث",
-                                                        tint = if (isDark) Color(0xFFFCA5A5) else BroadcastCoralEnd,
-                                                        modifier = Modifier.size(14.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(4.dp))
-                                                    Text(
-                                                        text = "حظر",
-                                                        fontSize = 11.sp,
-                                                        fontWeight = FontWeight.ExtraBold,
-                                                        color = if (isDark) Color(0xFFFCA5A5) else BroadcastCoralEnd,
-                                                        maxLines = 1,
-                                                        softWrap = false
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    StudioBlockCanvasIcon(
+                                                        tint = if (isDark) Color(0xFFFCA5A5) else StudioCoralMuted,
+                                                        modifier = Modifier.size(15.dp)
                                                     )
                                                 }
                                             }
@@ -691,7 +628,7 @@ fun RoomParticipantsModerationSheet(
                     }
                 }
             } else {
-                // Tab 1: Banned Users List with Unban
+                // Banned Users List
                 if (bannedEntries.isEmpty()) {
                     Box(
                         modifier = Modifier
@@ -701,7 +638,8 @@ fun RoomParticipantsModerationSheet(
                     ) {
                         Text(
                             text = "لا يوجد أي مستخدم محظور في هذا البث حالياً.",
-                            style = MaterialTheme.typography.bodyMedium,
+                            fontFamily = tajawal,
+                            fontSize = 13.sp,
                             color = colorScheme.onSurfaceVariant
                         )
                     }
@@ -737,24 +675,24 @@ fun RoomParticipantsModerationSheet(
                                             modifier = Modifier.size(34.dp)
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Block,
-                                                    contentDescription = null,
+                                                StudioBlockCanvasIcon(
                                                     tint = if (isDark) Color(0xFFFCA5A5) else BroadcastCoralEnd,
-                                                    modifier = Modifier.size(18.dp)
+                                                    modifier = Modifier.size(17.dp)
                                                 )
                                             }
                                         }
                                         Column {
                                             Text(
                                                 text = name,
-                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontFamily = tajawal,
+                                                fontSize = 13.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = colorScheme.onSurface
                                             )
                                             Text(
                                                 text = "محظور من دخول هذا البث",
-                                                style = MaterialTheme.typography.labelSmall,
+                                                fontFamily = tajawal,
+                                                fontSize = 11.sp,
                                                 color = if (isDark) Color(0xFFFCA5A5) else BroadcastCoralEnd
                                             )
                                         }
@@ -763,7 +701,7 @@ fun RoomParticipantsModerationSheet(
                                     Surface(
                                         onClick = { onUnban(uid, name) },
                                         shape = RoundedCornerShape(10.dp),
-                                        color = colorScheme.primary,
+                                        color = BroadcastRichEmerald,
                                         modifier = Modifier
                                             .height(34.dp)
                                             .testTag("mod_unban_$uid")
@@ -773,17 +711,13 @@ fun RoomParticipantsModerationSheet(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.LockOpen,
-                                                contentDescription = "فك الحظر",
-                                                tint = colorScheme.onPrimary,
-                                                modifier = Modifier.size(14.dp)
-                                            )
+                                            StudioUnlockCanvasIcon(tint = Color.White, modifier = Modifier.size(14.dp))
                                             Text(
                                                 text = "فك الحظر",
+                                                fontFamily = tajawal,
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.ExtraBold,
-                                                color = colorScheme.onPrimary,
+                                                color = Color.White,
                                                 softWrap = false
                                             )
                                         }
@@ -803,10 +737,11 @@ fun RoomParticipantsModerationSheet(
     confirmKickTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { confirmKickTarget = null },
-            title = { Text("تأكيد الطرد من البث", fontWeight = FontWeight.ExtraBold) },
+            title = { Text("تأكيد الطرد من البث", fontFamily = tajawal, fontWeight = FontWeight.ExtraBold) },
             text = {
                 Text(
                     text = "هل تريد إخراج «${target.fullName}» من هذه الجلسة الآن؟ سيُسمح له بالانضمام إلى البثوث اللاحقة.",
+                    fontFamily = tajawal,
                     lineHeight = 22.sp
                 )
             },
@@ -820,12 +755,12 @@ fun RoomParticipantsModerationSheet(
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF475569)),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("إخراج من البث", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("إخراج من البث", fontFamily = tajawal, color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { confirmKickTarget = null }) {
-                    Text("إلغاء")
+                    Text("إلغاء", fontFamily = tajawal)
                 }
             }
         )
@@ -835,10 +770,11 @@ fun RoomParticipantsModerationSheet(
     confirmBanTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { confirmBanTarget = null },
-            title = { Text("تأكيد حظر المشارك من هذا البث", fontWeight = FontWeight.ExtraBold) },
+            title = { Text("تأكيد حظر المشارك من هذا البث", fontFamily = tajawal, fontWeight = FontWeight.ExtraBold) },
             text = {
                 Text(
                     text = "سيتم إخراج «${target.fullName}» فوراً ومنعه من إعادة الدخول لهذا البث ما لم تقم بفك الحظر عنه.",
+                    fontFamily = tajawal,
                     lineHeight = 22.sp
                 )
             },
@@ -852,12 +788,12 @@ fun RoomParticipantsModerationSheet(
                     colors = ButtonDefaults.buttonColors(containerColor = BroadcastCoralEnd),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("حظر من البث", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("حظر من البث", fontFamily = tajawal, color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { confirmBanTarget = null }) {
-                    Text("إلغاء")
+                    Text("إلغاء", fontFamily = tajawal)
                 }
             }
         )
@@ -867,6 +803,7 @@ fun RoomParticipantsModerationSheet(
 /**
  * Searchable Multi-Select Sheet allowing the Principal to send an Urgent Join Invite
  * ("تنبيه عضو للدخول") to eligible school members who are not currently inside the broadcast.
+ * Pure Compose Canvas icons + Tajawal font.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -879,6 +816,8 @@ fun UrgentMemberInviteSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val colorScheme = MaterialTheme.colorScheme
+    val isDark = isSystemInDarkTheme()
+    val tajawal = ArabicFontLoader.cachedFontFamily
     var searchQuery by remember { mutableStateOf("") }
     val selectedIds = remember { mutableStateListOf<String>() }
 
@@ -896,8 +835,8 @@ fun UrgentMemberInviteSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        containerColor = colorScheme.surface
+        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+        containerColor = if (isDark) Color(0xFF0A1D21) else Color.White
     ) {
         Column(
             modifier = Modifier
@@ -914,48 +853,50 @@ fun UrgentMemberInviteSheet(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.NotificationsActive,
-                        contentDescription = null,
-                        tint = BroadcastGoldAccent
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(BroadcastGoldAccent.copy(alpha = 0.20f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        StudioBellCanvasIcon(tint = BroadcastGoldAccent, modifier = Modifier.size(19.dp))
+                    }
                     Column {
                         Text(
                             text = "تنبيه عضو للدخول العاجل",
-                            style = MaterialTheme.typography.titleMedium,
+                            fontFamily = tajawal,
+                            fontSize = 15.5.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = colorScheme.onSurface
                         )
                         Text(
-                            text = "اختر الأعضاء غير الموجودين حالياً في البث لإرسال تنبيه فوري بالانضمام",
-                            style = MaterialTheme.typography.labelSmall,
+                            text = "اختر الأعضاء غير الموجودين حالياً لإرسال تنبيه فوري بالانضمام",
+                            fontFamily = tajawal,
+                            fontSize = 11.5.sp,
                             color = colorScheme.onSurfaceVariant
                         )
                     }
                 }
                 IconButton(onClick = onDismiss) {
-                    Icon(imageVector = Icons.Filled.Close, contentDescription = "إغلاق")
+                    StudioCloseCanvasIcon(tint = colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                 }
             }
 
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("ابحث بالاسم أو الصفة أو الصف...") },
+                placeholder = { Text("ابحث بالاسم أو الصفة أو الصف...", fontFamily = tajawal) },
                 leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Filled.Search,
-                        contentDescription = null,
-                        tint = colorScheme.primary
-                    )
+                    StudioSearchCanvasIcon(tint = colorScheme.primary, modifier = Modifier.size(18.dp))
                 },
                 trailingIcon = {
                     if (searchQuery.isNotBlank()) {
                         IconButton(onClick = { searchQuery = "" }) {
-                            Icon(imageVector = Icons.Filled.Close, contentDescription = "مسح البحث")
+                            StudioCloseCanvasIcon(tint = colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                         }
                     }
                 },
@@ -979,7 +920,8 @@ fun UrgentMemberInviteSheet(
                         } else {
                             "لا توجد نتائج مطابقة للبحث."
                         },
-                        style = MaterialTheme.typography.bodyMedium,
+                        fontFamily = tajawal,
+                        fontSize = 13.sp,
                         color = colorScheme.onSurfaceVariant
                     )
                 }
@@ -1050,7 +992,8 @@ fun UrgentMemberInviteSheet(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = user.fullName,
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontFamily = tajawal,
+                                        fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = colorScheme.onSurface,
                                         maxLines = 1,
@@ -1063,19 +1006,39 @@ fun UrgentMemberInviteSheet(
                                     }
                                     Text(
                                         text = sub,
-                                        style = MaterialTheme.typography.labelSmall,
+                                        fontFamily = tajawal,
+                                        fontSize = 11.sp,
                                         color = colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
 
-                                Icon(
-                                    imageVector = if (isChosen) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                                    contentDescription = if (isChosen) "محدد للتنبيه" else "تحديد للتنبيه",
-                                    tint = if (isChosen) colorScheme.primary else colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(22.dp)
-                                )
+                                // Canvas selection check circle
+                                Box(
+                                    modifier = Modifier.size(22.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    val activeColor = colorScheme.primary
+                                    val mutedColor = colorScheme.onSurfaceVariant
+                                    Canvas(modifier = Modifier.size(22.dp)) {
+                                        val r = size.minDimension * 0.44f
+                                        val c = Offset(size.width / 2f, size.height / 2f)
+                                        if (isChosen) {
+                                            drawCircle(color = activeColor, radius = r, center = c)
+                                        } else {
+                                            drawCircle(
+                                                color = mutedColor.copy(alpha = 0.55f),
+                                                radius = r,
+                                                center = c,
+                                                style = Stroke(width = 1.8.dp.toPx())
+                                            )
+                                        }
+                                    }
+                                    if (isChosen) {
+                                        StudioCheckCanvasIcon(tint = Color.White, modifier = Modifier.size(13.dp))
+                                    }
+                                }
                             }
                         }
                     }
@@ -1084,23 +1047,45 @@ fun UrgentMemberInviteSheet(
 
             HorizontalDivider(thickness = 0.8.dp, color = colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-            SpringBroadcastButton(
-                text = when {
-                    isSending -> "جارٍ إرسال التنبيه العاجل..."
-                    selectedIds.isEmpty() -> "اختر عضواً واحداً على الأقل"
-                    else -> "إرسال تنبيه عاجل للدخول (${selectedIds.size})"
-                },
-                icon = Icons.Filled.NotificationsActive,
-                enabled = !isSending && selectedIds.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth(),
-                testTagName = "send_urgent_invites_confirm_btn",
+            val canSubmit = !isSending && selectedIds.isNotEmpty()
+            Surface(
                 onClick = {
-                    val chosen = eligibleAbsentUsers.filter { it.id in selectedIds }
-                    if (chosen.isNotEmpty()) {
-                        onSendInvites(chosen)
+                    if (canSubmit) {
+                        val chosen = eligibleAbsentUsers.filter { it.id in selectedIds }
+                        if (chosen.isNotEmpty()) {
+                            onSendInvites(chosen)
+                        }
                     }
+                },
+                shape = RoundedCornerShape(16.dp),
+                color = if (canSubmit) BroadcastRichEmerald else colorScheme.surfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .testTag("send_urgent_invites_confirm_btn")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    StudioBellCanvasIcon(
+                        tint = if (canSubmit) Color.White else colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = when {
+                            isSending -> "جارٍ إرسال التنبيه العاجل..."
+                            selectedIds.isEmpty() -> "اختر عضواً واحداً على الأقل"
+                            else -> "إرسال تنبيه عاجل للدخول (${selectedIds.size})"
+                        },
+                        fontFamily = tajawal,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (canSubmit) Color.White else colorScheme.onSurfaceVariant
+                    )
                 }
-            )
+            }
 
             Spacer(modifier = Modifier.height(8.dp))
         }

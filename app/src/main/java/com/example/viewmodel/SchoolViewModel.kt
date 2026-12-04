@@ -160,6 +160,9 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
     private val _holidaysConfig = MutableStateFlow(_schoolConfig.value.holidaysConfig)
     val holidaysConfig: StateFlow<SchoolHolidaysConfig> = _holidaysConfig.asStateFlow()
 
+    private val _oasesConfig = MutableStateFlow(_schoolConfig.value.oasesConfig)
+    val oasesConfig: StateFlow<SchoolOasesConfig> = _oasesConfig.asStateFlow()
+
     private val _showHolidaysModal = MutableStateFlow(false)
     val showHolidaysModal: StateFlow<Boolean> = _showHolidaysModal.asStateFlow()
 
@@ -1075,6 +1078,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         _schoolConfig.value = loadedCfg
         _featureSettings.value = loadedCfg.featureSettings
         _holidaysConfig.value = loadedCfg.holidaysConfig
+        _oasesConfig.value = loadedCfg.oasesConfig
         _accounts.value = repo.loadAccounts(schoolId)
         val loadedAtt = repo.loadAttendance(schoolId)
         val loadedStudents = mergeAttendanceIntoStudents(repo.loadStudents(schoolId), loadedAtt)
@@ -2117,6 +2121,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
                     _schoolConfig.value = parsedCfg
                     _featureSettings.value = parsedCfg.featureSettings
                     _holidaysConfig.value = parsedCfg.holidaysConfig
+                    _oasesConfig.value = parsedCfg.oasesConfig
                     _teacherRatings.value = repo.loadTeacherRatings(sid)
                     if (parsedCfg.schoolName.isNotBlank()) {
                         _discoveredSchoolName.value = parsedCfg.schoolName
@@ -2285,8 +2290,15 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
                 if (remoteRaw != cachedBefore) {
                     repo.saveRawCachedSubCollection(sid, subCol, remoteRaw)
                     val parsedFeat = repo.parseFeatureSettingsJson(remoteRaw)
-                    _schoolConfig.value = _schoolConfig.value.copy(featureSettings = parsedFeat)
+                    val parsedOases = repo.parseOasesConfigFromFeatureSettingsJson(remoteRaw)
+                    _schoolConfig.value = _schoolConfig.value.copy(
+                        featureSettings = parsedFeat,
+                        oasesConfig = parsedOases ?: _schoolConfig.value.oasesConfig
+                    )
                     _featureSettings.value = parsedFeat
+                    if (parsedOases != null) {
+                        _oasesConfig.value = parsedOases
+                    }
                     if (user != null) {
                         enforceActiveSectionFeatureVisibility(parsedFeat)
                     }
@@ -2998,6 +3010,46 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         enforceActiveSectionFeatureVisibility(normalized)
         repo.saveSchoolConfig(updated)
         showToastAlert("تم تحديث مزايا وأقسام المنصة وحفظها في قاعدة بيانات المدرسة وتعميمها لجميع الحسابات فوراً", isSuccess = true)
+    }
+
+    /**
+     * تفعيل أو إيقاف إحدى الواحات التعليمية الأربع لهذه المدرسة فقط (بدون حذف تقدّم أو نجوم أي طالب).
+     * يحفظ التغيير فورياً في سحابة المدرسة، ويتراجع عن التبديل مع إشعار المدير عند فشل الحفظ.
+     */
+    fun updateSchoolOasisEnabled(
+        oasisType: EducationalOasisType,
+        enabled: Boolean
+    ) {
+        if (!validateSessionAndSchoolAccess(setOf(UserRole.ADMIN))) return
+        val previousConfig = _schoolConfig.value
+        val previousOases = previousConfig.oasesConfig
+        if (previousOases.isEnabled(oasisType) == enabled) return
+
+        val nextOases = previousOases.withOasisEnabled(oasisType, enabled)
+        val nextConfig = previousConfig.copy(oasesConfig = nextOases)
+
+        _schoolConfig.value = nextConfig
+        _oasesConfig.value = nextOases
+
+        viewModelScope.launch {
+            val saved = repo.saveSchoolOasesConfigAwait(nextConfig)
+            if (saved) {
+                val msg = if (enabled) {
+                    "تم تفعيل ${oasisType.arabicTitle} بنجاح"
+                } else {
+                    "تم إيقاف ${oasisType.arabicTitle} في مدرستك"
+                }
+                showToastAlert(msg, isSuccess = true)
+            } else {
+                // التراجع الفوري عند فشل الحفظ أو انقطاع الاتصال
+                _schoolConfig.value = previousConfig
+                _oasesConfig.value = previousOases
+                showToastAlert(
+                    "تعذّر حفظ إعدادات ${oasisType.arabicTitle} بسبب ضعف الاتصال؛ تمت استعادة الحالة السابقة",
+                    isSuccess = false
+                )
+            }
+        }
     }
 
     fun navigateToSection(section: AppSection) {
