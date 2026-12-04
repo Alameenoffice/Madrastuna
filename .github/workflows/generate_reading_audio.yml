@@ -570,6 +570,23 @@ jobs:
             echo "No new audio files to commit."
           else
             git commit -m "Generate Gemini AI teacher audio pack"
-            git push
+            PUSHED=0
+            for attempt in 1 2 3 4 5; do
+              if git pull --rebase origin main && git push origin main; then
+                PUSHED=1
+                break
+              fi
+              git rebase --abort 2>/dev/null || true
+              git fetch --unshallow 2>/dev/null || true
+              if git pull --no-rebase -X ours --no-edit origin main && git push origin main; then
+                PUSHED=1
+                break
+              fi
+              sleep 3
+            done
+            if [ "$PUSHED" -ne 1 ]; then
+              echo "Failed to push generated audio after 5 attempts."
+              exit 1
+            fi
           fi
           
