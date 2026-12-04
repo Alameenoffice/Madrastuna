@@ -18,13 +18,15 @@ import androidx.core.content.ContextCompat
 import com.example.MainActivity
 
 /**
- * Foreground Service keeping the live audio broadcast session stable in the background
- * or when the screen locks, with a PARTIAL_WAKE_LOCK and a quick-return notification.
+ * Bulletproof Foreground Service keeping the live audio broadcast stable in background / screen-lock.
  *
- * Play-Policy & Android 14+ Safe:
- * - Declares foregroundServiceType="microphone|mediaPlayback" in AndroidManifest.xml.
- * - Includes FOREGROUND_SERVICE_TYPE_MICROPHONE at runtime ONLY when RECORD_AUDIO is granted,
- *   preventing SecurityException crashes for listeners who have not granted mic permission.
+ * Android 12–15 Hardening:
+ * - Always creates NotificationChannel immediately prior to startForeground().
+ * - On Android 14+ (API 34+) and API 30+, includes FOREGROUND_SERVICE_TYPE_MICROPHONE ONLY when
+ *   RECORD_AUDIO is actually granted AND user is an active speaker; otherwise strictly uses
+ *   FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK to prevent fatal SecurityException crashes.
+ * - Entire lifecycle wrapped in try/catch(Throwable) so OEM restrictions can never crash the app.
+ * - Safe 60-minute WakeLock cap with guaranteed release in onDestroy().
  */
 class LiveAudioForegroundService : Service() {
 
@@ -33,64 +35,105 @@ class LiveAudioForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
-        super.onCreate()
-        ensureNotificationChannel()
+        try {
+            super.onCreate()
+            ensureNotificationChannel()
+        } catch (_: Throwable) {
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
+        return try {
+            if (intent?.action == ACTION_STOP) {
+                releaseWakeLock()
+                stopForegroundCompat()
+                stopSelf()
+                return START_NOT_STICKY
+            }
+
+            val roomTitle = intent?.getStringExtra(EXTRA_ROOM_TITLE).orEmpty()
+                .ifBlank { "غرفة البث الصوتي المباشر" }
+            val isSpeaker = intent?.getBooleanExtra(EXTRA_IS_SPEAKER, false) ?: false
+
+            // Always ensure channel exists immediately before startForeground
+            ensureNotificationChannel()
+            val notification = buildBroadcastNotification(roomTitle = roomTitle, isSpeaker = isSpeaker)
+            startForegroundSafely(notification = notification, isSpeaker = isSpeaker)
+            acquireWakeLock()
+
+            START_NOT_STICKY
+        } catch (_: Throwable) {
             releaseWakeLock()
-            stopForegroundCompat()
-            stopSelf()
-            return START_NOT_STICKY
+            try {
+                stopSelf()
+            } catch (_: Throwable) {
+            }
+            START_NOT_STICKY
         }
-
-        val roomTitle = intent?.getStringExtra(EXTRA_ROOM_TITLE).orEmpty()
-            .ifBlank { "غرفة البث الصوتي المباشر" }
-        val isSpeaker = intent?.getBooleanExtra(EXTRA_IS_SPEAKER, false) ?: false
-
-        ensureNotificationChannel()
-        val notification = buildBroadcastNotification(roomTitle = roomTitle, isSpeaker = isSpeaker)
-        startForegroundSafely(notification = notification, isSpeaker = isSpeaker)
-        acquireWakeLock()
-
-        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
-        releaseWakeLock()
-        stopForegroundCompat()
-        super.onDestroy()
+        try {
+            releaseWakeLock()
+            stopForegroundCompat()
+        } catch (_: Throwable) {
+        }
+        try {
+            super.onDestroy()
+        } catch (_: Throwable) {
+        }
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        releaseWakeLock()
-        stopForegroundCompat()
-        stopSelf()
-        super.onTaskRemoved(rootIntent)
+        try {
+            releaseWakeLock()
+            stopForegroundCompat()
+            stopSelf()
+            super.onTaskRemoved(rootIntent)
+        } catch (_: Throwable) {
+        }
     }
 
     private fun startForegroundSafely(notification: Notification, isSpeaker: Boolean) {
-        val hasMicPerm = ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.RECORD_AUDIO
-        ) == PackageManager.PERMISSION_GRANTED
+        val hasMicPerm = try {
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+        } catch (_: Throwable) {
+            false
+        }
 
-        runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val serviceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isSpeaker && hasMicPerm) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                // Android 14+ (API 34+): STRICT runtime enforcement of foregroundServiceType
+                val serviceType = if (isSpeaker && hasMicPerm) {
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
                         ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
                 } else {
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
                 }
                 startForeground(NOTIFICATION_ID, notification, serviceType)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val serviceType = if (isSpeaker && hasMicPerm) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                } else {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                }
+                startForeground(NOTIFICATION_ID, notification, serviceType)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                )
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
-        }.onFailure {
-            // Ultimate safe fallback to mediaPlayback only if OEM rejects microphone type
-            runCatching {
+        } catch (_: Throwable) {
+            // Safe fallback to MEDIA_PLAYBACK only if OEM rejects microphone type
+            try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     startForeground(
                         NOTIFICATION_ID,
@@ -100,37 +143,43 @@ class LiveAudioForegroundService : Service() {
                 } else {
                     startForeground(NOTIFICATION_ID, notification)
                 }
+            } catch (_: Throwable) {
+                // Never allow foreground service startup error to terminate the app
             }
         }
     }
 
     private fun stopForegroundCompat() {
-        runCatching {
+        try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 stopForeground(STOP_FOREGROUND_REMOVE)
             } else {
                 @Suppress("DEPRECATION")
                 stopForeground(true)
             }
+        } catch (_: Throwable) {
         }
     }
 
     private fun ensureNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-            if (nm.getNotificationChannel(CHANNEL_ID) == null) {
-                val channel = NotificationChannel(
-                    CHANNEL_ID,
-                    "البث الصوتي المباشر",
-                    NotificationManager.IMPORTANCE_LOW
-                ).apply {
-                    description = "يحافظ على استمرار صوت البث المباشر بثبات أثناء الجلسة"
-                    setShowBadge(false)
-                    enableVibration(false)
-                    setSound(null, null)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+                if (nm.getNotificationChannel(CHANNEL_ID) == null) {
+                    val channel = NotificationChannel(
+                        CHANNEL_ID,
+                        "البث الصوتي المباشر",
+                        NotificationManager.IMPORTANCE_LOW
+                    ).apply {
+                        description = "يحافظ على استمرار صوت البث المباشر بثبات أثناء الجلسة"
+                        setShowBadge(false)
+                        enableVibration(false)
+                        setSound(null, null)
+                    }
+                    nm.createNotificationChannel(channel)
                 }
-                nm.createNotificationChannel(channel)
             }
+        } catch (_: Throwable) {
         }
     }
 
@@ -170,7 +219,7 @@ class LiveAudioForegroundService : Service() {
     }
 
     private fun acquireWakeLock() {
-        runCatching {
+        try {
             val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
             if (wakeLock == null) {
                 wakeLock = pm.newWakeLock(
@@ -181,17 +230,19 @@ class LiveAudioForegroundService : Service() {
                 }
             }
             if (wakeLock?.isHeld == false) {
-                // Max 4-hour safety cap so wakelock can never leak permanently
-                wakeLock?.acquire(4L * 60L * 60L * 1000L)
+                // Safe 60-minute cap
+                wakeLock?.acquire(60L * 60L * 1000L)
             }
+        } catch (_: Throwable) {
         }
     }
 
     private fun releaseWakeLock() {
-        runCatching {
+        try {
             if (wakeLock?.isHeld == true) {
                 wakeLock?.release()
             }
+        } catch (_: Throwable) {
         }
         wakeLock = null
     }
@@ -206,21 +257,24 @@ class LiveAudioForegroundService : Service() {
         private const val EXTRA_IS_SPEAKER = "extra_is_speaker"
 
         fun start(context: Context, roomTitle: String, isSpeaker: Boolean) {
-            val appCtx = context.applicationContext
-            val intent = Intent(appCtx, LiveAudioForegroundService::class.java).apply {
-                action = ACTION_START
-                putExtra(EXTRA_ROOM_TITLE, roomTitle)
-                putExtra(EXTRA_IS_SPEAKER, isSpeaker)
-            }
-            runCatching {
+            try {
+                val appCtx = context.applicationContext
+                val intent = Intent(appCtx, LiveAudioForegroundService::class.java).apply {
+                    action = ACTION_START
+                    putExtra(EXTRA_ROOM_TITLE, roomTitle)
+                    putExtra(EXTRA_IS_SPEAKER, isSpeaker)
+                }
                 ContextCompat.startForegroundService(appCtx, intent)
+            } catch (_: Throwable) {
+                // Never crash on Android 12+ ForegroundServiceStartNotAllowedException
             }
         }
 
         fun stop(context: Context) {
-            val appCtx = context.applicationContext
-            runCatching {
+            try {
+                val appCtx = context.applicationContext
                 appCtx.stopService(Intent(appCtx, LiveAudioForegroundService::class.java))
+            } catch (_: Throwable) {
             }
         }
     }

@@ -2588,6 +2588,17 @@ fun SettingsScreen(
             }
         }
 
+        // قسم إدارة الواحات التعليمية الأربع لمدير المدرسة (ظاهر مباشرة في الإعدادات)
+        if (isAdmin && (selectedSettingsCategory == 0 || selectedSettingsCategory == 3)) {
+            com.example.ui.components.SchoolOasesControlCard(
+                oasesConfig = schoolConfig.oasesConfig,
+                isDarkMode = isDarkMode,
+                onToggleOasis = { oasisType, enabled ->
+                    viewModel.updateSchoolOasisEnabled(oasisType, enabled)
+                }
+            )
+        }
+
         // قسم بارز لمدير المدرسة: تحديد العام الدراسي المعتمد للمدرسة
         if (isAdmin && (selectedSettingsCategory == 0 || selectedSettingsCategory == 3)) {
             Card(
@@ -3345,14 +3356,6 @@ fun SettingsScreen(
                     )
                 }
             }
-
-            com.example.ui.components.SchoolOasesControlCard(
-                oasesConfig = schoolConfig.oasesConfig,
-                isDarkMode = isDarkMode,
-                onToggleOasis = { oasisType, enabled ->
-                    viewModel.updateSchoolOasisEnabled(oasisType, enabled)
-                }
-            )
 
             Card(
                 modifier = Modifier.fillMaxWidth(),

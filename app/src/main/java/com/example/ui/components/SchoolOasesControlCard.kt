@@ -86,7 +86,7 @@ fun SchoolOasesControlCard(
         elevation = CardDefaults.cardElevation(defaultElevation = if (isDarkMode) 2.dp else 4.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // رأس البطاقة الترحيبي مع شارة ملخّص الواحات المفعّلة
+            // رأس البطاقة الترحيبي مع شارة ملخّص الواحات المفعّلة (بدون تقطّع للعنوان)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -95,23 +95,22 @@ fun SchoolOasesControlCard(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    OasisControlHeaderEmblem(modifier = Modifier.size(44.dp))
+                    OasisControlHeaderEmblem(modifier = Modifier.size(46.dp))
 
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Text(
                             text = "إدارة الواحات التعليمية",
                             fontFamily = tajawal,
                             fontWeight = FontWeight.ExtraBold,
-                            fontSize = 16.sp,
+                            fontSize = 16.5.sp,
                             color = titleColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 2
                         )
                         Text(
                             text = "تحكّم بالواحات الظاهرة لطلاب مدرستك مع الحفاظ الكامل على نجومهم وتقدّمهم",
@@ -121,25 +120,24 @@ fun SchoolOasesControlCard(
                             lineHeight = 16.sp,
                             color = subtitleColor
                         )
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = if (oasesConfig.anyEnabled) {
-                            if (isDarkMode) Color(0xFF065F46) else Color(0xFF059669)
-                        } else {
-                            if (isDarkMode) Color(0xFF7C2D12) else Color(0xFFD97706)
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (oasesConfig.anyEnabled) {
+                                if (isDarkMode) Color(0xFF065F46) else Color(0xFF059669)
+                            } else {
+                                if (isDarkMode) Color(0xFF7C2D12) else Color(0xFFD97706)
+                            }
+                        ) {
+                            Text(
+                                text = "${oasesConfig.enabledCount} / 4 واحات مفعّلة للطلاب",
+                                fontFamily = tajawal,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 11.sp,
+                                color = Color.White,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
                         }
-                    ) {
-                        Text(
-                            text = "${oasesConfig.enabledCount} / 4 مفعّلة",
-                            fontFamily = tajawal,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 11.sp,
-                            color = Color.White,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
                     }
                 }
             }

@@ -1309,15 +1309,6 @@ fun DashboardScreen(
                             onOpenSmartAdvisor = { viewModel.openAiSchoolAdvisor(0) },
                             onOpenManagementCenter = { viewModel.openMinistryExecutiveSuite(0) }
                         )
-
-                        // بطاقة إدارة الواحات التعليمية الأربع لمدير المدرسة (تفعيل/إيقاف فوري خاص بهذه المدرسة)
-                        com.example.ui.components.SchoolOasesControlCard(
-                            oasesConfig = schoolConfig.oasesConfig,
-                            isDarkMode = isDarkMode,
-                            onToggleOasis = { oasisType, enabled ->
-                                viewModel.updateSchoolOasisEnabled(oasisType, enabled)
-                            }
-                        )
                     }
 
                     // 3D Daily Attendance & Gate Summary Banner Card (موجز الدوام وحركة البوابة اليومية)

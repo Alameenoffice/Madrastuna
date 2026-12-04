@@ -1955,6 +1955,18 @@ fun AuthenticatedMainPlatform(
                                                 }
                                             )
                                             LuxuryDrawerMenuItem(
+                                                title = "إدارة الواحات التعليمية",
+                                                subtitle = "تفعيل وإيقاف الواحات الأربع في المدرسة",
+                                                icon = Icons.Filled.Tune,
+                                                selected = activeSection == AppSection.SETTINGS,
+                                                isDarkMode = isDarkMode,
+                                                testTag = "drawer_school_oases_control_button",
+                                                onClick = {
+                                                    viewModel.navigateToSection(AppSection.SETTINGS)
+                                                    coroutineScope.launch { drawerState.close() }
+                                                }
+                                            )
+                                            LuxuryDrawerMenuItem(
                                                 title = AppSection.ADMIN_ACCOUNTS.arabicTitle,
                                                 subtitle = "إدارة الأساتذة والطلبة وأولياء الأمور",
                                                 icon = Icons.Filled.ManageAccounts,
