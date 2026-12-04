@@ -580,12 +580,18 @@ object LiveAudioBroadcastCloudStore {
         if (cleanSchoolId.isBlank()) return
         val appCtx = context.applicationContext
 
-        loadCachedZegoConfig(appCtx)
         if (observedSchoolId != cleanSchoolId) {
             observedSchoolId = cleanSchoolId
-            _rooms.value = loadCachedRooms(appCtx, cleanSchoolId)
             sseJob?.cancel()
             pollJob?.cancel()
+
+            scope.launch(Dispatchers.IO) {
+                loadCachedZegoConfig(appCtx)
+                val cached = loadCachedRooms(appCtx, cleanSchoolId)
+                if (_rooms.value.isEmpty() && cached.isNotEmpty() && observedSchoolId == cleanSchoolId) {
+                    _rooms.value = cached
+                }
+            }
 
             sseJob = scope.launch {
                 runRealtimeSseLoop(appCtx, cleanSchoolId)
@@ -599,7 +605,8 @@ object LiveAudioBroadcastCloudStore {
                 }
             }
         } else {
-            scope.launch {
+            scope.launch(Dispatchers.IO) {
+                loadCachedZegoConfig(appCtx)
                 refreshRoomsFromCloud(appCtx, cleanSchoolId)
             }
         }
@@ -789,32 +796,6 @@ object LiveAudioBroadcastCloudStore {
             updatedAt = System.currentTimeMillis()
         )
         commitRoomLocallyAndCloud(context, cleanSchoolId, updatedRoom)
-    }
-
-    /**
-     * Ultra-lightweight RTDB single-field patch for real-time speaking wave indicators without full-room churn.
-     */
-    suspend fun patchParticipantSpeakingFast(
-        rawSchoolId: String,
-        roomId: String,
-        userId: String,
-        isSpeaking: Boolean
-    ): Boolean = withContext(Dispatchers.IO) {
-        val cleanSchoolId = InputSanitizer.sanitizeSchoolId(rawSchoolId)
-        if (cleanSchoolId.isBlank() || roomId.isBlank() || userId.isBlank()) return@withContext false
-        val existing = _rooms.value.firstOrNull { it.id == roomId } ?: return@withContext false
-        val currentP = existing.activeParticipants[userId] ?: return@withContext false
-        val allowed = existing.canParticipantSpeak(userId, currentP.role) && currentP.isMicOn
-        val effectiveSpeaking = allowed && isSpeaking
-        if (currentP.isSpeaking == effectiveSpeaking) return@withContext true
-
-        val nextParticipants = existing.activeParticipants.toMutableMap().apply {
-            put(userId, currentP.copy(isSpeaking = effectiveSpeaking))
-        }
-        _rooms.value = _rooms.value.map { if (it.id == roomId) it.copy(activeParticipants = nextParticipants) else it }
-        val url =
-            "${FirebaseConfigConstants.DATABASE_URL}/schools/$cleanSchoolId/${FirebaseConfigConstants.COL_LIVE_ROOMS}/$roomId/activeParticipants/$userId/isSpeaking.json"
-        executeHttpWrite(url, "PUT", if (effectiveSpeaking) "true" else "false")
     }
 
     suspend fun toggleRaiseHand(
@@ -1248,7 +1229,7 @@ object LiveAudioBroadcastCloudStore {
             try {
                 conn = (URL(sseUrl).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
-                    connectTimeout = 10_000
+                    connectTimeout = 5_000
                     readTimeout = 45_000
                     useCaches = false
                     setRequestProperty("Accept", "text/event-stream")
@@ -1659,8 +1640,8 @@ object LiveAudioBroadcastCloudStore {
         return try {
             conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 7_000
-                readTimeout = 7_000
+                connectTimeout = 5_000
+                readTimeout = 5_000
                 useCaches = false
                 setRequestProperty("Cache-Control", "no-store, no-cache")
             }
@@ -1681,8 +1662,8 @@ object LiveAudioBroadcastCloudStore {
         return try {
             conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                 requestMethod = method
-                connectTimeout = 8_000
-                readTimeout = 8_000
+                connectTimeout = 5_000
+                readTimeout = 5_000
                 doOutput = true
                 useCaches = false
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
@@ -1701,8 +1682,8 @@ object LiveAudioBroadcastCloudStore {
         return try {
             conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                 requestMethod = "DELETE"
-                connectTimeout = 8_000
-                readTimeout = 8_000
+                connectTimeout = 5_000
+                readTimeout = 5_000
                 useCaches = false
             }
             val code = conn.responseCode

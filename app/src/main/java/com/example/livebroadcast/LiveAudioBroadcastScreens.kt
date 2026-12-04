@@ -2,18 +2,18 @@ package com.example.livebroadcast
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioDeviceInfo
-import android.media.AudioManager
 import android.net.Uri
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
@@ -22,6 +22,12 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -139,9 +145,9 @@ import com.example.ui.components.resolveSmartAvatarPersona
 import com.example.ui.theme.ArabicFontLoader
 import com.example.viewmodel.SchoolViewModel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import kotlin.math.PI
 
 /**
  * Main Live Audio Broadcast Hub Screen ("مركز البث الصوتي المباشر").
@@ -1256,70 +1262,40 @@ private fun StaffCoHostSelectRow(
 }
 
 /**
- * Safe JavaScript bridge exposed inside the headless Live Audio Broadcast WebView.
- * Dispatches all callbacks cleanly onto the Android main thread for Compose state updates
- * and deduplicated native notifications.
+ * Ultra-lightweight 3-method one-shot JavaScript bridge exposed inside the headless Zego WebView.
+ * ZERO repeated audio-level streaming — callbacks fire strictly on discrete room/mic events.
  */
 private class MadrasatiBroadcastJsBridge(
-    private val appContext: Context,
-    private val onEngineConnected: () -> Unit,
-    private val onEngineError: (String) -> Unit,
-    private val onLocalSpeaking: (Boolean) -> Unit,
-    private val onRemoteAudio: (Boolean) -> Unit,
-    private val onMicChanged: (Boolean) -> Unit,
-    private val onAudioLevelsUpdated: (Float, Float) -> Unit,
-    private val onWatchdogRecovered: () -> Unit
+    private val onJoined: () -> Unit,
+    private val onError: (String) -> Unit,
+    private val onMicChanged: (Boolean) -> Unit
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     @JavascriptInterface
-    fun notifyExternal(title: String?, body: String?, dedupKey: String?) {
-        SystemNotificationHelper.showLiveBroadcastNotificationOnce(
-            context = appContext,
-            dedupKey = dedupKey.orEmpty().trim(),
-            title = title.orEmpty().ifBlank { "بث صوتي مباشر" },
-            body = body.orEmpty(),
-            isUrgentInvite = false
-        )
-    }
-
-    @JavascriptInterface
-    fun onRoomConnected() {
-        mainHandler.post { onEngineConnected() }
+    fun onRoomJoined() {
+        mainHandler.post { onJoined() }
     }
 
     @JavascriptInterface
     fun onRoomError(message: String?) {
         val clean = message.orEmpty().trim().ifBlank { "تعذّر الاتصال بمحرك البث الصوتي" }
-        mainHandler.post { onEngineError(clean) }
-    }
-
-    @JavascriptInterface
-    fun onLocalSpeakingChanged(isSpeaking: Boolean) {
-        mainHandler.post { onLocalSpeaking(isSpeaking) }
-    }
-
-    @JavascriptInterface
-    fun onRemoteAudioStateChanged(isActive: Boolean) {
-        mainHandler.post { onRemoteAudio(isActive) }
+        mainHandler.post { onError(clean) }
     }
 
     @JavascriptInterface
     fun onMicStateChanged(isMicOn: Boolean) {
         mainHandler.post { onMicChanged(isMicOn) }
     }
+}
 
-    @JavascriptInterface
-    fun onAudioLevels(localLevel: Float, remoteLevel: Float) {
-        val safeLocal = localLevel.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
-        val safeRemote = remoteLevel.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
-        mainHandler.post { onAudioLevelsUpdated(safeLocal, safeRemote) }
+private fun Context.findHostActivity(): Activity? {
+    var current: Context? = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
     }
-
-    @JavascriptInterface
-    fun onMicWatchdogRecovered() {
-        mainHandler.post { onWatchdogRecovered() }
-    }
+    return null
 }
 
 private val detachedPresenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -1403,11 +1379,6 @@ fun LiveAudioBroadcastRoomScreen(
     val audioRouter = remember(context) { BroadcastAudioRouter(context) }
     val activeAudioRoute by audioRouter.currentRoute.collectAsState()
     var isLocalMicOn by remember(initialRoom.id) { mutableStateOf(canSpeakNow) }
-    var isLocalSpeaking by remember { mutableStateOf(false) }
-    var isRemoteAudioActive by remember { mutableStateOf(false) }
-    // Isolated MutableStateFlows read ONLY inside leaf Canvas draw phases (ZERO parent/WebView recomposition!)
-    val localAudioLevelFlow = remember(initialRoom.id) { MutableStateFlow(0f) }
-    val remoteAudioLevelFlow = remember(initialRoom.id) { MutableStateFlow(0f) }
     var connectionState by remember { mutableStateOf(AudioEngineConnectionState.CONNECTING) }
     var connectionErrorText by remember { mutableStateOf<String?>(null) }
     var engineReloadNonce by remember { mutableIntStateOf(0) }
@@ -1418,6 +1389,7 @@ fun LiveAudioBroadcastRoomScreen(
     var isWebViewDestroyed by remember { mutableStateOf(false) }
     var showEndBroadcastConfirm by remember { mutableStateOf(false) }
     var showLeaveBroadcastConfirm by remember { mutableStateOf(false) }
+    var showStudioManageSheet by remember { mutableStateOf(false) }
     var showCoHostManagerSheet by remember { mutableStateOf(false) }
     var showModerationSheet by remember { mutableStateOf(false) }
     var showUrgentInviteSheet by remember { mutableStateOf(false) }
@@ -1478,7 +1450,16 @@ fun LiveAudioBroadcastRoomScreen(
         onExitRoom()
     }
 
-    // Start native BroadcastAudioRouter & Foreground Service on room entry, release cleanly on exit
+    // Keep screen gently awake using WindowManager flag (ZERO manual WakeLock!)
+    DisposableEffect(context) {
+        val hostWindow = context.findHostActivity()?.window
+        runCatching { hostWindow?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+        onDispose {
+            runCatching { hostWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+        }
+    }
+
+    // Start native BroadcastAudioRouter & Foreground Service ONCE ONLY on room entry
     DisposableEffect(liveRoom.id) {
         audioRouter.start()
         LiveAudioForegroundService.start(
@@ -1491,22 +1472,11 @@ fun LiveAudioBroadcastRoomScreen(
         }
     }
 
-    // Upgrade foreground service type cleanly if listener is promoted to speaker / grants mic permission
-    LaunchedEffect(liveRoom.title, isSpeakerEngineMode, hasAudioPermission, liveRoom.isLive) {
-        if (liveRoom.isLive && removalReasonDialog == null) {
-            LiveAudioForegroundService.start(
-                context = context,
-                roomTitle = liveRoom.title,
-                isSpeaker = isSpeakerEngineMode
-            )
-        }
-    }
-
     // Re-assert audio route once WebRTC connects or speaker mode transitions
     LaunchedEffect(connectionState, isSpeakerEngineMode, activeAudioRoute) {
         audioRouter.reapplyCurrentRoute()
         if (connectionState == AudioEngineConnectionState.CONNECTED) {
-            delay(550L)
+            delay(500L)
             audioRouter.reapplyCurrentRoute()
         }
     }
@@ -1542,8 +1512,6 @@ fun LiveAudioBroadcastRoomScreen(
                 viewModel.showToastAlert("أنت الآن على المنصة — ميكروفونك مفتوح وصوتك مسموع", isSuccess = true)
             } else {
                 isLocalMicOn = false
-                isLocalSpeaking = false
-                localAudioLevelFlow.value = 0f
                 showPromotionBanner = false
                 runCatching {
                     webViewRef?.evaluateJavascript(
@@ -1585,7 +1553,7 @@ fun LiveAudioBroadcastRoomScreen(
         }
     }
 
-    // Sync local mic ON/OFF state to Firebase so every participant sees accurate mic icon on Stage
+    // Sync local mic ON/OFF state to cloud ONLY on real mic toggle or promotion/demotion
     LaunchedEffect(liveRoom.id, currentUserId, isSpeakerEngineMode, isLocalMicOn, liveRoom.isLive) {
         if (currentUserId.isNotBlank() && liveRoom.isLive && !isBannedByAdmin && !isKickedByAdmin) {
             val effectiveMic = isSpeakerEngineMode && isLocalMicOn
@@ -1595,30 +1563,9 @@ fun LiveAudioBroadcastRoomScreen(
                 roomId = liveRoom.id,
                 userId = currentUserId,
                 isMicOn = effectiveMic,
-                isSpeaking = effectiveMic && isLocalSpeaking
+                isSpeaking = false
             )
         }
-    }
-
-    // Throttled lightweight speaking wave sync to RTDB for remote pulsing rings
-    var lastPublishedSpeaking by remember { mutableStateOf(false) }
-    var lastSpeakingPublishMs by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(isLocalSpeaking, isSpeakerEngineMode, isLocalMicOn) {
-        val desired = isSpeakerEngineMode && isLocalMicOn && isLocalSpeaking
-        if (desired == lastPublishedSpeaking || currentUserId.isBlank() || !liveRoom.isLive) return@LaunchedEffect
-        val now = System.currentTimeMillis()
-        val elapsed = now - lastSpeakingPublishMs
-        if (elapsed < 900L) {
-            delay(900L - elapsed)
-        }
-        lastPublishedSpeaking = desired
-        lastSpeakingPublishMs = System.currentTimeMillis()
-        LiveAudioBroadcastCloudStore.patchParticipantSpeakingFast(
-            rawSchoolId = cleanSchoolId,
-            roomId = liveRoom.id,
-            userId = currentUserId,
-            isSpeaking = desired
-        )
     }
 
     // Real-time Admin Ban Enforcement
@@ -1778,14 +1725,26 @@ fun LiveAudioBroadcastRoomScreen(
         }
     }
 
-    val isDark = isSystemInDarkTheme()
     val tajawal = ArabicFontLoader.cachedFontFamily
 
-    // Root container: Layer 0 = 1dp invisible hardware-accelerated WebRTC audio engine; Layer 1 = Zero-Overlap Scaffold Studio UI
+    // ONE SINGLE lightweight animation clock for the entire Obsidian Studio screen.
+    // Kept as State<Float> (NOT delegated) so LiveAudioBroadcastRoomScreen NEVER recomposes per frame!
+    val studioClock = rememberInfiniteTransition(label = "studio_master_clock")
+    val masterPhaseState = studioClock.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "studio_master_phase"
+    )
+
+    // Root container: Layer 0 = 1dp invisible WebRTC audio engine; Layer 1 = Obsidian Emerald Atmosphere; Layer 2 = Night Studio Scaffold
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(if (isDark) StudioDeepIndigoTop else StudioLightTop)
+            .background(ObsidianStudioTop)
             .testTag("live_audio_broadcast_room_screen")
     ) {
         // Layer 0: Hidden Background ZEGOCLOUD GroupCall (Audio-Only) WebRTC Audio Engine
@@ -1816,8 +1775,7 @@ fun LiveAudioBroadcastRoomScreen(
                         }
                         addJavascriptInterface(
                             MadrasatiBroadcastJsBridge(
-                                appContext = ctx.applicationContext,
-                                onEngineConnected = {
+                                onJoined = {
                                     connectionState = AudioEngineConnectionState.CONNECTED
                                     connectionErrorText = null
                                     if (latestSpeakerEngineMode) {
@@ -1829,32 +1787,15 @@ fun LiveAudioBroadcastRoomScreen(
                                         }
                                     }
                                 },
-                                onEngineError = { errMsg ->
+                                onError = { errMsg ->
                                     connectionState = AudioEngineConnectionState.ERROR
                                     connectionErrorText = errMsg
-                                },
-                                onLocalSpeaking = { speaking ->
-                                    if (isLocalSpeaking != speaking) {
-                                        isLocalSpeaking = speaking
-                                    }
-                                },
-                                onRemoteAudio = { active ->
-                                    if (isRemoteAudioActive != active) {
-                                        isRemoteAudioActive = active
-                                    }
                                 },
                                 onMicChanged = { micOn ->
                                     val next = if (!latestSpeakerEngineMode) false else micOn
                                     if (isLocalMicOn != next) {
                                         isLocalMicOn = next
                                     }
-                                },
-                                onAudioLevelsUpdated = { localLvl, remoteLvl ->
-                                    localAudioLevelFlow.value = if (latestSpeakerEngineMode && latestLocalMicOn) localLvl else 0f
-                                    remoteAudioLevelFlow.value = remoteLvl
-                                },
-                                onWatchdogRecovered = {
-                                    audioRouter.reapplyCurrentRoute()
                                 }
                             ),
                             "MadrasatiBroadcastBridge"
@@ -1900,52 +1841,48 @@ fun LiveAudioBroadcastRoomScreen(
             )
         }
 
-        // Layer 1: Atmospheric Studio Backdrop (Zero recompositions on audio levels)
-        SpatialStudioFloorAndSpotlightsCanvas(
-            isDark = isDark,
+        // Layer 1: Seamless Full-Screen Obsidian Emerald Night Studio Backdrop
+        ObsidianStudioAtmosphereBackdrop(
             modifier = Modifier.fillMaxSize()
         )
 
-        // Layer 2: Structured Zero-Overlap Material 3 Scaffold (TopBar + Scrollable Stage + Structured Bottom Dock)
+        // Layer 2: Obsidian Night Studio Scaffold (Clean TopBar + Free-Floating Host Stage + Floating Sculpted Orb Dock)
         Scaffold(
             containerColor = Color.Transparent,
             topBar = {
-                SpatialStudioTopBar(
+                ObsidianStudioTopBar(
                     room = liveRoom,
                     isPrincipalOrCreator = isPrincipalOrCreator,
-                    canSpeakNow = canSpeakNow,
                     pendingHandRaiseCount = pendingHandRaiseCount,
                     connectionState = connectionState,
-                    isDark = isDark,
-                    onOpenModeration = { showModerationSheet = true },
-                    onOpenUrgentInvite = { showUrgentInviteSheet = true },
-                    onOpenCoHostManager = { showCoHostManagerSheet = true }
+                    masterPhaseState = masterPhaseState,
+                    onRequestBack = {
+                        if (isPrincipalOrCreator) showEndBroadcastConfirm = true
+                        else showLeaveBroadcastConfirm = true
+                    },
+                    onOpenStudioManageSheet = { showStudioManageSheet = true }
                 )
             },
             bottomBar = {
                 if (removalReasonDialog == null) {
-                    StructuredStudioBottomDock(
+                    FloatingSculptedOrbDock(
                         canSpeakNow = canSpeakNow,
                         isPrincipalOrCreator = isPrincipalOrCreator,
                         isMutedByAdmin = isMutedByAdmin,
                         hasAudioPermission = hasAudioPermission,
                         isLocalMicOn = isLocalMicOn,
-                        localAudioLevelFlow = localAudioLevelFlow,
                         hasSelfRaisedHand = hasSelfRaisedHand,
                         pendingHandRaiseCount = pendingHandRaiseCount,
                         activeAudioRoute = activeAudioRoute,
+                        masterPhaseState = masterPhaseState,
                         onToggleMic = {
-                            if (!canSpeakNow) return@StructuredStudioBottomDock
+                            if (!canSpeakNow) return@FloatingSculptedOrbDock
                             if (!hasAudioPermission) {
                                 audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                return@StructuredStudioBottomDock
+                                return@FloatingSculptedOrbDock
                             }
                             val nextMic = !isLocalMicOn
                             isLocalMicOn = nextMic
-                            if (!nextMic) {
-                                isLocalSpeaking = false
-                                localAudioLevelFlow.value = 0f
-                            }
                             runCatching {
                                 webViewRef?.evaluateJavascript(
                                     "window.setMadrasatiMicEnabled && window.setMadrasatiMicEnabled(${if (nextMic) "true" else "false"});",
@@ -1961,7 +1898,7 @@ fun LiveAudioBroadcastRoomScreen(
                             )
                         },
                         onToggleRaiseHand = {
-                            if (currentUserId.isBlank() || canSpeakNow || isMutedByAdmin) return@StructuredStudioBottomDock
+                            if (currentUserId.isBlank() || canSpeakNow || isMutedByAdmin) return@FloatingSculptedOrbDock
                             val wasRaised = hasSelfRaisedHand
                             if (!wasRaised && !hasAudioPermission) {
                                 audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -2008,7 +1945,7 @@ fun LiveAudioBroadcastRoomScreen(
                         .padding(innerPadding)
                 )
             } else {
-                LiveAudioSpaceStageBody(
+                ObsidianStudioStageBody(
                     room = liveRoom,
                     currentUserId = currentUserId,
                     schoolConfig = schoolConfig,
@@ -2018,13 +1955,10 @@ fun LiveAudioBroadcastRoomScreen(
                     hasAudioPermission = hasAudioPermission,
                     permissionDeniedOnce = permissionDeniedOnce,
                     isLocalMicOn = isLocalMicOn,
-                    isLocalSpeaking = isLocalSpeaking,
-                    isRemoteAudioActive = isRemoteAudioActive,
-                    localAudioLevelFlow = localAudioLevelFlow,
-                    remoteAudioLevelFlow = remoteAudioLevelFlow,
                     connectionState = connectionState,
                     connectionErrorText = connectionErrorText,
                     showPromotionBanner = showPromotionBanner,
+                    masterPhaseState = masterPhaseState,
                     contentPadding = innerPadding,
                     onDismissPromotionBanner = { showPromotionBanner = false },
                     onRetryConnection = {
@@ -2080,13 +2014,25 @@ fun LiveAudioBroadcastRoomScreen(
             }
         }
 
-        // Layer 3: Silent rising sculpted Canvas reactions overlay (pointer-transparent, zero audio interference)
+        // Layer 3: Silent rising sculpted Canvas reactions overlay (pointer-transparent)
         FloatingStudioReactionsOverlay(
             reactions = floatingReactions,
             onReactionExpired = { expiredId ->
                 floatingReactions.removeAll { it.id == expiredId }
             },
             modifier = Modifier.fillMaxSize()
+        )
+    }
+
+    // Top-Bar "الإدارة" Consolidated Dark-Obsidian Action Sheet (Principal / Host ONLY)
+    if (showStudioManageSheet && isPrincipalOrCreator) {
+        StudioManagementActionSheet(
+            pendingHandRaiseCount = pendingHandRaiseCount,
+            activeParticipantsCount = liveRoom.activeParticipants.size.coerceAtLeast(1),
+            onOpenModeration = { showModerationSheet = true },
+            onOpenUrgentInvite = { showUrgentInviteSheet = true },
+            onOpenCoHostManager = { showCoHostManagerSheet = true },
+            onDismiss = { showStudioManageSheet = false }
         )
     }
 
@@ -2482,13 +2428,11 @@ private fun dispatchScopedLiveBroadcastNotification(
 }
 
 /**
- * Builds the crash-free headless ZEGOCLOUD GroupCall (Audio-Only) WebRTC audio engine HTML page:
- * - Zero MutationObserver (eliminates infinite DOM freeze loops).
- * - Single shared AudioContext (`window.__madrasatiAudioCtx`) used strictly for the local speaker mic
- *   (or silent listener destination), NEVER calling createMediaElementSource on remote streams.
- * - Single lightweight 3000ms timer unmutes/plays paused remote <audio>/<video> elements safely.
- * - Single 250ms throttled meter timer notifies Compose ONLY when delta > 0.05 (or dropping to 0).
- * - Full teardown inside `window.destroyZegoRoom()` clears ALL timers and closes AudioContext cleanly.
+ * Ultra-lightweight, ANR-free headless ZEGOCLOUD GroupCall (Audio-Only) WebRTC audio engine:
+ * - ZERO setInterval loops, ZERO AudioContext, ZERO AnalyserNode, ZERO RMS loops, ZERO MutationObserver.
+ * - Uses ONLY 3 one-shot JS bridge callbacks: onRoomJoined, onRoomError, onMicStateChanged.
+ * - Listeners return a plain empty MediaStream (zero mic capture).
+ * - Unlocks remote <audio>/<video> playback once inside onJoinRoom (plus one cleared safety timeout).
  */
 private fun buildHeadlessZegoAudioEngineHtml(
     appId: Long,
@@ -2532,107 +2476,37 @@ private fun buildHeadlessZegoAudioEngineHtml(
       window.__madrasatiMicDesired = ${if (isSpeakerAllowed) "true" else "false"};
       window.__madrasatiAudioTracks = [];
       window.__madrasatiDestroyed = false;
-      window.__madrasatiAudioCtx = null;
-
-      window.__madrasatiUnlockTimer = null;
-      window.__madrasatiWatchdogTimer = null;
-      window.__madrasatiMeterTimer = null;
       window.__madrasatiConnectTimer = null;
       window.__madrasatiFallbackTimer = null;
 
-      var localAnalyser = null;
-      var lastLocalSpeaking = false;
-      var lastSpeechPeakMs = 0;
-      var lastRemoteActive = false;
-      var lastSentLocal = -1;
-      var lastSentRemote = -1;
-      var watchdogBusy = false;
-
-      function ensureSingleAudioContext() {
-        try {
-          if (window.__madrasatiDestroyed) return null;
-          var AudioCtx = window.AudioContext || window.webkitAudioContext;
-          if (!AudioCtx) return null;
-          if (!window.__madrasatiAudioCtx) {
-            window.__madrasatiAudioCtx = new AudioCtx();
-          }
-          if (window.__madrasatiAudioCtx.state === "suspended") {
-            window.__madrasatiAudioCtx.resume().catch(function () {});
-          }
-          return window.__madrasatiAudioCtx;
-        } catch (e) {
-          return null;
-        }
-      }
-
-      function notifyBridge(fnName, arg1, arg2) {
+      function notifyBridge(fnName, arg1) {
         try {
           if (window.__madrasatiDestroyed) return;
           if (window.MadrasatiBroadcastBridge && typeof window.MadrasatiBroadcastBridge[fnName] === "function") {
             if (typeof arg1 === "undefined") {
               window.MadrasatiBroadcastBridge[fnName]();
-            } else if (typeof arg2 === "undefined") {
-              window.MadrasatiBroadcastBridge[fnName](arg1);
             } else {
-              window.MadrasatiBroadcastBridge[fnName](arg1, arg2);
+              window.MadrasatiBroadcastBridge[fnName](arg1);
             }
           }
         } catch (e) {}
       }
 
-      function createSilentAudioStream() {
-        try {
-          var ctx = ensureSingleAudioContext();
-          if (ctx && typeof ctx.createMediaStreamDestination === "function") {
-            return ctx.createMediaStreamDestination().stream;
-          }
-        } catch (e) {}
-        return new MediaStream();
-      }
-
-      function attachLocalVoiceMeter(stream) {
-        try {
-          if (!window.__madrasatiCanSpeak || window.__madrasatiDestroyed) return;
-          var ctx = ensureSingleAudioContext();
-          if (!ctx || !stream) return;
-          var source = ctx.createMediaStreamSource(stream);
-          localAnalyser = ctx.createAnalyser();
-          localAnalyser.fftSize = 256;
-          localAnalyser.smoothingTimeConstant = 0.65;
-          source.connect(localAnalyser);
-        } catch (e) {}
-      }
-
-      function computeLocalRms(analyser, buf) {
-        try {
-          if (!analyser) return 0;
-          analyser.getByteTimeDomainData(buf);
-          var sumSq = 0;
-          for (var i = 0; i < buf.length; i++) {
-            var norm = (buf[i] - 128) / 128;
-            sumSq += norm * norm;
-          }
-          var rms = Math.sqrt(sumSq / buf.length);
-          return Math.min(1.0, Math.max(0.0, rms * 4.0));
-        } catch (e) {
-          return 0;
-        }
-      }
-
       if (navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function") {
         var origGetUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-        window.__origGetUserMedia = origGetUserMedia;
 
         navigator.mediaDevices.getUserMedia = function () {
           if (!window.__madrasatiCanSpeak) {
-            return Promise.resolve(createSilentAudioStream());
+            return Promise.resolve(new MediaStream());
           }
-          var audioOpts = {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true
-          };
-          return origGetUserMedia({ audio: audioOpts, video: false }).then(function (stream) {
+          return origGetUserMedia({
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true
+            },
+            video: false
+          }).then(function (stream) {
             try {
               var tracks = stream.getAudioTracks ? stream.getAudioTracks() : [];
               tracks.forEach(function (t) {
@@ -2641,9 +2515,6 @@ private fun buildHeadlessZegoAudioEngineHtml(
                   window.__madrasatiAudioTracks.push(t);
                 }
               });
-              if (tracks.length > 0) {
-                attachLocalVoiceMeter(stream);
-              }
             } catch (e) {}
             return stream;
           });
@@ -2679,16 +2550,6 @@ private fun buildHeadlessZegoAudioEngineHtml(
         }
         window.__madrasatiMicDesired = !!enabled;
         syncSpeakerTrackEnabled();
-        if (!window.__madrasatiMicDesired) {
-          if (lastLocalSpeaking) {
-            lastLocalSpeaking = false;
-            notifyBridge("onLocalSpeakingChanged", false);
-          }
-          if (lastSentLocal !== 0) {
-            lastSentLocal = 0;
-            notifyBridge("onAudioLevels", 0.0, lastRemoteActive ? 0.25 : 0.0);
-          }
-        }
         notifyBridge("onMicStateChanged", window.__madrasatiMicDesired);
       };
       window.setLocalMicEnabled = window.setMadrasatiMicEnabled;
@@ -2696,135 +2557,36 @@ private fun buildHeadlessZegoAudioEngineHtml(
       window.forceHardMuteAndStopMic = function () {
         window.__madrasatiCanSpeak = false;
         window.__madrasatiMicDesired = false;
-        localAnalyser = null;
         syncSpeakerTrackEnabled();
-        if (lastLocalSpeaking) {
-          lastLocalSpeaking = false;
-          notifyBridge("onLocalSpeakingChanged", false);
-        }
         notifyBridge("onMicStateChanged", false);
       };
 
-      // Lightweight remote playback checker (NO MutationObserver, NO createMediaElementSource)
-      function unlockRemotePlaybackLight() {
+      // Single one-shot remote <audio>/<video> unlock invoked strictly inside onJoinRoom
+      function unlockRemoteAudioOnce() {
         if (window.__madrasatiDestroyed) return;
         try {
           var mediaEls = document.querySelectorAll("audio, video");
-          var anyRemotePlaying = false;
           for (var i = 0; i < mediaEls.length; i++) {
             var el = mediaEls[i];
             if (!el) continue;
             var srcObj = el.srcObject;
             var isLocal = false;
-            var hasRemoteTracks = false;
             if (srcObj && typeof srcObj.getAudioTracks === "function") {
               var tracks = srcObj.getAudioTracks();
               isLocal = tracks.some(function (rt) {
                 return window.__madrasatiAudioTracks.indexOf(rt) !== -1;
               });
-              if (!isLocal && tracks.length > 0) {
-                hasRemoteTracks = true;
-              }
             }
             if (!isLocal) {
-              if (el.muted) el.muted = false;
-              if (el.volume < 1.0) el.volume = 1.0;
-              if (el.paused && (hasRemoteTracks || el.src)) {
+              el.muted = false;
+              el.volume = 1.0;
+              if (el.paused && (srcObj || el.src)) {
                 el.play().catch(function () {});
               }
-              if (hasRemoteTracks && !el.paused) {
-                var live = srcObj.getAudioTracks().some(function (rt) {
-                  return rt.readyState === "live" && rt.enabled;
-                });
-                if (live) anyRemotePlaying = true;
-              }
             }
-          }
-          if (anyRemotePlaying !== lastRemoteActive) {
-            lastRemoteActive = anyRemotePlaying;
-            notifyBridge("onRemoteAudioStateChanged", anyRemotePlaying);
           }
         } catch (e) {}
       }
-
-      // Single lightweight 3000ms timer for remote <audio>/<video> unmute/play
-      window.__madrasatiUnlockTimer = setInterval(unlockRemotePlaybackLight, 3000);
-
-      // Gentle 3000ms speaker mic track watchdog
-      window.__madrasatiWatchdogTimer = setInterval(function () {
-        if (window.__madrasatiDestroyed || watchdogBusy) return;
-        if (!window.__madrasatiCanSpeak || !window.__madrasatiMicDesired) return;
-        try {
-          var tracked = window.__madrasatiAudioTracks || [];
-          if (tracked.length === 0) return;
-          var hasEnded = tracked.some(function (t) { return !t || t.readyState === "ended"; });
-          var hasLive = tracked.some(function (t) { return t && t.readyState === "live"; });
-          if (hasEnded && !hasLive && window.__origGetUserMedia) {
-            watchdogBusy = true;
-            window.__origGetUserMedia({
-              audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-              video: false
-            }).then(function (freshStream) {
-              if (window.__madrasatiDestroyed) return;
-              window.__madrasatiAudioTracks = freshStream.getAudioTracks ? freshStream.getAudioTracks() : [];
-              window.__madrasatiAudioTracks.forEach(function (t) {
-                t.enabled = !!window.__madrasatiMicDesired;
-              });
-              attachLocalVoiceMeter(freshStream);
-              notifyBridge("onMicWatchdogRecovered");
-              watchdogBusy = false;
-            }).catch(function () {
-              watchdogBusy = false;
-            });
-          }
-        } catch (e) {
-          watchdogBusy = false;
-        }
-      }, 3000);
-
-      // Throttled 250ms local voice meter: only posts to Android when delta > 0.05 (or clean zero drop)
-      var meterBuf = new Uint8Array(128);
-      window.__madrasatiMeterTimer = setInterval(function () {
-        if (window.__madrasatiDestroyed) return;
-        try {
-          syncSpeakerTrackEnabled();
-          var localLvl = 0.0;
-          if (window.__madrasatiCanSpeak && window.__madrasatiMicDesired && localAnalyser) {
-            localLvl = computeLocalRms(localAnalyser, meterBuf);
-            var now = Date.now();
-            if (localLvl > 0.06) {
-              lastSpeechPeakMs = now;
-              if (!lastLocalSpeaking) {
-                lastLocalSpeaking = true;
-                notifyBridge("onLocalSpeakingChanged", true);
-              }
-            } else if (lastLocalSpeaking && (now - lastSpeechPeakMs > 600)) {
-              lastLocalSpeaking = false;
-              notifyBridge("onLocalSpeakingChanged", false);
-            }
-          } else if (lastLocalSpeaking) {
-            lastLocalSpeaking = false;
-            notifyBridge("onLocalSpeakingChanged", false);
-          }
-
-          var remoteLvl = lastRemoteActive ? 0.32 : 0.0;
-          var localChanged = Math.abs(localLvl - lastSentLocal) > 0.05 || (localLvl === 0 && lastSentLocal > 0);
-          var remoteChanged = Math.abs(remoteLvl - lastSentRemote) > 0.05 || (remoteLvl === 0 && lastSentRemote > 0);
-          if (localChanged || remoteChanged) {
-            lastSentLocal = localLvl;
-            lastSentRemote = remoteLvl;
-            notifyBridge("onAudioLevels", localLvl, remoteLvl);
-          }
-        } catch (e) {}
-      }, 250);
-
-      window.madrasatiNotifyExternal = function (title, body, dedupKey) {
-        try {
-          if (window.MadrasatiBroadcastBridge && typeof window.MadrasatiBroadcastBridge.notifyExternal === "function") {
-            window.MadrasatiBroadcastBridge.notifyExternal(String(title || ""), String(body || ""), String(dedupKey || ""));
-          }
-        } catch (e) {}
-      };
 
       var zpInstance = null;
       var engineStarted = false;
@@ -2832,22 +2594,12 @@ private fun buildHeadlessZegoAudioEngineHtml(
       window.destroyZegoRoom = function () {
         window.__madrasatiDestroyed = true;
         try {
-          if (window.__madrasatiUnlockTimer) { clearInterval(window.__madrasatiUnlockTimer); window.__madrasatiUnlockTimer = null; }
-          if (window.__madrasatiWatchdogTimer) { clearInterval(window.__madrasatiWatchdogTimer); window.__madrasatiWatchdogTimer = null; }
-          if (window.__madrasatiMeterTimer) { clearInterval(window.__madrasatiMeterTimer); window.__madrasatiMeterTimer = null; }
           if (window.__madrasatiConnectTimer) { clearTimeout(window.__madrasatiConnectTimer); window.__madrasatiConnectTimer = null; }
           if (window.__madrasatiFallbackTimer) { clearTimeout(window.__madrasatiFallbackTimer); window.__madrasatiFallbackTimer = null; }
         } catch (e) {}
         try {
           if (window.forceHardMuteAndStopMic) {
             window.forceHardMuteAndStopMic();
-          }
-          if (window.__madrasatiAudioCtx) {
-            var ctxToClose = window.__madrasatiAudioCtx;
-            window.__madrasatiAudioCtx = null;
-            if (typeof ctxToClose.close === "function") {
-              ctxToClose.close().catch(function () {});
-            }
           }
           if (zpInstance && typeof zpInstance.destroy === "function") {
             zpInstance.destroy();
@@ -2909,8 +2661,8 @@ private fun buildHeadlessZegoAudioEngineHtml(
               showTextChat: false
             },
             onJoinRoom: function () {
-              unlockRemotePlaybackLight();
-              notifyBridge("onRoomConnected");
+              unlockRemoteAudioOnce();
+              notifyBridge("onRoomJoined");
               if (!window.__madrasatiCanSpeak) {
                 window.forceHardMuteAndStopMic();
               } else {
@@ -2926,10 +2678,10 @@ private fun buildHeadlessZegoAudioEngineHtml(
 
           window.__madrasatiConnectTimer = setTimeout(function () {
             if (!window.__madrasatiDestroyed) {
-              unlockRemotePlaybackLight();
-              notifyBridge("onRoomConnected");
+              unlockRemoteAudioOnce();
+              notifyBridge("onRoomJoined");
             }
-          }, 2200);
+          }, 2000);
         } catch (err) {
           engineStarted = false;
           notifyBridge("onRoomError", "حدث خطأ أثناء تشغيل محرك البث الصوتي. تأكد من الاتصال بالإنترنت.");

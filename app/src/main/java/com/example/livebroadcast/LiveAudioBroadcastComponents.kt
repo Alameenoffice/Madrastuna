@@ -2,13 +2,8 @@ package com.example.livebroadcast
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -76,6 +71,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.ui.components.formatCleanDate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -183,41 +179,42 @@ fun SpringBroadcastButton(
 }
 
 /**
- * Pulsing geometric broadcast dot drawn with Compose Canvas (zero emojis).
+ * Lightweight broadcast indicator dot drawn with Compose Canvas (zero emojis, zero independent timer).
+ * Optionally reads a shared master clock State<Float> strictly inside the Canvas draw phase.
  */
 @Composable
 fun PulsingLiveDotCanvas(
     modifier: Modifier = Modifier,
     dotColor: Color = Color(0xFFEF4444),
     ringColor: Color = Color(0xFFFCA5A5),
-    size: Dp = 14.dp
+    size: Dp = 14.dp,
+    phaseState: State<Float>? = null
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "live_dot_pulse")
-    val pulseProgress by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "live_dot_ring_progress"
-    )
-
     Canvas(modifier = modifier.size(size)) {
         val center = Offset(this.size.width / 2f, this.size.height / 2f)
         val maxRadius = this.size.minDimension / 2f
-        val animatedRadius = maxRadius * (0.42f + 0.56f * pulseProgress)
-        val ringAlpha = (1f - pulseProgress).coerceIn(0f, 1f) * 0.72f
+        val pulse = if (phaseState != null) {
+            0.5f + 0.5f * sin(phaseState.value.toDouble()).toFloat()
+        } else {
+            0.65f
+        }
+        val haloRadius = maxRadius * (0.58f + 0.38f * pulse)
+        val haloAlpha = if (phaseState != null) (0.20f + 0.45f * (1f - pulse)) else 0.38f
 
         drawCircle(
-            color = ringColor.copy(alpha = ringAlpha),
-            radius = animatedRadius,
+            color = ringColor.copy(alpha = haloAlpha),
+            radius = haloRadius,
             center = center
         )
         drawCircle(
             color = dotColor,
-            radius = maxRadius * 0.42f,
+            radius = maxRadius * 0.46f,
             center = center
+        )
+        drawCircle(
+            color = Color.White.copy(alpha = 0.55f),
+            radius = maxRadius * 0.16f,
+            center = Offset(center.x - maxRadius * 0.14f, center.y - maxRadius * 0.14f)
         )
     }
 }
@@ -252,25 +249,8 @@ fun GlassAcousticSpectrumHeader(
     }
 
     val colorScheme = MaterialTheme.colorScheme
-    val infiniteTransition = rememberInfiniteTransition(label = "acoustic_studio_spectrum")
-    val wavePhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "acoustic_wave_phase"
-    )
-    val ringBreath by infiniteTransition.animateFloat(
-        initialValue = 0.88f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "acoustic_ring_breath"
-    )
+    val wavePhase = 0.7f
+    val ringBreath = 0.94f
 
     val headerShape = RoundedCornerShape(22.dp)
     val emeraldGradient = Brush.linearGradient(
@@ -491,16 +471,7 @@ fun CalmAcousticEmptyStateCard(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val isDark = isSystemInDarkTheme()
-    val infiniteTransition = rememberInfiniteTransition(label = "empty_wave_calm")
-    val calmBreath by infiniteTransition.animateFloat(
-        initialValue = 0.85f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "empty_wave_breath"
-    )
+    val calmBreath = 0.95f
 
     Card(
         modifier = modifier
@@ -611,35 +582,9 @@ fun HomeLiveAudioBroadcastCard(
         label = "broadcast_strip_touch_boost"
     )
     val tapFlashProgress = remember { Animatable(0f) }
-
-    val infiniteTransition = rememberInfiniteTransition(label = "home_broadcast_vector_waves")
-    val livePhasePrimary by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "live_wave_phase_primary"
-    )
-    val livePhaseSecondary by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4700, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "live_wave_phase_secondary"
-    )
-    val endedBreath by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 5400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "ended_wave_calm_breath"
-    )
+    val livePhasePrimary = 0.65f
+    val livePhaseSecondary = 1.45f
+    val endedBreath = 0.55f
 
     val stripGradientBrush = when {
         isLive && !isDark -> Brush.horizontalGradient(
@@ -1724,34 +1669,9 @@ fun PastBroadcastsHistoryDialog(
 fun LiveBroadcastAcousticVectorBannerCanvas(
     modifier: Modifier = Modifier
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "urgent_invite_live_waves")
-    val wavePhasePrimary by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2600, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "urgent_wave_primary"
-    )
-    val wavePhaseSecondary by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3900, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "urgent_wave_secondary"
-    )
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 0.88f,
-        targetValue = 1.12f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "urgent_mic_pulse"
-    )
+    val wavePhasePrimary = 0.85f
+    val wavePhaseSecondary = 1.65f
+    val pulseScale = 1.0f
 
     Canvas(modifier = modifier) {
         val w = size.width
