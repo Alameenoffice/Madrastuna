@@ -45,6 +45,7 @@ data class DeveloperGovernanceState(
     val maintenanceMode: Boolean = false,
     val maintenanceMessage: String = "",
     val latestVersionCode: Int = 1,
+    val latestVersionName: String = "",
     val forceUpdate: Boolean = false,
     val updateNotes: String = "",
     val updateDownloadUrl: String = "",
@@ -80,16 +81,35 @@ object DeveloperPortalBridge {
     val state: StateFlow<DeveloperGovernanceState> = _state.asStateFlow()
 
     fun serviceKeyForSection(sectionName: String): String? = when (sectionName) {
-        "ATTENDANCE", "STAFF_SELF_ATTENDANCE", "STAFF_ATTENDANCE_ADMIN" -> "attendance_core"
+        "LIVE_OPERATIONS_RADAR", "ATTENDANCE", "STAFF_SELF_ATTENDANCE", "STAFF_ATTENDANCE_ADMIN" -> "attendance_core"
         "SCHEDULE_HOMEWORK" -> "schedules_homework"
-        "EXAMS_GRADES", "RESULTS_ISSUANCE" -> "exams_grades_cards"
-        "REPORTS_CHAT" -> "daily_behavior_reports"
+        "EXAMS_GRADES", "RESULTS_ISSUANCE", "STUDENT_COMPREHENSIVE_ARCHIVE" -> "exams_grades_cards"
+        "REPORTS_CHAT", "HONOR_ROLL", "TEACHER_EVALUATION" -> "daily_behavior_reports"
         "STUDENT_ACTIVITIES", "EVENTS_NEWS" -> "activities_events_gallery"
         "CURRICULUM_BOOKS" -> "study_materials_quizzes"
         "TUITION_FEES" -> "tuition_fees"
         "SCHOOL_TRANSPORT" -> "bus_tracking"
         "LIVE_AUDIO_BROADCAST" -> "live_audio_broadcast"
         else -> null
+    }
+
+    fun isNewerVersionName(remote: String, local: String): Boolean {
+        val r = remote.trim().split(".").mapNotNull { it.toIntOrNull() }
+        val l = local.trim().split(".").mapNotNull { it.toIntOrNull() }
+        if (r.isEmpty() || l.isEmpty()) return false
+        val maxLen = maxOf(r.size, l.size)
+        for (i in 0 until maxLen) {
+            val rv = r.getOrElse(i) { 0 }
+            val lv = l.getOrElse(i) { 0 }
+            if (rv != lv) return rv > lv
+        }
+        return false
+    }
+
+    fun normalizeUrl(raw: String): String {
+        val u = raw.trim()
+        if (u.isBlank()) return ""
+        return if (u.startsWith("http://", true) || u.startsWith("https://", true)) u else "https://$u"
     }
 
     fun dismissBroadcast(id: String) {
@@ -110,9 +130,10 @@ object DeveloperPortalBridge {
                     maintenanceMode = obj.optBoolean("maintenanceMode", false),
                     maintenanceMessage = obj.optString("maintenanceMessage", ""),
                     latestVersionCode = obj.optInt("latestVersionCode", 1),
-                    forceUpdate = obj.optBoolean("forceUpdate", false),
-                    updateNotes = obj.optString("updateNotes", ""),
-                    updateDownloadUrl = obj.optString("downloadUrl", "")
+                    latestVersionName = obj.optString("latestVersionName", ""),
+                    forceUpdate = obj.optBoolean("isForceUpdate", obj.optBoolean("forceUpdate", false)),
+                    updateNotes = obj.optString("releaseNotes", obj.optString("updateNotes", "")),
+                    updateDownloadUrl = normalizeUrl(obj.optString("downloadUrl", ""))
                 )
             }
         }

@@ -172,7 +172,7 @@ fun DeveloperGovernanceRootOverlay(content: @Composable () -> Unit) {
             }
         }
 
-        val needsUpdate = gov.latestVersionCode > BuildConfig.VERSION_CODE && (gov.forceUpdate || !dismissOptionalUpdate)
+        val needsUpdate = (gov.latestVersionCode > BuildConfig.VERSION_CODE || DeveloperPortalBridge.isNewerVersionName(gov.latestVersionName, BuildConfig.VERSION_NAME)) && (gov.forceUpdate || !dismissOptionalUpdate)
         if (needsUpdate && !gov.maintenanceMode) {
             AlertDialog(
                 onDismissRequest = { if (!gov.forceUpdate) dismissOptionalUpdate = true },

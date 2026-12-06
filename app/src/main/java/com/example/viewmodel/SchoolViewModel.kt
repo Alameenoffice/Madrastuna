@@ -1721,6 +1721,32 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         showToastAlert("تم حذف التعميم نهائياً وإزالته من شاشات جميع المدراء", isSuccess = true)
     }
 
+    fun applyDeveloperPortalConfigSync(
+        schoolId: String,
+        schoolName: String,
+        subscriptionExpiryDate: String,
+        isActive: Boolean,
+        isSuspended: Boolean
+    ) {
+        val current = _schoolConfig.value
+        if (schoolId.isBlank() || (current.schoolId.isNotBlank() && !current.schoolId.equals(schoolId, ignoreCase = true))) return
+        val nextName = schoolName.ifBlank { current.schoolName }
+        val nextExpiry = subscriptionExpiryDate.ifBlank { current.subscriptionExpiryDate }
+        if (current.schoolName == nextName &&
+            current.subscriptionExpiryDate == nextExpiry &&
+            current.isActive == isActive &&
+            current.isSuspended == isSuspended
+        ) return
+        val updated = current.copy(
+            schoolName = nextName,
+            subscriptionExpiryDate = nextExpiry,
+            isActive = isActive,
+            isSuspended = isSuspended
+        )
+        _schoolConfig.value = updated
+        repo.saveSchoolConfig(updated)
+    }
+
     fun dismissDeveloperBroadcastForAdmin(broadcastId: String) {
         if (broadcastId.isBlank()) return
         val nextSet = _dismissedBroadcastIds.value + broadcastId

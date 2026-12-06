@@ -207,6 +207,18 @@ class MainActivity : ComponentActivity() {
                     kotlinx.coroutines.delay(8_000L)
                 }
             }
+            val liveDevGov by com.example.data.DeveloperPortalBridge.state.collectAsState()
+            androidx.compose.runtime.LaunchedEffect(liveDevGov.lastSyncedAt) {
+                if (liveDevGov.lastSyncedAt > 0L && liveDevGov.schoolId.isNotBlank()) {
+                    schoolViewModel.applyDeveloperPortalConfigSync(
+                        schoolId = liveDevGov.schoolId,
+                        schoolName = liveDevGov.schoolName,
+                        subscriptionExpiryDate = liveDevGov.subscriptionExpiryDate,
+                        isActive = liveDevGov.isActive,
+                        isSuspended = liveDevGov.isSuspended
+                    )
+                }
+            }
             val pendingNotifAction by notificationDeepLinkState
 
             val isFeminineTheme: Boolean = remember(currentUser, students, selectedParentChildId, schoolConfig.schoolGenderType) {
