@@ -200,6 +200,13 @@ class MainActivity : ComponentActivity() {
             val students by schoolViewModel.students.collectAsState()
             val selectedParentChildId by schoolViewModel.selectedParentChildId.collectAsState()
             val schoolConfig by schoolViewModel.schoolConfig.collectAsState()
+            androidx.compose.runtime.LaunchedEffect(schoolConfig.schoolId) {
+                val sid = schoolConfig.schoolId.trim()
+                while (true) {
+                    com.example.data.DeveloperPortalBridge.syncInBackground(sid)
+                    kotlinx.coroutines.delay(8_000L)
+                }
+            }
             val pendingNotifAction by notificationDeepLinkState
 
             val isFeminineTheme: Boolean = remember(currentUser, students, selectedParentChildId, schoolConfig.schoolGenderType) {
@@ -2648,8 +2655,10 @@ fun AuthenticatedMainPlatform(
                 }
 
                 // Admin 14-day Subscription Expiry Warning Banner (developer broadcast is already rendered independently above)
-                if (currentUser?.role == UserRole.ADMIN && activeSection != AppSection.DASHBOARD) {
+                if (currentUser?.role == UserRole.ADMIN) {
                     DeveloperTrialAndGraceBanner()
+                }
+                if (currentUser?.role == UserRole.ADMIN && activeSection != AppSection.DASHBOARD) {
                     AdminSubscriptionAndBroadcastBanner(
                         schoolConfig = schoolConfig,
                         developerBroadcasts = developerBroadcasts,
@@ -2802,7 +2811,10 @@ fun AuthenticatedMainPlatform(
                         },
                         label = "active_section_transition"
                     ) { sectionState ->
-                        when (sectionState) {
+                        val devLockedKey = com.example.data.DeveloperPortalBridge.serviceKeyForSection(sectionState.name)
+                        if (devLockedKey != null && com.example.ui.components.isDeveloperServiceLockedNow(devLockedKey)) {
+                            com.example.ui.components.DeveloperServiceLockedScreen(serviceTitle = sectionState.arabicTitle)
+                        } else when (sectionState) {
                             AppSection.DASHBOARD -> DashboardScreen(
                                 viewModel = viewModel,
                                 onOpenNotificationsDialog = {

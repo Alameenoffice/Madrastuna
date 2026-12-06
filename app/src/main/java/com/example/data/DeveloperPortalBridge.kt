@@ -14,8 +14,9 @@ import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
-import java.util.concurrent.TimeUnit
+import kotlin.math.round
 
 data class PortalBroadcastItem(
     val id: String,
@@ -23,6 +24,11 @@ data class PortalBroadcastItem(
     val message: String,
     val audience: String,
     val targetSchoolId: String
+)
+
+data class ServiceGateStatus(
+    val status: String = "ENABLED_FREE",
+    val trialExpiryDate: String = ""
 )
 
 data class DeveloperGovernanceState(
@@ -42,14 +48,20 @@ data class DeveloperGovernanceState(
     val forceUpdate: Boolean = false,
     val updateNotes: String = "",
     val updateDownloadUrl: String = "",
-    val serviceStatuses: Map<String, String> = emptyMap(),
+    val serviceStatuses: Map<String, ServiceGateStatus> = emptyMap(),
     val broadcasts: List<PortalBroadcastItem> = emptyList(),
     val dismissedBroadcastIds: Set<String> = emptySet(),
     val lastSyncedAt: Long = 0L
 ) {
     fun isServiceLocked(serviceKey: String): Boolean {
-        val status = serviceStatuses[serviceKey]?.uppercase() ?: return false
-        return status == "LOCKED" || status == "DISABLED"
+        val info = serviceStatuses[serviceKey] ?: return false
+        val st = info.status.uppercase()
+        if (st == "LOCKED" || st == "DISABLED" || st == "OFF" || st == "SUSPENDED") return true
+        if (st == "TRIAL" && info.trialExpiryDate.isNotBlank()) {
+            val left = DeveloperPortalBridge.daysUntilIso(info.trialExpiryDate)
+            if (left != null && left < 0) return true
+        }
+        return false
     }
 
     fun isSchoolBlocked(): Boolean {
@@ -66,6 +78,19 @@ object DeveloperPortalBridge {
 
     private val _state = MutableStateFlow(DeveloperGovernanceState())
     val state: StateFlow<DeveloperGovernanceState> = _state.asStateFlow()
+
+    fun serviceKeyForSection(sectionName: String): String? = when (sectionName) {
+        "ATTENDANCE", "STAFF_SELF_ATTENDANCE", "STAFF_ATTENDANCE_ADMIN" -> "attendance_core"
+        "SCHEDULE_HOMEWORK" -> "schedules_homework"
+        "EXAMS_GRADES", "RESULTS_ISSUANCE" -> "exams_grades_cards"
+        "REPORTS_CHAT" -> "daily_behavior_reports"
+        "STUDENT_ACTIVITIES", "EVENTS_NEWS" -> "activities_events_gallery"
+        "CURRICULUM_BOOKS" -> "study_materials_quizzes"
+        "TUITION_FEES" -> "tuition_fees"
+        "SCHOOL_TRANSPORT" -> "bus_tracking"
+        "LIVE_AUDIO_BROADCAST" -> "live_audio_broadcast"
+        else -> null
+    }
 
     fun dismissBroadcast(id: String) {
         _state.value = _state.value.copy(dismissedBroadcastIds = _state.value.dismissedBroadcastIds + id)
@@ -124,11 +149,16 @@ object DeveloperPortalBridge {
 
             httpGet("$DATABASE_URL/schools/$cleanSid/developer_entitlements.json")?.let { raw ->
                 runCatching { JSONObject(raw) }.getOrNull()?.optJSONObject("services")?.let { servicesObj ->
-                    val map = mutableMapOf<String, String>()
+                    val map = mutableMapOf<String, ServiceGateStatus>()
                     val keys = servicesObj.keys()
                     while (keys.hasNext()) {
                         val k = keys.next()
-                        servicesObj.optJSONObject(k)?.let { map[k] = it.optString("status", "ENABLED_FREE") }
+                        servicesObj.optJSONObject(k)?.let {
+                            map[k] = ServiceGateStatus(
+                                status = it.optString("status", "ENABLED_FREE"),
+                                trialExpiryDate = it.optString("trialExpiryDate", "")
+                            )
+                        }
                     }
                     current = current.copy(serviceStatuses = map)
                 }
@@ -180,17 +210,21 @@ object DeveloperPortalBridge {
         return null
     }
 
-    private fun daysUntilIso(iso: String): Int? {
+    internal fun daysUntilIso(iso: String): Int? {
         if (iso.isBlank()) return null
         return runCatching {
-            val target = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(iso.take(10))?.time ?: return null
-            TimeUnit.MILLISECONDS.toDays(target - System.currentTimeMillis()).toInt()
+            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            val target = sdf.parse(iso.take(10))?.time ?: return null
+            val today = sdf.parse(sdf.format(Date()))?.time ?: return null
+            round((target - today).toDouble() / 86_400_000.0).toInt()
         }.getOrNull()
     }
 
     private fun httpGet(urlStr: String): String? = runCatching {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
+            useCaches = false
+            setRequestProperty("Cache-Control", "no-cache")
             connectTimeout = TIMEOUT_MS
             readTimeout = TIMEOUT_MS
         }
