@@ -73,6 +73,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.model.*
 import com.example.ui.components.AdminSubscriptionAndBroadcastBanner
+import com.example.ui.components.DeveloperGovernanceRootOverlay
+import com.example.ui.components.DeveloperTrialAndGraceBanner
 import com.example.ui.components.Base64AvatarImage
 import com.example.ui.components.DeveloperSystemBroadcastBanner
 import com.example.ui.components.DigitalStudentIdDialog
@@ -191,6 +193,7 @@ class MainActivity : ComponentActivity() {
             notificationDeepLinkState.value = action
         }
         setContent {
+            DeveloperGovernanceRootOverlay {
             val schoolViewModel: SchoolViewModel = viewModel()
             val isDarkMode by schoolViewModel.isDarkMode.collectAsState()
             val currentUser by schoolViewModel.currentUser.collectAsState()
@@ -235,7 +238,9 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
-    }
+    
+            }
+        }
 }
 
 @Composable
@@ -2644,6 +2649,7 @@ fun AuthenticatedMainPlatform(
 
                 // Admin 14-day Subscription Expiry Warning Banner (developer broadcast is already rendered independently above)
                 if (currentUser?.role == UserRole.ADMIN && activeSection != AppSection.DASHBOARD) {
+                    DeveloperTrialAndGraceBanner()
                     AdminSubscriptionAndBroadcastBanner(
                         schoolConfig = schoolConfig,
                         developerBroadcasts = developerBroadcasts,

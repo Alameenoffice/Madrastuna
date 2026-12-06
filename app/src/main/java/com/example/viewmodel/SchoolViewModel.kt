@@ -1484,6 +1484,23 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
                 reloadSchoolDataIntoMemory(finalSid)
             }
 
+            if (matchedReg != null && matchedReg.schoolName.isNotBlank()) {
+                val syncedCfg = _schoolConfig.value.copy(
+                    schoolId = finalSid,
+                    schoolName = matchedReg.schoolName,
+                    schoolActivationCode = matchedReg.schoolActivationCode.ifBlank { finalSid },
+                    ministryAffiliation = matchedReg.ministryAffiliation.ifBlank { _schoolConfig.value.ministryAffiliation },
+                    schoolGenderType = matchedReg.schoolGenderType.ifBlank { _schoolConfig.value.schoolGenderType },
+                    subscriptionExpiryDate = matchedReg.subscriptionExpiryDate.ifBlank { _schoolConfig.value.subscriptionExpiryDate },
+                    isActive = matchedReg.isActive,
+                    isSuspended = matchedReg.isSuspended,
+                    isSchoolOfficiallyActivated = true,
+                    isSetupCompleted = true
+                )
+                repo.saveSchoolConfig(syncedCfg)
+                _schoolConfig.value = syncedCfg
+            }
+            com.example.data.DeveloperPortalBridge.syncInBackground(finalSid)
             _discoveredSchoolName.value = _schoolConfig.value.schoolName
             repo.setSchoolSecurityGatePassed(true, finalSid)
             _verifiedGateSchoolCode.value = finalSid

@@ -1,0 +1,202 @@
+package com.example.data
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+data class PortalBroadcastItem(
+    val id: String,
+    val title: String,
+    val message: String,
+    val audience: String,
+    val targetSchoolId: String
+)
+
+data class DeveloperGovernanceState(
+    val schoolId: String = "",
+    val schoolName: String = "",
+    val accountTier: String = "OFFICIAL",
+    val subscriptionExpiryDate: String = "",
+    val daysRemaining: Int? = null,
+    val graceDays: Int = 0,
+    val isActive: Boolean = true,
+    val isSuspended: Boolean = false,
+    val suspendReason: String = "",
+    val maxStudentsLimit: Int = 500,
+    val maintenanceMode: Boolean = false,
+    val maintenanceMessage: String = "",
+    val latestVersionCode: Int = 1,
+    val forceUpdate: Boolean = false,
+    val updateNotes: String = "",
+    val updateDownloadUrl: String = "",
+    val serviceStatuses: Map<String, String> = emptyMap(),
+    val broadcasts: List<PortalBroadcastItem> = emptyList(),
+    val dismissedBroadcastIds: Set<String> = emptySet(),
+    val lastSyncedAt: Long = 0L
+) {
+    fun isServiceLocked(serviceKey: String): Boolean {
+        val status = serviceStatuses[serviceKey]?.uppercase() ?: return false
+        return status == "LOCKED" || status == "DISABLED"
+    }
+
+    fun isSchoolBlocked(): Boolean {
+        if (isSuspended || !isActive) return true
+        val tier = accountTier.uppercase()
+        return tier == "SUSPENDED" || tier == "EXPIRED"
+    }
+}
+
+object DeveloperPortalBridge {
+    private const val DATABASE_URL = "https://madrasati-app-d51dd-default-rtdb.firebaseio.com"
+    private const val TIMEOUT_MS = 8000
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val _state = MutableStateFlow(DeveloperGovernanceState())
+    val state: StateFlow<DeveloperGovernanceState> = _state.asStateFlow()
+
+    fun dismissBroadcast(id: String) {
+        _state.value = _state.value.copy(dismissedBroadcastIds = _state.value.dismissedBroadcastIds + id)
+    }
+
+    fun syncInBackground(schoolId: String) {
+        scope.launch { syncNow(schoolId.trim()) }
+    }
+
+    fun syncNow(schoolId: String) {
+        val cleanSid = schoolId.trim()
+        var current = _state.value.copy(schoolId = cleanSid.ifBlank { _state.value.schoolId })
+
+        httpGet("$DATABASE_URL/global_app_update_config.json")?.let { raw ->
+            runCatching { JSONObject(raw) }.getOrNull()?.let { obj ->
+                current = current.copy(
+                    maintenanceMode = obj.optBoolean("maintenanceMode", false),
+                    maintenanceMessage = obj.optString("maintenanceMessage", ""),
+                    latestVersionCode = obj.optInt("latestVersionCode", 1),
+                    forceUpdate = obj.optBoolean("forceUpdate", false),
+                    updateNotes = obj.optString("updateNotes", ""),
+                    updateDownloadUrl = obj.optString("downloadUrl", "")
+                )
+            }
+        }
+
+        if (cleanSid.isNotBlank()) {
+            val schoolObj = httpGet("$DATABASE_URL/schools_registry/$cleanSid.json")
+                ?.let { runCatching { JSONObject(it) }.getOrNull() }
+                ?: findSchoolInRegistryPayload(cleanSid)
+
+            if (schoolObj != null) {
+                val expiry = schoolObj.optString("subscriptionExpiryDate", "")
+                val daysLeft = daysUntilIso(expiry)
+                val rawTier = schoolObj.optString("accountTier", "OFFICIAL").uppercase()
+                val grace = schoolObj.optInt("graceDays", 0)
+                val effectiveTier = when {
+                    schoolObj.optBoolean("isSuspended", false) || !schoolObj.optBoolean("isActive", true) -> "SUSPENDED"
+                    rawTier == "FREE" -> "FREE"
+                    daysLeft != null && daysLeft < 0 -> if (grace > 0 && (-daysLeft) <= grace) "GRACE" else "EXPIRED"
+                    else -> rawTier
+                }
+                current = current.copy(
+                    schoolId = cleanSid,
+                    schoolName = schoolObj.optString("schoolName", current.schoolName).ifBlank { current.schoolName },
+                    accountTier = effectiveTier,
+                    subscriptionExpiryDate = expiry,
+                    daysRemaining = daysLeft,
+                    graceDays = grace,
+                    isActive = schoolObj.optBoolean("isActive", true),
+                    isSuspended = schoolObj.optBoolean("isSuspended", false),
+                    suspendReason = schoolObj.optString("suspendReason", ""),
+                    maxStudentsLimit = schoolObj.optInt("maxStudentsLimit", 500)
+                )
+            }
+
+            httpGet("$DATABASE_URL/schools/$cleanSid/developer_entitlements.json")?.let { raw ->
+                runCatching { JSONObject(raw) }.getOrNull()?.optJSONObject("services")?.let { servicesObj ->
+                    val map = mutableMapOf<String, String>()
+                    val keys = servicesObj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        servicesObj.optJSONObject(k)?.let { map[k] = it.optString("status", "ENABLED_FREE") }
+                    }
+                    current = current.copy(serviceStatuses = map)
+                }
+            }
+        }
+
+        httpGet("$DATABASE_URL/developer_broadcasts_registry.json")?.let { raw ->
+            runCatching { JSONObject(raw) }.getOrNull()?.let { obj ->
+                val list = mutableListOf<PortalBroadcastItem>()
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val item = obj.optJSONObject(k) ?: continue
+                    if (!item.optBoolean("isActive", true)) continue
+                    val aud = item.optString("audience", "ALL").uppercase()
+                    val targetSid = item.optString("targetSchoolId", "")
+                    val matches = aud == "ALL" ||
+                        (aud == "SPECIFIC_SCHOOL" && targetSid.equals(cleanSid, ignoreCase = true)) ||
+                        (aud == "TRIAL" && current.accountTier == "TRIAL") ||
+                        (aud == "OFFICIAL" && current.accountTier == "OFFICIAL")
+                    if (matches) {
+                        list.add(
+                            PortalBroadcastItem(
+                                id = item.optString("id", k),
+                                title = item.optString("title", "تعميم من الإدارة"),
+                                message = item.optString("message", ""),
+                                audience = aud,
+                                targetSchoolId = targetSid
+                            )
+                        )
+                    }
+                }
+                current = current.copy(broadcasts = list)
+            }
+        }
+
+        _state.value = current.copy(lastSyncedAt = System.currentTimeMillis())
+    }
+
+    private fun findSchoolInRegistryPayload(schoolId: String): JSONObject? {
+        val raw = httpGet("$DATABASE_URL/schools_registry.json") ?: return null
+        val payload = runCatching { JSONObject(raw) }.getOrNull()?.optString("payloadJson", "")?.trim() ?: return null
+        if (!payload.startsWith("[")) return null
+        val arr = runCatching { JSONArray(payload) }.getOrNull() ?: return null
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            if (item.optString("schoolId").equals(schoolId, ignoreCase = true)) return item
+        }
+        return null
+    }
+
+    private fun daysUntilIso(iso: String): Int? {
+        if (iso.isBlank()) return null
+        return runCatching {
+            val target = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(iso.take(10))?.time ?: return null
+            TimeUnit.MILLISECONDS.toDays(target - System.currentTimeMillis()).toInt()
+        }.getOrNull()
+    }
+
+    private fun httpGet(urlStr: String): String? = runCatching {
+        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = TIMEOUT_MS
+            readTimeout = TIMEOUT_MS
+        }
+        if (conn.responseCode in 200..299) {
+            BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+                .trim().takeIf { it.isNotEmpty() && it != "null" }
+        } else null
+    }.getOrNull()
+}
