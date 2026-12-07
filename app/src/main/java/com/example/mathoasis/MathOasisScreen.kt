@@ -59,6 +59,8 @@ fun MathOasisScreen(
     isStudentParticipant: Boolean = true,
     onClose: () -> Unit
 ) {
+    if (com.example.ui.components.isDeveloperServiceLockedNow("oasis_math")) { com.example.ui.components.DeveloperServiceLockedScreen("واحة الرياضيات", isOasis = true, onBack = onClose); return }
+
     val context = LocalContext.current
     val effectiveSchoolCode = schoolCode.ifBlank { "default_school" }
     val effectiveStudentId = studentId.ifBlank { "guest_student" }

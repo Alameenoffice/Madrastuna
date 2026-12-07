@@ -2063,6 +2063,8 @@ fun AiSchoolAdvisorScreen(
     initialTab: Int = 0,
     onBack: (() -> Unit)? = null
 ) {
+    if (com.example.ui.components.isDeveloperServiceLockedNow("ai_school_advisor")) { com.example.ui.components.DeveloperServiceLockedScreen("المستشار الذكي", isOasis = false, onBack = onBack); return }
+
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val schoolConfig by viewModel.schoolConfig.collectAsState()

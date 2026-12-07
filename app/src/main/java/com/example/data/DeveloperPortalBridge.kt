@@ -23,7 +23,10 @@ data class PortalBroadcastItem(
     val title: String,
     val message: String,
     val audience: String,
-    val targetSchoolId: String
+    val targetSchoolId: String,
+    val createdAt: String = "",
+    val iconKey: String = "BELL",
+    val senderName: String = "إدارة المنصة التقنية"
 )
 
 data class ServiceGateStatus(
@@ -51,7 +54,7 @@ data class DeveloperGovernanceState(
     val updateDownloadUrl: String = "",
     val serviceStatuses: Map<String, ServiceGateStatus> = emptyMap(),
     val broadcasts: List<PortalBroadcastItem> = emptyList(),
-    val dismissedBroadcastIds: Set<String> = emptySet(),
+    val broadcastsSynced: Boolean = false,
     val lastSyncedAt: Long = 0L
 ) {
     fun isServiceLocked(serviceKey: String): Boolean {
@@ -97,8 +100,7 @@ object DeveloperPortalBridge {
         val r = remote.trim().split(".").mapNotNull { it.toIntOrNull() }
         val l = local.trim().split(".").mapNotNull { it.toIntOrNull() }
         if (r.isEmpty() || l.isEmpty()) return false
-        val maxLen = maxOf(r.size, l.size)
-        for (i in 0 until maxLen) {
+        for (i in 0 until maxOf(r.size, l.size)) {
             val rv = r.getOrElse(i) { 0 }
             val lv = l.getOrElse(i) { 0 }
             if (rv != lv) return rv > lv
@@ -110,10 +112,6 @@ object DeveloperPortalBridge {
         val u = raw.trim()
         if (u.isBlank()) return ""
         return if (u.startsWith("http://", true) || u.startsWith("https://", true)) u else "https://$u"
-    }
-
-    fun dismissBroadcast(id: String) {
-        _state.value = _state.value.copy(dismissedBroadcastIds = _state.value.dismissedBroadcastIds + id)
     }
 
     fun syncInBackground(schoolId: String) {
@@ -186,34 +184,45 @@ object DeveloperPortalBridge {
             }
         }
 
-        httpGet("$DATABASE_URL/developer_broadcasts_registry.json")?.let { raw ->
-            runCatching { JSONObject(raw) }.getOrNull()?.let { obj ->
-                val list = mutableListOf<PortalBroadcastItem>()
-                val keys = obj.keys()
-                while (keys.hasNext()) {
-                    val k = keys.next()
-                    val item = obj.optJSONObject(k) ?: continue
-                    if (!item.optBoolean("isActive", true)) continue
-                    val aud = item.optString("audience", "ALL").uppercase()
-                    val targetSid = item.optString("targetSchoolId", "")
-                    val matches = aud == "ALL" ||
-                        (aud == "SPECIFIC_SCHOOL" && targetSid.equals(cleanSid, ignoreCase = true)) ||
-                        (aud == "TRIAL" && current.accountTier == "TRIAL") ||
-                        (aud == "OFFICIAL" && current.accountTier == "OFFICIAL")
-                    if (matches) {
-                        list.add(
-                            PortalBroadcastItem(
-                                id = item.optString("id", k),
-                                title = item.optString("title", "تعميم من الإدارة"),
-                                message = item.optString("message", ""),
-                                audience = aud,
-                                targetSchoolId = targetSid
+        httpGetRaw("$DATABASE_URL/developer_broadcasts_registry.json")?.let { raw ->
+            val list = mutableListOf<PortalBroadcastItem>()
+            if (raw.isNotEmpty() && raw != "null") {
+                runCatching { JSONObject(raw) }.getOrNull()?.let { obj ->
+                    val keys = obj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        val item = obj.optJSONObject(k) ?: continue
+                        if (!item.optBoolean("isActive", true)) continue
+                        val aud = item.optString("audience", "ALL").uppercase()
+                        val targetSid = item.optString("targetSchoolId", "")
+                        val matches = aud == "ALL" ||
+                            (aud == "SPECIFIC_SCHOOL" && targetSid.equals(cleanSid, ignoreCase = true)) ||
+                            (aud == "TRIAL" && current.accountTier == "TRIAL") ||
+                            (aud == "OFFICIAL" && current.accountTier == "OFFICIAL")
+                        if (matches) {
+                            val millis = item.optLong("createdAt", 0L)
+                            val dateStr = if (millis > 1_000_000_000L) {
+                                SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(millis))
+                            } else {
+                                item.optString("createdAt", SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()))
+                            }
+                            list.add(
+                                PortalBroadcastItem(
+                                    id = item.optString("id", k),
+                                    title = item.optString("title", "تعميم المنصة"),
+                                    message = item.optString("message", ""),
+                                    audience = aud,
+                                    targetSchoolId = targetSid,
+                                    createdAt = dateStr,
+                                    iconKey = item.optString("iconKey", "BELL"),
+                                    senderName = item.optString("senderName", "إدارة المنصة التقنية")
+                                )
                             )
-                        )
+                        }
                     }
                 }
-                current = current.copy(broadcasts = list)
             }
+            current = current.copy(broadcasts = list, broadcastsSynced = true)
         }
 
         _state.value = current.copy(lastSyncedAt = System.currentTimeMillis())
@@ -241,7 +250,10 @@ object DeveloperPortalBridge {
         }.getOrNull()
     }
 
-    private fun httpGet(urlStr: String): String? = runCatching {
+    private fun httpGet(urlStr: String): String? =
+        httpGetRaw(urlStr)?.takeIf { it.isNotEmpty() && it != "null" }
+
+    private fun httpGetRaw(urlStr: String): String? = runCatching {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             useCaches = false
@@ -250,8 +262,7 @@ object DeveloperPortalBridge {
             readTimeout = TIMEOUT_MS
         }
         if (conn.responseCode in 200..299) {
-            BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
-                .trim().takeIf { it.isNotEmpty() && it != "null" }
+            BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }.trim()
         } else null
     }.getOrNull()
 }

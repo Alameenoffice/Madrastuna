@@ -42,6 +42,8 @@ fun QuranOasisNavHost(
     isDarkMode: Boolean,
     onClose: () -> Unit
 ) {
+    if (com.example.ui.components.isDeveloperServiceLockedNow("oasis_quran")) { com.example.ui.components.DeveloperServiceLockedScreen("واحة القرآن", isOasis = true, onBack = onClose); return }
+
     var activeRoute by remember { mutableStateOf<QuranOasisRoute>(QuranOasisRoute.Home) }
 
     BackHandler(enabled = true) {

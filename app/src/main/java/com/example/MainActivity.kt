@@ -193,7 +193,6 @@ class MainActivity : ComponentActivity() {
             notificationDeepLinkState.value = action
         }
         setContent {
-            DeveloperGovernanceRootOverlay {
             val schoolViewModel: SchoolViewModel = viewModel()
             val isDarkMode by schoolViewModel.isDarkMode.collectAsState()
             val currentUser by schoolViewModel.currentUser.collectAsState()
@@ -218,6 +217,7 @@ class MainActivity : ComponentActivity() {
                         isSuspended = liveDevGov.isSuspended
                     )
                 }
+                if (liveDevGov.lastSyncedAt > 0L && liveDevGov.broadcastsSynced) { schoolViewModel.applyDeveloperPortalBroadcasts(liveDevGov.broadcasts) }
             }
             val pendingNotifAction by notificationDeepLinkState
 
@@ -246,7 +246,8 @@ class MainActivity : ComponentActivity() {
                 darkTheme = isDarkMode,
                 isFeminineTheme = false
             ) {
-                MadrasatiRootApp(
+                DeveloperGovernanceRootOverlay {
+                    MadrasatiRootApp(
                     viewModel = schoolViewModel,
                     pendingExternalSectionName = pendingNotifAction?.targetSectionName.orEmpty(),
                     pendingExternalLiveRoomId = pendingNotifAction?.liveRoomId.orEmpty(),
@@ -255,8 +256,9 @@ class MainActivity : ComponentActivity() {
                     pendingExternalActionToken = pendingNotifAction?.id ?: 0L,
                     onConsumeExternalAction = { notificationDeepLinkState.value = null }
                 )
+                }
             }
-        }
+        
     
             }
         }

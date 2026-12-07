@@ -1721,6 +1721,19 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         showToastAlert("تم حذف التعميم نهائياً وإزالته من شاشات جميع المدراء", isSuccess = true)
     }
 
+    fun applyDeveloperPortalBroadcasts(items: List<com.example.data.PortalBroadcastItem>) {
+        val mapped = items.map { bc ->
+            DeveloperBroadcastItem(
+                id = bc.id, title = bc.title, message = bc.message,
+                senderName = bc.senderName.ifBlank { "إدارة المنصة التقنية" },
+                createdAt = bc.createdAt, targetSchoolId = "ALL",
+                iconKey = bc.iconKey.ifBlank { "BELL" }, isActive = true,
+                targetRole = "ALL", updatedAt = bc.createdAt
+            )
+        }
+        if (_developerBroadcasts.value != mapped) _developerBroadcasts.value = mapped
+    }
+
     fun applyDeveloperPortalConfigSync(
         schoolId: String,
         schoolName: String,

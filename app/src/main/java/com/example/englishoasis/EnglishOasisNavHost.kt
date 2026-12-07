@@ -37,6 +37,8 @@ fun EnglishOasisNavHost(
     isDarkMode: Boolean = false,
     onClose: () -> Unit
 ) {
+    if (com.example.ui.components.isDeveloperServiceLockedNow("oasis_english")) { com.example.ui.components.DeveloperServiceLockedScreen("واحة الإنجليزية", isOasis = true, onBack = onClose); return }
+
     val context = LocalContext.current
     val speechPlayer = remember(context) { EnglishSpeechPlayer(context) }
     var soundEnabled by remember { mutableStateOf(speechPlayer.isSoundEnabled) }

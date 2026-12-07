@@ -75,6 +75,8 @@ fun ReadingOasisScreen(
     oasesConfig: com.example.model.SchoolOasesConfig = com.example.model.SchoolOasesConfig(),
     onClose: () -> Unit
 ) {
+    if (!startDirectlyInLeaderboard && com.example.ui.components.isDeveloperServiceLockedNow("oasis_reading")) { com.example.ui.components.DeveloperServiceLockedScreen("واحة القراءة", isOasis = true, onBack = onClose); return }
+
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val effectiveSchoolCode = schoolCode.ifBlank { "default_school" }
