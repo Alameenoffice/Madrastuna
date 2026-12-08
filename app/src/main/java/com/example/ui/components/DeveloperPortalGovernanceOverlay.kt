@@ -28,6 +28,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.draw.scale
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.LottieConstants
+import com.airbnb.lottie.compose.rememberLottieComposition
 import com.example.BuildConfig
 import com.example.data.DeveloperPortalBridge
 import kotlin.math.PI
@@ -48,21 +55,92 @@ fun isDeveloperServiceLockedNow(serviceKey: String): Boolean {
 fun DeveloperServiceLockedScreen(serviceTitle: String, isOasis: Boolean = false, onBack: (() -> Unit)? = null) {
     val gov by DeveloperPortalBridge.state.collectAsState()
     if (onBack != null) BackHandler(enabled = true) { onBack() }
+    val composition by rememberLottieComposition(LottieCompositionSpec.Asset("locked_service_anim.json"))
+    var bounceToggle by remember { mutableStateOf(false) }
+    val animScale by animateFloatAsState(targetValue = if (bounceToggle) 1.09f else 1f, label = "lock_scale")
+    LaunchedEffect(bounceToggle) { if (bounceToggle) { kotlinx.coroutines.delay(180); bounceToggle = false } }
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp), contentAlignment = Alignment.Center) {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(24.dp), elevation = CardDefaults.cardElevation(defaultElevation = 4.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(24.dp)) {
-                    Surface(color = EmeraldSoftBg, shape = RoundedCornerShape(50)) { Icon(Icons.Filled.Lock, null, tint = EmeraldPrimary, modifier = Modifier.padding(16.dp).size(36.dp)) }
-                    Spacer(Modifier.height(16.dp))
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(22.dp), contentAlignment = Alignment.Center) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(28.dp), elevation = CardDefaults.cardElevation(defaultElevation = 5.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp)) {
+                    Box(
+                        modifier = Modifier.size(164.dp).scale(animScale).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                            bounceToggle = true
+                            DeveloperPortalBridge.syncInBackground(gov.schoolId)
+                        },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (composition != null) {
+                            LottieAnimation(composition = composition, iterations = LottieConstants.IterateForever, modifier = Modifier.fillMaxSize())
+                        } else {
+                            Surface(color = EmeraldSoftBg, shape = RoundedCornerShape(50)) { Icon(Icons.Filled.Lock, null, tint = EmeraldPrimary, modifier = Modifier.padding(22.dp).size(42.dp)) }
+                        }
+                    }
+                    Surface(color = EmeraldSoftBg, shape = RoundedCornerShape(50)) {
+                        Text(if (isOasis) "واحة مقفلة مؤقتاً" else "خدمة غير مفعّلة", style = MaterialTheme.typography.labelMedium, color = EmeraldPrimary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp))
+                    }
+                    Spacer(Modifier.height(12.dp))
                     Text("قسم ($serviceTitle) غير مفعّل حالياً", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = EmeraldDark, textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(10.dp))
-                    Text(if (isOasis) "هذه الواحة مقفلة حالياً ضمن باقة المدرسة. جميع نجومك وتقدّمك محفوظ بأمان وسيعود فور إعادة التفعيل." else "هذه الخدمة غير مفعّلة في باقة المدرسة الحالية. يرجى التواصل مع إدارة المدرسة لإعادة تفعيلها.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(20.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(onClick = { DeveloperPortalBridge.syncInBackground(gov.schoolId) }, colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary), shape = RoundedCornerShape(14.dp)) { Text("إعادة التحقق", style = MaterialTheme.typography.labelLarge, color = Color.White) }
-                        if (onBack != null) OutlinedButton(onClick = onBack, shape = RoundedCornerShape(14.dp)) { Text("رجوع", style = MaterialTheme.typography.labelLarge, color = EmeraldPrimary) }
+                    Spacer(Modifier.height(8.dp))
+                    Text(if (isOasis) "هذه الواحة مقفلة حالياً ضمن باقة المدرسة. جميع نجومك وتقدّمك محفوظ بأمان وسيعود كما كان فور إعادة التفعيل." else "هذه الخدمة غير مفعّلة ضمن باقة المدرسة الحالية. يرجى التواصل مع إدارة المدرسة لتفعيلها.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, lineHeight = 22.sp)
+                    Spacer(Modifier.height(22.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(onClick = { bounceToggle = true; DeveloperPortalBridge.syncInBackground(gov.schoolId) }, colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary), shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f).height(48.dp)) {
+                            Text("إعادة التحقق", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color.White)
+                        }
+                        if (onBack != null) {
+                            OutlinedButton(onClick = onBack, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(0.75f).height(48.dp)) {
+                                Text("رجوع", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = EmeraldPrimary)
+                            }
+                        }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun DrawerAppVersionFooterBadge(isDarkMode: Boolean, onCloseDrawer: () -> Unit) {
+    val gov by DeveloperPortalBridge.state.collectAsState()
+    val hasUpdate = gov.latestVersionCode > BuildConfig.VERSION_CODE || DeveloperPortalBridge.isNewerVersionName(gov.latestVersionName, BuildConfig.VERSION_NAME)
+    val latestLabel = gov.latestVersionName.ifBlank { "v${gov.latestVersionCode}" }
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (hasUpdate) (if (isDarkMode) Color(0xFF064E3B).copy(alpha = 0.55f) else EmeraldSoftBg) else Color.Transparent,
+        border = if (hasUpdate) BorderStroke(1.dp, EmeraldPrimary.copy(alpha = 0.35f)) else null,
+        modifier = Modifier.fillMaxWidth().clickable(enabled = hasUpdate) {
+            onCloseDrawer()
+            DeveloperPortalBridge.requestShowUpdateScreen()
+        }
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = if (hasUpdate) 7.dp else 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "إصدار التطبيق v${BuildConfig.VERSION_NAME}",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isDarkMode) Color(0xFF94A3B8) else Color(0xFF64748B)
+            )
+            if (hasUpdate) {
+                Surface(color = EmeraldPrimary, shape = RoundedCornerShape(50)) {
+                    Text(
+                        text = "تحديث جديد ($latestLabel)",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                    )
+                }
+            } else {
+                Text(
+                    text = "محدّث",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = EmeraldPrimary.copy(alpha = 0.85f)
+                )
             }
         }
     }
@@ -91,7 +169,7 @@ fun DeveloperTrialAndGraceBanner() {
 fun DeveloperGovernanceRootOverlay(content: @Composable () -> Unit) {
     val gov by DeveloperPortalBridge.state.collectAsState()
     val context = LocalContext.current
-    var dismissOptionalUpdate by remember { mutableStateOf(false) }
+    var dismissOptionalUpdate by remember(gov.forceShowUpdateNonce) { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize()) {
         content()

@@ -2170,6 +2170,7 @@ fun AuthenticatedMainPlatform(
                                         }
                                     }
                                 }
+                                com.example.ui.components.DrawerAppVersionFooterBadge(isDarkMode = isDarkMode, onCloseDrawer = { coroutineScope.launch { drawerState.close() } })
                             }
                         }
                     }
@@ -2952,7 +2953,11 @@ fun AuthenticatedMainPlatform(
     }
 
     // Principal's Urgent School Alert Modal Dialog (launched from Side Drawer)
-    if (showUrgentAlertModal && currentUser?.role == UserRole.ADMIN) {
+    if (showUrgentAlertModal && currentUser?.role == UserRole.ADMIN) && com.example.ui.components.isDeveloperServiceLockedNow("urgent_alerts")) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { viewModel.closeUrgentSchoolAlertModal() }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            com.example.ui.components.DeveloperServiceLockedScreen("بث تنبيه عاجل", onBack = { viewModel.closeUrgentSchoolAlertModal() })
+        }
+    } else if (showUrgentAlertModal && currentUser?.role == UserRole.ADMIN) {
         UrgentSchoolAlertModalDialog(
             currentAlert = schoolConfig.urgentAlert,
             onDismiss = { viewModel.closeUrgentSchoolAlertModal() },
@@ -2962,7 +2967,11 @@ fun AuthenticatedMainPlatform(
     }
 
     // Principal's Weekly & Official Holidays Management Modal Dialog
-    if (showHolidaysModal && currentUser?.role == UserRole.ADMIN) {
+    if (showHolidaysModal && currentUser?.role == UserRole.ADMIN) && com.example.ui.components.isDeveloperServiceLockedNow("official_holidays")) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { viewModel.closeHolidaysManagementModal() }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            com.example.ui.components.DeveloperServiceLockedScreen("إدارة العطل الرسمية", onBack = { viewModel.closeHolidaysManagementModal() })
+        }
+    } else if (showHolidaysModal && currentUser?.role == UserRole.ADMIN) {
         SchoolHolidaysManagementModalDialog(
             holidaysConfig = holidaysConfig,
             onToggleWeeklyDay = { day -> viewModel.toggleWeeklyHolidayDay(day) },
@@ -3160,7 +3169,11 @@ fun AuthenticatedMainPlatform(
         )
     }
 
-    if (showCanteenPosDialogFromDrawer && canManageCanteen) {
+    if (showCanteenPosDialogFromDrawer && canManageCanteen) && com.example.ui.components.isDeveloperServiceLockedNow("canteen_wallet")) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { showCanteenPosDialogFromDrawer = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            com.example.ui.components.DeveloperServiceLockedScreen("محفظة وحانوت المدرسة", onBack = { showCanteenPosDialogFromDrawer = false })
+        }
+    } else if (showCanteenPosDialogFromDrawer && canManageCanteen) {
         val todayIsoStr = remember { com.example.ui.components.ArabicCalendarDateHelper.todayIsoDate() }
         val activeSchoolStudents = remember(allStudents, schoolConfig.schoolId) {
             allStudents.filter { it.schoolId.isEmpty() || it.schoolId == schoolConfig.schoolId }

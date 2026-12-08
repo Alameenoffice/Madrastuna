@@ -55,7 +55,8 @@ data class DeveloperGovernanceState(
     val serviceStatuses: Map<String, ServiceGateStatus> = emptyMap(),
     val broadcasts: List<PortalBroadcastItem> = emptyList(),
     val broadcastsSynced: Boolean = false,
-    val lastSyncedAt: Long = 0L
+    val lastSyncedAt: Long = 0L,
+    val forceShowUpdateNonce: Long = 0L
 ) {
     fun isServiceLocked(serviceKey: String): Boolean {
         val info = serviceStatuses[serviceKey] ?: return false
@@ -84,11 +85,18 @@ object DeveloperPortalBridge {
     val state: StateFlow<DeveloperGovernanceState> = _state.asStateFlow()
 
     fun serviceKeyForSection(sectionName: String): String? = when (sectionName) {
-        "LIVE_OPERATIONS_RADAR", "ATTENDANCE", "STAFF_SELF_ATTENDANCE", "STAFF_ATTENDANCE_ADMIN" -> "attendance_core"
+        "LIVE_OPERATIONS_RADAR" -> "live_operations_radar"
+        "ATTENDANCE" -> "attendance_core"
+        "STAFF_SELF_ATTENDANCE", "STAFF_ATTENDANCE_ADMIN" -> "staff_attendance"
         "SCHEDULE_HOMEWORK" -> "schedules_homework"
-        "EXAMS_GRADES", "RESULTS_ISSUANCE", "STUDENT_COMPREHENSIVE_ARCHIVE" -> "exams_grades_cards"
-        "REPORTS_CHAT", "HONOR_ROLL", "TEACHER_EVALUATION" -> "daily_behavior_reports"
-        "STUDENT_ACTIVITIES", "EVENTS_NEWS" -> "activities_events_gallery"
+        "EXAMS_GRADES" -> "exams_grades_cards"
+        "RESULTS_ISSUANCE" -> "results_issuance"
+        "STUDENT_COMPREHENSIVE_ARCHIVE" -> "student_comprehensive_archive"
+        "HONOR_ROLL" -> "honor_roll"
+        "TEACHER_EVALUATION" -> "teacher_evaluation"
+        "REPORTS_CHAT" -> "daily_behavior_reports"
+        "STUDENT_ACTIVITIES" -> "activities_events_gallery"
+        "EVENTS_NEWS" -> "events_news"
         "CURRICULUM_BOOKS" -> "study_materials_quizzes"
         "TUITION_FEES" -> "tuition_fees"
         "SCHOOL_TRANSPORT" -> "bus_tracking"
@@ -113,6 +121,8 @@ object DeveloperPortalBridge {
         if (u.isBlank()) return ""
         return if (u.startsWith("http://", true) || u.startsWith("https://", true)) u else "https://$u"
     }
+
+    fun requestShowUpdateScreen() { _state.value = _state.value.copy(forceShowUpdateNonce = System.currentTimeMillis()) }
 
     fun syncInBackground(schoolId: String) {
         scope.launch { syncNow(schoolId.trim()) }
