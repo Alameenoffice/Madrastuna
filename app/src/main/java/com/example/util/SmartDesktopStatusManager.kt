@@ -161,20 +161,32 @@ object SmartDesktopStatusManager {
 
     fun applyPendingLauncherIcon(context: Context) {
         val sp = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val desired = sp.getString("pending_alias", null) ?: if (isNewYearSeasonNow()) ".MainActivityNewYear" else ".MainActivityDefault"
-        val current = sp.getString("applied_alias", null)
-        if (desired == current) return
+        val desired = sp.getString("pending_alias", null)
+            ?: if (isNewYearSeasonNow()) ".MainActivityNewYear" else ".MainActivityDefault"
         val pm = context.packageManager
         val pkg = context.packageName
+        val clsPrefix = "com.example"
+        val targetComp = ComponentName(pkg, "$clsPrefix$desired")
+        val targetState = runCatching { pm.getComponentEnabledSetting(targetComp) }.getOrDefault(-1)
+        val alreadyActive = (targetState == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) && ALL_ALIASES.none { alias ->
+            if (alias == desired) false else {
+                val st = runCatching { pm.getComponentEnabledSetting(ComponentName(pkg, "$clsPrefix$alias")) }.getOrDefault(-1)
+                st == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
+                    (alias == ".MainActivityDefault" && st == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
+            }
+        }
+        if (alreadyActive) return
         runCatching {
-            pm.setComponentEnabledSetting(ComponentName(pkg, "$pkg$desired"), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
-            for (alias in ALL_ALIASES) {
-                if (alias != desired) {
-                    pm.setComponentEnabledSetting(ComponentName(pkg, "$pkg$alias"), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+            pm.setComponentEnabledSetting(targetComp, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+        }
+        for (alias in ALL_ALIASES) {
+            if (alias != desired) {
+                runCatching {
+                    pm.setComponentEnabledSetting(ComponentName(pkg, "$clsPrefix$alias"), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
                 }
             }
-            sp.edit().putString("applied_alias", desired).apply()
         }
+        sp.edit().putString("applied_alias", desired).apply()
     }
 }
 
