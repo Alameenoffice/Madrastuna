@@ -180,6 +180,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+    
+        <activity-alias android:name=".MainActivityAbsent" android:enabled="false" android:exported="true" android:icon="@drawable/ic_launcher_absent" android:roundIcon="@drawable/ic_launcher_absent" android:label="مدرستي الذكية" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".MainActivityLate" android:enabled="false" android:exported="true" android:icon="@drawable/ic_launcher_late" android:roundIcon="@drawable/ic_launcher_late" android:label="مدرستي الذكية" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".MainActivityExcused" android:enabled="false" android:exported="true" android:icon="@drawable/ic_launcher_excused" android:roundIcon="@drawable/ic_launcher_excused" android:label="مدرستي الذكية" android:targetActivity=".MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <receiver android:name=".widget.StudentStatusWidgetProvider" android:exported="true" android:label="حالة الطالب اليومية">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/student_status_widget_info" />
+        </receiver>
     </application>
 
 </manifest>

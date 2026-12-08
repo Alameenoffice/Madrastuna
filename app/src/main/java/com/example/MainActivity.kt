@@ -185,6 +185,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        com.example.util.SmartDesktopStatusManager.applyPendingLauncherIcon(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -246,6 +251,7 @@ class MainActivity : ComponentActivity() {
                 darkTheme = isDarkMode,
                 isFeminineTheme = false
             ) {
+                com.example.util.SmartDesktopStatusEffect(viewModel = schoolViewModel)
                 DeveloperGovernanceRootOverlay {
                     MadrasatiRootApp(
                     viewModel = schoolViewModel,

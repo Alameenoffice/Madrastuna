@@ -161,6 +161,8 @@ object AppIconSwitcherHelper {
     }
 
     fun changeLauncherIcon(context: Context, themeKey: String) {
+        if (SmartDesktopStatusManager.shouldBlockLegacyThemeIconSwitch(context)) return
+
         init(context)
         // إذا كان المطور قد اختار أيقونة موسمية محفوظة في التفضيلات، نحترم اختياره الدائم،
         // وإلا نحدّث وفق الـ themeKey الممرر.
