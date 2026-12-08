@@ -127,7 +127,7 @@ class SchoolRepository(context: Context) {
             UserSession(
                 userId = userId,
                 username = o.optString("username"),
-                role = UserRole.valueOf(o.optString("role", UserRole.STUDENT.name)),
+                role = UserRole.valueOf(o.optString("role", UserRole.STUDENT.name).trim().uppercase()),
                 schoolId = schoolId,
                 sessionToken = o.optString("sessionToken"),
                 createdAt = o.optLong("createdAt", System.currentTimeMillis())
@@ -892,14 +892,20 @@ class SchoolRepository(context: Context) {
 
     fun parseAccountsJson(raw: String, schoolId: String = getActiveSchoolId()): List<UserAccount> {
         return try {
-            val arr = JSONArray(raw)
+            val tr = raw.trim()
+            val arr = if (tr.startsWith("[")) JSONArray(tr) else if (tr.startsWith("{")) {
+                val jo = JSONObject(tr); val inn = jo.optString("payloadJson", "").trim()
+                if (inn.startsWith("[")) JSONArray(inn) else JSONArray().apply {
+                    val ks = jo.keys(); while (ks.hasNext()) jo.optJSONObject(ks.next())?.takeIf { it.has("username") || it.has("passwordHash") || it.has("password") }?.let { put(it) }
+                }
+            } else return emptyList()
             val list = mutableListOf<UserAccount>()
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
                 val itemSchoolId = o.optString("schoolId", schoolId).ifBlank { schoolId }
                 if (schoolId.isNotEmpty() && itemSchoolId != schoolId) continue
                 val role = runCatching {
-                    UserRole.valueOf(o.optString("role", UserRole.STUDENT.name))
+                    UserRole.valueOf(o.optString("role", UserRole.STUDENT.name).trim().uppercase())
                 }.getOrDefault(UserRole.STUDENT)
 
                 val rawAssigned = o.optString("assignedClasses").trim()
@@ -932,10 +938,10 @@ class SchoolRepository(context: Context) {
 
                 list.add(
                     UserAccount(
-                        id = o.optString("id"),
-                        username = o.optString("username"),
-                        password = o.optString("password"),
-                        fullName = o.optString("fullName"),
+                        id = o.optString("id").ifBlank { o.optString("userId").ifBlank { o.optString("username") } },
+                        username = o.optString("username").trim(),
+                        password = o.optString("password").ifBlank { o.optString("passwordHash") }.ifBlank { o.optString("adminPasswordHash") },
+                        fullName = o.optString("fullName").ifBlank { o.optString("username") },
                         role = role,
                         isActive = o.optBoolean("isActive", true),
                         phone = o.optString("phone"),

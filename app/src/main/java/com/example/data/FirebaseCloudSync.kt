@@ -369,9 +369,7 @@ object FirebaseCloudSync {
                         reached = true
                         val trimmed = response.trim()
                         if (trimmed.isNotBlank() && trimmed != "null") {
-                            val root = JSONObject(trimmed)
-                            payload = root.optString("payloadJson", "")
-                            updatedAt = root.optLong("updatedAt", 0L)
+                            if (trimmed.startsWith("[")) { payload = trimmed; updatedAt = System.currentTimeMillis() } else { val root = JSONObject(trimmed); payload = CloudUsersPayloadMerger.extract(subCollection, root); updatedAt = root.optLong("updatedAt", 0L).let { if (it == 0L && payload.isNotBlank()) root.optJSONObject("principal_admin")?.optLong("updatedAt", 1L) ?: 1L else it } }
                         }
                     }
                 } catch (_: Exception) {
@@ -606,7 +604,7 @@ object FirebaseCloudSync {
                     continue
                 }
                 val childObj = rootObj.optJSONObject(subCol) ?: continue
-                val payload = childObj.optString("payloadJson", "")
+                val payload = CloudUsersPayloadMerger.extract(subCol, childObj)
                 if (payload.isNotBlank()) {
                     onSubCollectionSnapshot(subCol, payload)
                 }
@@ -626,7 +624,7 @@ object FirebaseCloudSync {
         when {
             !cleanPath.contains('/') -> {
                 val childObj = dataAny as? JSONObject ?: return
-                val payload = childObj.optString("payloadJson", "")
+                val payload = CloudUsersPayloadMerger.extract(topKey, childObj)
                 if (payload.isNotBlank()) {
                     onSubCollectionSnapshot(topKey, payload)
                 }
