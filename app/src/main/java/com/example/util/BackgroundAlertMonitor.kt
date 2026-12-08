@@ -309,6 +309,7 @@ class BackgroundAlertJobService : JobService() {
     private var activeJob: Job? = null
 
     override fun onStartJob(params: JobParameters?): Boolean {
+        Thread { runCatching { kotlinx.coroutines.runBlocking { com.example.util.SmartDesktopStatusManager.refreshLiveBroadcastInBackground(applicationContext) } } }.start()
         val jobParams = params ?: return false
         activeJob?.cancel()
         activeJob = serviceScope.launch {

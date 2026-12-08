@@ -10,12 +10,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
+import com.example.data.DeveloperPortalBridge
+import com.example.livebroadcast.LiveAudioBroadcastCloudStore
+import com.example.livebroadcast.LiveAudioRoom
 import com.example.model.AttendanceEntry
 import com.example.model.AttendanceStatus
 import com.example.model.StudentRecord
 import com.example.model.UserAccount
 import com.example.viewmodel.SchoolViewModel
 import com.example.widget.StudentStatusWidgetProvider
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -26,7 +30,12 @@ data class DesktopWidgetSnapshot(
     val subtitle: String,
     val badgeText: String,
     val statusCode: String,
-    val isNewYearSeason: Boolean
+    val isNewYearSeason: Boolean,
+    val isLiveNow: Boolean = false,
+    val liveRoomId: String = "",
+    val liveRoomTitle: String = "",
+    val liveHostName: String = "",
+    val liveSchoolId: String = ""
 )
 
 object SmartDesktopStatusManager {
@@ -58,8 +67,50 @@ object SmartDesktopStatusManager {
             subtitle = sp.getString("subtitle", if (ny) "كل عام وأنتم بخير" else "متابعة الدوام اليومي") ?: "متابعة الدوام اليومي",
             badgeText = sp.getString("badge", if (ny) "عام سعيد" else "جاهز") ?: "جاهز",
             statusCode = sp.getString("status_code", "NONE") ?: "NONE",
-            isNewYearSeason = ny
+            isNewYearSeason = ny,
+            isLiveNow = sp.getBoolean("live_now", false),
+            liveRoomId = sp.getString("live_room_id", "") ?: "",
+            liveRoomTitle = sp.getString("live_room_title", "") ?: "",
+            liveHostName = sp.getString("live_host_name", "") ?: "",
+            liveSchoolId = sp.getString("live_school_id", "") ?: ""
         )
+    }
+
+    fun syncLiveBroadcastRooms(context: Context, rooms: List<LiveAudioRoom>) {
+        val liveRoom = rooms.firstOrNull { it.status.equals("live", ignoreCase = true) }
+        val sp = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prevLive = sp.getBoolean("live_now", false)
+        val prevId = sp.getString("live_room_id", "") ?: ""
+        val prevTitle = sp.getString("live_room_title", "") ?: ""
+
+        val nowLive = liveRoom != null
+        val newId = liveRoom?.id.orEmpty()
+        val newTitle = liveRoom?.title.orEmpty()
+        val newHost = liveRoom?.hostName.orEmpty()
+        val newSchool = liveRoom?.schoolId.orEmpty()
+
+        sp.edit()
+            .putBoolean("live_now", nowLive)
+            .putString("live_room_id", newId)
+            .putString("live_room_title", newTitle)
+            .putString("live_host_name", newHost)
+            .putString("live_school_id", newSchool)
+            .apply()
+
+        if (prevLive != nowLive || prevId != newId || prevTitle != newTitle) {
+            StudentStatusWidgetProvider.refreshAll(context)
+        }
+    }
+
+    suspend fun refreshLiveBroadcastInBackground(context: Context) {
+        val sp = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val sid = sp.getString("school_id", "").orEmpty()
+            .ifBlank { DeveloperPortalBridge.state.value.schoolId }
+        if (sid.isBlank()) return
+        val rooms = runCatching {
+            LiveAudioBroadcastCloudStore.refreshRoomsFromCloud(context, sid)
+        }.getOrNull() ?: return
+        syncLiveBroadcastRooms(context, rooms)
     }
 
     private fun normalizeDigits(s: String): String = buildString {
@@ -78,7 +129,13 @@ object SmartDesktopStatusManager {
         return fmts.any { SimpleDateFormat(it, Locale.US).format(now) == clean }
     }
 
-    fun syncFromState(context: Context, user: UserAccount?, students: List<StudentRecord>, attendance: List<AttendanceEntry>) {
+    fun syncFromState(
+        context: Context,
+        user: UserAccount?,
+        students: List<StudentRecord>,
+        attendance: List<AttendanceEntry>,
+        schoolId: String = ""
+    ) {
         val ny = isNewYearSeasonNow()
         val role = user?.role?.name?.uppercase().orEmpty()
         val isFamily = role == "STUDENT" || role == "PARENT" || role == "GUARDIAN"
@@ -118,7 +175,7 @@ object SmartDesktopStatusManager {
             ?: matchedStudents.firstOrNull()?.studentName?.ifBlank { null }
             ?: "مدرستي الذكية"
         val subtitle = when {
-            topEntry != null -> "${topEntry.gradeClass}${topEntry.sectionName}".trim().ifBlank { "سجل دوام اليوم" }
+            topEntry != null -> "${topEntry.gradeClass} ${topEntry.sectionName}".trim().ifBlank { "سجل دوام اليوم" }
             ny -> "كل عام وأنتم بخير • عام دراسي سعيد"
             else -> "متابعة الدوام والحضور اليومي"
         }
@@ -131,16 +188,21 @@ object SmartDesktopStatusManager {
             else -> if (ny) "عام سعيد" else "بانتظار الرصد"
         }
 
+        val resolvedSid = schoolId.ifBlank {
+            attendance.firstOrNull { it.schoolId.isNotBlank() }?.schoolId.orEmpty()
+        }.ifBlank { DeveloperPortalBridge.state.value.schoolId }
+
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("title", title)
             .putString("subtitle", subtitle)
             .putString("badge", badge)
             .putString("status_code", targetStatus?.name ?: "NONE")
             .putString("pending_alias", targetAlias)
+            .apply { if (resolvedSid.isNotBlank()) putString("school_id", resolvedSid) }
             .apply()
 
         StudentStatusWidgetProvider.refreshAll(context)
-        if (isFamily) maybeAutoRequestWidgetPin(context)
+        if (user != null) maybeAutoRequestWidgetPin(context)
     }
 
     private fun maybeAutoRequestWidgetPin(context: Context) {
@@ -196,7 +258,32 @@ fun SmartDesktopStatusEffect(viewModel: SchoolViewModel) {
     val user by viewModel.currentUser.collectAsState()
     val students by viewModel.students.collectAsState()
     val attendance by viewModel.attendance.collectAsState()
-    LaunchedEffect(user?.id, user?.role, students.size, attendance) {
-        SmartDesktopStatusManager.syncFromState(context, user, students, attendance)
+    val gov by DeveloperPortalBridge.state.collectAsState()
+    val liveRooms by LiveAudioBroadcastCloudStore.rooms.collectAsState()
+
+    val effectiveSchoolId = gov.schoolId.ifBlank {
+        attendance.firstOrNull { it.schoolId.isNotBlank() }?.schoolId.orEmpty()
+    }
+
+    LaunchedEffect(user?.id, user?.role, students.size, attendance, effectiveSchoolId) {
+        SmartDesktopStatusManager.syncFromState(context, user, students, attendance, effectiveSchoolId)
+    }
+
+    LaunchedEffect(liveRooms) {
+        SmartDesktopStatusManager.syncLiveBroadcastRooms(context, liveRooms)
+    }
+
+    LaunchedEffect(effectiveSchoolId, user?.id) {
+        if (effectiveSchoolId.isNotBlank()) {
+            while (true) {
+                val rooms = runCatching {
+                    LiveAudioBroadcastCloudStore.refreshRoomsFromCloud(context, effectiveSchoolId)
+                }.getOrNull()
+                if (rooms != null) {
+                    SmartDesktopStatusManager.syncLiveBroadcastRooms(context, rooms)
+                }
+                delay(10_000L)
+            }
+        }
     }
 }
