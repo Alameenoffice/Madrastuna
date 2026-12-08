@@ -193,12 +193,15 @@ object DeveloperPortalBridge {
                         val k = keys.next()
                         val item = obj.optJSONObject(k) ?: continue
                         if (!item.optBoolean("isActive", true)) continue
+                        val expDate = item.optString("expiresAt", item.optString("expiryDate", "")).trim()
+                        val expDays = if (expDate.isNotBlank()) daysUntilIso(expDate) else null
+                        if (expDays != null && expDays < 0) continue
                         val aud = item.optString("audience", "ALL").uppercase()
                         val targetSid = item.optString("targetSchoolId", "")
-                        val matches = aud == "ALL" ||
-                            (aud == "SPECIFIC_SCHOOL" && targetSid.equals(cleanSid, ignoreCase = true)) ||
-                            (aud == "TRIAL" && current.accountTier == "TRIAL") ||
-                            (aud == "OFFICIAL" && current.accountTier == "OFFICIAL")
+                        val matches = aud.startsWith("ALL") ||
+                            ((aud.contains("SPECIFIC") || aud.contains("SINGLE")) && targetSid.equals(cleanSid, ignoreCase = true)) ||
+                            (aud.contains("TRIAL") && current.accountTier == "TRIAL") ||
+                            (aud.contains("OFFICIAL") && current.accountTier == "OFFICIAL")
                         if (matches) {
                             val millis = item.optLong("createdAt", 0L)
                             val dateStr = if (millis > 1_000_000_000L) {
@@ -210,7 +213,7 @@ object DeveloperPortalBridge {
                                 PortalBroadcastItem(
                                     id = item.optString("id", k),
                                     title = item.optString("title", "تعميم المنصة"),
-                                    message = item.optString("message", ""),
+                                    message = item.optString("message", "").ifBlank { item.optString("body", "") }.ifBlank { item.optString("content", "") }.ifBlank { item.optString("text", "") },
                                     audience = aud,
                                     targetSchoolId = targetSid,
                                     createdAt = dateStr,
