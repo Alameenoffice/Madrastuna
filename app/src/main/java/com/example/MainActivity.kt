@@ -2953,7 +2953,7 @@ fun AuthenticatedMainPlatform(
     }
 
     // Principal's Urgent School Alert Modal Dialog (launched from Side Drawer)
-    if (showUrgentAlertModal && currentUser?.role == UserRole.ADMIN) && com.example.ui.components.isDeveloperServiceLockedNow("urgent_alerts")) {
+    if (showUrgentAlertModal && currentUser?.role == UserRole.ADMIN && com.example.ui.components.isDeveloperServiceLockedNow("urgent_alerts")) {
         androidx.compose.ui.window.Dialog(onDismissRequest = { viewModel.closeUrgentSchoolAlertModal() }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
             com.example.ui.components.DeveloperServiceLockedScreen("بث تنبيه عاجل", onBack = { viewModel.closeUrgentSchoolAlertModal() })
         }
@@ -2967,7 +2967,7 @@ fun AuthenticatedMainPlatform(
     }
 
     // Principal's Weekly & Official Holidays Management Modal Dialog
-    if (showHolidaysModal && currentUser?.role == UserRole.ADMIN) && com.example.ui.components.isDeveloperServiceLockedNow("official_holidays")) {
+    if (showHolidaysModal && currentUser?.role == UserRole.ADMIN && com.example.ui.components.isDeveloperServiceLockedNow("official_holidays")) {
         androidx.compose.ui.window.Dialog(onDismissRequest = { viewModel.closeHolidaysManagementModal() }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
             com.example.ui.components.DeveloperServiceLockedScreen("إدارة العطل الرسمية", onBack = { viewModel.closeHolidaysManagementModal() })
         }
@@ -3169,7 +3169,7 @@ fun AuthenticatedMainPlatform(
         )
     }
 
-    if (showCanteenPosDialogFromDrawer && canManageCanteen) && com.example.ui.components.isDeveloperServiceLockedNow("canteen_wallet")) {
+    if (showCanteenPosDialogFromDrawer && canManageCanteen && com.example.ui.components.isDeveloperServiceLockedNow("canteen_wallet")) {
         androidx.compose.ui.window.Dialog(onDismissRequest = { showCanteenPosDialogFromDrawer = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
             com.example.ui.components.DeveloperServiceLockedScreen("محفظة وحانوت المدرسة", onBack = { showCanteenPosDialogFromDrawer = false })
         }
@@ -3206,7 +3206,11 @@ fun AuthenticatedMainPlatform(
         )
     }
 
-    if (showStudentWalletDialogFromDrawer) {
+    if (showStudentWalletDialogFromDrawer && com.example.ui.components.isDeveloperServiceLockedNow("canteen_wallet")) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { showStudentWalletDialogFromDrawer = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            com.example.ui.components.DeveloperServiceLockedScreen("محفظتي والحانوت", onBack = { showStudentWalletDialogFromDrawer = false })
+        }
+    } else if (showStudentWalletDialogFromDrawer) {
         val walletTargetStudent = if (currentUser?.role == UserRole.PARENT) {
             selectedParentChild
         } else {
