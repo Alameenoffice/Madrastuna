@@ -154,6 +154,10 @@ fun SmartWelcomeHubScreen(
     onOpenNotifications: () -> Unit,
     onTogglePinAsDefault: (Boolean) -> Unit,
     onGoToClassicHome: () -> Unit,
+    onOpenQuranOasis: () -> Unit = {},
+    onOpenMathOasis: () -> Unit = {},
+    onOpenEnglishOasis: () -> Unit = {},
+    oasesConfig: com.example.model.SchoolOasesConfig = com.example.model.SchoolOasesConfig(),
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -530,47 +534,7 @@ fun SmartWelcomeHubScreen(
             .background(colorScheme.background)
             .testTag("smart_welcome_hub_screen")
     ) {
-        // Soft platform-native luminous atmospheric tints (bright & clean in Light mode, adaptive in Dark mode)
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        colorScheme.primary.copy(alpha = 0.08f),
-                        Color.Transparent
-                    ),
-                    center = Offset(w * 0.50f, h * 0.44f),
-                    radius = w * 0.78f
-                ),
-                radius = w * 0.78f,
-                center = Offset(w * 0.50f, h * 0.44f)
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        GoldAccent.copy(alpha = 0.07f),
-                        Color.Transparent
-                    ),
-                    center = Offset(w * 0.14f, h * 0.16f),
-                    radius = w * 0.50f
-                ),
-                radius = w * 0.50f,
-                center = Offset(w * 0.14f, h * 0.16f)
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        InfoBlue.copy(alpha = 0.06f),
-                        Color.Transparent
-                    ),
-                    center = Offset(w * 0.88f, h * 0.76f),
-                    radius = w * 0.48f
-                ),
-                radius = w * 0.48f,
-                center = Offset(w * 0.88f, h * 0.76f)
-            )
-        }
+        SmartHubEnhancedAtmosphereCanvas(modifier = Modifier.fillMaxSize())
 
         Box(
             modifier = Modifier
@@ -818,73 +782,61 @@ fun SmartWelcomeHubScreen(
                         .padding(bottom = 12.dp, top = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    SmartHubFourOasesBar(oasesConfig = oasesConfig, onOpenQuran = onOpenQuranOasis, onOpenReading = onOpenReadingOasis, onOpenMath = onOpenMathOasis, onOpenEnglish = onOpenEnglishOasis)
                     InteractiveSelectedBubbleDock(
                         node = selectedNode,
                         onEnterNow = selectedNode.onOpen
                     )
 
-                    // Lightweight Control Row: Pin Switch + "الانتقال إلى الرئيسية"
+                    // Responsive Control Row: Pin Switch + Crisp Single-Line Classic Home Pill
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(50))
                                 .clickable { onTogglePinAsDefault(!isSmartHubPinned) }
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
                                 .testTag("welcome_hub_pin_default_card"),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Switch(
                                 checked = isSmartHubPinned,
                                 onCheckedChange = onTogglePinAsDefault,
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = colorScheme.primary
-                                ),
-                                modifier = Modifier
-                                    .graphicsLayer {
-                                        scaleX = 0.84f
-                                        scaleY = 0.84f
-                                    }
-                                    .testTag("welcome_hub_pin_default_switch")
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = colorScheme.primary),
+                                modifier = Modifier.graphicsLayer { scaleX = 0.78f; scaleY = 0.78f }.testTag("welcome_hub_pin_default_switch")
                             )
                             Text(
-                                text = "تثبيت كواجهة رئيسية",
-                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                                text = "تثبيت كرئيسية",
+                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
                                 fontWeight = FontWeight.Bold,
-                                color = colorScheme.onSurface
+                                color = colorScheme.onSurface,
+                                maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis
                             )
                         }
-
                         Surface(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
+                            modifier = Modifier.clip(RoundedCornerShape(50))
                                 .clickable(onClick = onGoToClassicHome)
                                 .testTag("welcome_hub_go_classic_home_button"),
                             shape = RoundedCornerShape(50),
-                            color = colorScheme.primaryContainer.copy(alpha = 0.55f)
+                            color = colorScheme.primaryContainer.copy(alpha = 0.65f),
+                            border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.25f))
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Text(
                                     text = "الانتقال إلى الرئيسية",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = colorScheme.onPrimaryContainer
+                                    color = colorScheme.onPrimaryContainer,
+                                    maxLines = 1, softWrap = false
                                 )
-                                HubChevronLeftVectorCanvas(
-                                    tint = colorScheme.primary,
-                                    modifier = Modifier.size(13.dp)
-                                )
+                                HubChevronLeftVectorCanvas(tint = colorScheme.primary, modifier = Modifier.size(12.dp))
                             }
                         }
                     }

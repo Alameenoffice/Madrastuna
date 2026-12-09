@@ -172,11 +172,14 @@ fun LiveAudioBroadcastHubScreen(
     val students by viewModel.students.collectAsState()
     val allRooms by LiveAudioBroadcastCloudStore.rooms.collectAsState()
     val isSyncing by LiveAudioBroadcastCloudStore.isSyncing.collectAsState()
+    val quotaConfig by LiveAudioQuotaStore.quotaConfig.collectAsState()
+    var showQuotaDialog by remember { mutableStateOf(false) }
 
     val cleanSchoolId = schoolConfig.schoolId.ifBlank { "default_school" }
     LaunchedEffect(cleanSchoolId) {
         LiveAudioBroadcastCloudStore.startObservingSchool(context, cleanSchoolId)
         LiveAudioBroadcastCloudStore.fetchZegoConfig(context)
+        LiveAudioQuotaStore.fetchQuota(context, cleanSchoolId)
     }
 
     val linkedStudent = remember(currentUser, students) {
@@ -247,6 +250,7 @@ fun LiveAudioBroadcastHubScreen(
         }
 
         // 2) Principal / Authorized Supervisor Launch Action Bar + Quick Archive Button
+        item(key = "teacher_daily_quota_banner") { TeacherDailyQuotaBannerCard(quotaConfig, allRooms, currentUser) { showQuotaDialog = true } }
         item(key = "launch_broadcast_action") {
             Row(
                 modifier = Modifier
@@ -259,7 +263,7 @@ fun LiveAudioBroadcastHubScreen(
                     SpringBroadcastButton(
                         text = "بدء بث صوتي جديد",
                         icon = Icons.Filled.Podcasts,
-                        onClick = { showCreateSheet = true },
+                        onClick = { val r = LiveAudioQuotaStore.remainingSecondsForTeacher(quotaConfig, allRooms, currentUser); if (r != null && r <= 0L) viewModel.showToastAlert("انتهى رصيد البث اليومي المسموح لك (${quotaConfig.allowedMinutesForTeacher(currentUser?.id.orEmpty())} دقيقة)", isSuccess = false) else showCreateSheet = true },
                         height = 48.dp,
                         cornerRadius = 15.dp,
                         modifier = Modifier.weight(1f),
@@ -549,6 +553,7 @@ fun LiveAudioBroadcastHubScreen(
         )
     }
 
+    if (showQuotaDialog && currentUser?.role == UserRole.ADMIN) { TeacherBroadcastQuotaSettingsDialog(cleanSchoolId, accounts, allRooms, quotaConfig, { showQuotaDialog = false }) { m, ok -> viewModel.showToastAlert(m, isSuccess = ok); if (ok) showQuotaDialog = false } }
     if (showCreateSheet && currentUser != null) {
         CreateLiveBroadcastModalSheet(
             schoolConfig = schoolConfig,
@@ -1524,6 +1529,30 @@ fun LiveAudioBroadcastRoomScreen(
     // Fetch latest Zego config & request RECORD_AUDIO for Host / Authorized Speaker (never blocks Listeners!)
     LaunchedEffect(Unit) {
         LiveAudioBroadcastCloudStore.fetchZegoConfig(context)
+    }
+    val roomQuotaCfg by LiveAudioQuotaStore.quotaConfig.collectAsState()
+    LaunchedEffect(cleanSchoolId) { LiveAudioQuotaStore.fetchQuota(context, cleanSchoolId) }
+    var warned5m by remember(liveRoom.id) { mutableStateOf(false) }
+    var warned1m by remember(liveRoom.id) { mutableStateOf(false) }
+    var autoEnded by remember(liveRoom.id) { mutableStateOf(false) }
+    LaunchedEffect(liveRoom.id, liveRoom.isLive, roomQuotaCfg, currentUser?.id) {
+        val u = currentUser ?: return@LaunchedEffect
+        if (!liveRoom.isLive || u.role != UserRole.TEACHER || liveRoom.hostId != u.id || !roomQuotaCfg.enabled) return@LaunchedEffect
+        var tick = 0
+        while (liveRoom.isLive && !autoEnded) {
+            if (tick > 0 && tick % 30 == 0) LiveAudioQuotaStore.fetchQuota(context, cleanSchoolId)
+            val rem = LiveAudioQuotaStore.remainingSecondsForTeacher(LiveAudioQuotaStore.quotaConfig.value, LiveAudioBroadcastCloudStore.rooms.value, u) ?: break
+            if (rem in 61L..300L && !warned5m) { warned5m = true; viewModel.showToastAlert("تنبيه: متبقي أقل من 5 دقائق من وقت البث اليومي", isSuccess = false) }
+            if (rem in 1L..60L && !warned1m) { warned1m = true; viewModel.showToastAlert("تنبيه: متبقي أقل من دقيقة — سينتهي البث تلقائياً", isSuccess = false) }
+            if (rem <= 0L) {
+                autoEnded = true
+                viewModel.showToastAlert("انتهى الوقت اليومي المسموح لك — تم إنهاء البث الصوتي تلقائياً", isSuccess = false)
+                LiveAudioBroadcastCloudStore.endLiveRoom(context, cleanSchoolId, liveRoom.id)
+                leaveRoomCleanly()
+                break
+            }
+            tick++; delay(1000L)
+        }
     }
 
     LaunchedEffect(canSpeakNow, hasAudioPermission) {

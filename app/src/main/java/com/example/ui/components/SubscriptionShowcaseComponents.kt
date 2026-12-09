@@ -56,15 +56,17 @@ fun LuxurySubscriptionBanner(isTrial: Boolean, isGrace: Boolean, isExpired: Bool
                 Box(Modifier.size(38.dp).clip(CircleShape).background(accent.copy(0.18f)).border(1.dp, accent.copy(0.55f), CircleShape), contentAlignment = Alignment.Center) {
                     Icon(if (urgent) Icons.Filled.WarningAmber else Icons.Filled.CardMembership, null, tint = accent, modifier = Modifier.size(20.dp))
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Box(Modifier.size(7.dp).clip(CircleShape).background(accent.copy(pulse)))
-                        Text(title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
-                        Surface(shape = RoundedCornerShape(50), color = accent.copy(0.22f), border = BorderStroke(0.8.dp, accent.copy(0.55f))) {
-                            Text(badge, Modifier.padding(horizontal = 7.dp, vertical = 1.dp), color = if (urgent) Color.White else Color(0xFFFEF3C7), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        }
+                        Text(title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
-                    Text(sub, color = Color.White.copy(0.86f), fontSize = 11.sp, maxLines = 2)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Surface(shape = RoundedCornerShape(50), color = accent.copy(0.22f), border = BorderStroke(0.8.dp, accent.copy(0.55f))) {
+                            Text(badge, Modifier.padding(horizontal = 8.dp, vertical = 2.dp), color = if (urgent) Color.White else Color(0xFFFEF3C7), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                        }
+                        Text(if (expiryDate.isNotBlank()) "حتى $expiryDate • للترقية" else "كل المزايا متاحة الآن", color = Color.White.copy(0.86f), fontSize = 10.5.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
                 }
                 Box(Modifier.size(26.dp).clip(CircleShape).background(Color.White.copy(0.14f)).clickable { onDismiss() }, contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.Close, "إغلاق", tint = Color.White, modifier = Modifier.size(14.dp))
