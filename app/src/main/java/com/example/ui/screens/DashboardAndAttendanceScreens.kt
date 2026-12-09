@@ -1767,6 +1767,10 @@ fun DashboardScreen(
                 }
             }
         }
+    
+        item(key = "home_whats_new_edge_banner") {
+            com.example.ui.components.HomeWhatsNewShowcaseSection()
+        }
     }
 
     if (showCanteenPosDialog) {

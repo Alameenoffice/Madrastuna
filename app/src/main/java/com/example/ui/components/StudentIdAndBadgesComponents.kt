@@ -1934,7 +1934,7 @@ fun AdminSubscriptionAndBroadcastBanner(
         }
 
         if (showExpiryWarning) {
-            com.example.ui.components.AdminSmartRenewalBanner(daysRemaining = daysRemaining, expiryDate = schoolConfig.subscriptionExpiryDate, onDismiss = { isExpiryWarningDismissed = true })
+            com.example.ui.components.AdminSmartRenewalBanner(daysRemaining = daysRemaining.toInt(), expiryDate = schoolConfig.subscriptionExpiryDate, onDismiss = { isExpiryWarningDismissed = true })
         }
     }
 }
