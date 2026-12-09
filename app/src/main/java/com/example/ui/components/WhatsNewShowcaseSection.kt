@@ -88,20 +88,36 @@ private fun FestiveBuntingStrip(modifier: Modifier) {
 
 @Composable
 private fun FeatureVectorBadge(item: PlatformFeatureSlide, isDark: Boolean) {
-    val inf = rememberInfiniteTransition(label = "wnFloat")
-    val dy by inf.animateFloat(-3f, 3f, infiniteRepeatable(tween(1500, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "dy")
-    Box(Modifier.size(width = 96.dp, height = 86.dp), contentAlignment = Alignment.Center) {
+    val inf = rememberInfiniteTransition(label = "bezierLux")
+    val wave by inf.animateFloat(0f, 6.28318f, infiniteRepeatable(tween(4200, easing = LinearEasing)), label = "w")
+    val sheen by inf.animateFloat(-0.6f, 1.6f, infiniteRepeatable(tween(3000, easing = FastOutSlowInEasing)), label = "s")
+    val spin by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(14000, easing = LinearEasing)), label = "r")
+    Box(Modifier.size(width = 98.dp, height = 88.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val cx = size.width / 2f; val cy = size.height / 2f
-            drawCircle(item.accent.copy(if (isDark) 0.18f else 0.10f), size.minDimension * 0.46f, Offset(cx, cy))
-            drawRect(Color(0xFFD97706).copy(0.75f), Offset(cx - 4.dp.toPx(), cy + 16.dp.toPx()), Size(8.dp.toPx(), 20.dp.toPx()))
-            drawRoundRect(item.accent, Offset(cx - 34.dp.toPx(), cy - 26.dp.toPx()), Size(68.dp.toPx(), 46.dp.toPx()), CornerRadius(10.dp.toPx()))
-            drawRoundRect(Color.White.copy(0.28f), Offset(cx - 30.dp.toPx(), cy - 22.dp.toPx()), Size(60.dp.toPx(), 38.dp.toPx()), CornerRadius(7.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx()))
-            drawCircle(Color(0xFFF59E0B), 3.dp.toPx(), Offset(12.dp.toPx(), 14.dp.toPx()))
-            drawCircle(Color(0xFF34D399), 2.5.dp.toPx(), Offset(size.width - 10.dp.toPx(), size.height - 14.dp.toPx()))
+            val w = size.width; val h = size.height; val cx = w / 2f; val cy = h / 2f
+            val dy1 = kotlin.math.sin(wave) * 10.dp.toPx()
+            val dy2 = kotlin.math.cos(wave) * 10.dp.toPx()
+            val p1 = Path().apply {
+                moveTo(0f, cy + dy1 * 0.4f)
+                cubicTo(w * 0.30f, cy - 22.dp.toPx() + dy1, w * 0.70f, cy + 22.dp.toPx() + dy2, w, cy - dy2 * 0.4f)
+            }
+            val p2 = Path().apply {
+                moveTo(0f, cy - dy2 * 0.5f)
+                cubicTo(w * 0.35f, cy + 20.dp.toPx() - dy1, w * 0.65f, cy - 20.dp.toPx() - dy2, w, cy + dy1 * 0.5f)
+            }
+            drawPath(p1, item.accent.copy(if (isDark) 0.42f else 0.28f), style = androidx.compose.ui.graphics.drawscope.Stroke(2.2.dp.toPx(), cap = StrokeCap.Round))
+            drawPath(p2, Color(0xFFF59E0B).copy(if (isDark) 0.38f else 0.26f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx(), cap = StrokeCap.Round))
+            val r = 33.dp.toPx()
+            drawArc(Brush.sweepGradient(listOf(Color.Transparent, item.accent, Color(0xFFFBBF24), Color.Transparent)), spin, 145f, false, Offset(cx - r, cy - r), Size(r * 2, r * 2), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+            drawArc(Brush.sweepGradient(listOf(Color.Transparent, item.accent.copy(0.45f), Color.Transparent)), spin + 180f, 95f, false, Offset(cx - r, cy - r), Size(r * 2, r * 2), style = androidx.compose.ui.graphics.drawscope.Stroke(1.4.dp.toPx(), cap = StrokeCap.Round))
+            drawCircle(Brush.radialGradient(listOf(item.accent.copy(if (isDark) 0.32f else 0.16f), Color.Transparent), Offset(cx, cy), r), r, Offset(cx, cy))
         }
-        Box(Modifier.offset(y = (-3 + dy).dp).size(32.dp).clip(CircleShape).background(Color(0xFFFBBF24)), contentAlignment = Alignment.Center) {
-            Icon(item.icon, null, tint = Color(0xFF0F172A), modifier = Modifier.size(18.dp))
+        Box(Modifier.size(54.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(Brush.linearGradient(listOf(item.accent, Color(0xFF0F3D5E)))).border(1.2.dp, Color(0xFFFBBF24).copy(0.65f), androidx.compose.foundation.shape.RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                val sx = size.width * sheen
+                drawLine(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(0.32f), Color.Transparent)), Offset(sx - 18.dp.toPx(), 0f), Offset(sx + 10.dp.toPx(), size.height), 14.dp.toPx())
+            }
+            Icon(item.icon, null, tint = Color.White, modifier = Modifier.size(26.dp))
         }
     }
 }

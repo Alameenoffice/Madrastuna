@@ -108,7 +108,7 @@ fun DrawerProMembershipCard(expiryDate: String, isDarkMode: Boolean, schoolName:
                 }
                 if (isAdmin) Icon(Icons.Filled.ChevronLeft, "تفاصيل الاشتراك", tint = Color(0xFFFBBF24), modifier = Modifier.size(20.dp))
             }
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(0.22f)).padding(horizontal = 10.dp, vertical = 5.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            if (isAdmin) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(0.22f)).padding(horizontal = 10.dp, vertical = 5.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(if (exp.isNotBlank()) "سارية حتى $exp" else "كافة المزايا مفعّلة", color = Color(0xFFFEF3C7), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 if (isAdmin) Text("تفاصيل الباقة", color = Color(0xFF6EE7B7), fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
             }
