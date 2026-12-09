@@ -121,80 +121,102 @@ fun DrawerProMembershipCard(expiryDate: String, isDarkMode: Boolean, schoolName:
 fun SchoolProSubscriptionDialog(gov: DeveloperGovernanceState, expiryDate: String, schoolName: String, isDarkMode: Boolean, onDismiss: () -> Unit) {
     val surfaceBg = if (isDarkMode) Color(0xFF0F172A) else Color.White
     val cardBg = if (isDarkMode) Color(0xFF1E293B) else Color(0xFFF8FAFC)
+    val divCol = if (isDarkMode) Color.White.copy(0.08f) else Color(0xFFE2E8F0)
     val titleCol = if (isDarkMode) Color.White else Color(0xFF0F172A)
     val subCol = if (isDarkMode) Color(0xFFCBD5E1) else Color(0xFF475569)
     val exp = gov.subscriptionExpiryDate.ifBlank { expiryDate }.ifBlank { "عضوية دائمة" }
     val tier = gov.accountTier.trim().uppercase()
     val tierLabel = when (tier) { "LIFETIME", "PERMANENT", "UNLIMITED" -> "مدرستي برو • دائم"; "ENTERPRISE", "GOLD", "PREMIUM" -> "مدرستي برو • ذهبي"; "TRIAL" -> "الباقة التجريبية الذكية"; else -> "مدرستي برو • PRO" }
     val services = listOf(
-        "إدارة الكادر التدريسي والطلبة وأولياء الأمور" to !gov.isServiceLocked("ACCOUNTS"),
-        "الحضور والغياب وموجز الدوام اليومي" to !gov.isServiceLocked("ATTENDANCE"),
-        "الجداول الدراسية والواجبات والامتحانات والنتائج" to !gov.isServiceLocked("EXAMS"),
-        "السجل الأكاديمي والترحيل السنوي وتقارير النجاح" to !gov.isServiceLocked("REPORTS"),
-        "المزامنة السحابية الفورية والتنبيهات المؤسسية" to !gov.isServiceLocked("CLOUD_SYNC"),
-        "النقل المدرسي والهويات الرقمية والمقصف الذكي" to !gov.isServiceLocked("CANTEEN")
+        "موجز الدوام اليومي والرادار الحي" to !gov.isServiceLocked("live_operations_radar"),
+        "الحضور والغياب والاحتساب التلقائي" to !gov.isServiceLocked("attendance_core"),
+        "حضور الكوادر والبصمة الإلكترونية" to !gov.isServiceLocked("staff_attendance"),
+        "الجدول الدراسي والواجبات المنزلية" to !gov.isServiceLocked("schedules_homework"),
+        "الامتحانات والدرجات وبطاقات التقييم" to !gov.isServiceLocked("exams_grades_cards"),
+        "إصدار النتائج والشهادات المدرسية" to !gov.isServiceLocked("results_issuance"),
+        "السجل الأكاديمي والإحصائي والترحيل السنوي" to !gov.isServiceLocked("student_comprehensive_archive"),
+        "المناهج الدراسية والمكتبة والاختبارات" to !gov.isServiceLocked("study_materials_quizzes"),
+        "النقل والخطوط المدرسية والتنبيهات" to !gov.isServiceLocked("bus_tracking"),
+        "إدارة الأقساط الدراسية والمالية" to !gov.isServiceLocked("tuition_fees"),
+        "البلاغات والتواصل والتقارير اليومية" to !gov.isServiceLocked("daily_behavior_reports"),
+        "لوحة الشرف والأوسمة التحفيزية" to !gov.isServiceLocked("honor_roll"),
+        "تقييم الكادر التدريسي والأداء" to !gov.isServiceLocked("teacher_evaluation"),
+        "نشاطات الطلبة ومعرض الإبداعات" to !gov.isServiceLocked("activities_events_gallery"),
+        "الفعاليات والأخبار المدرسية" to !gov.isServiceLocked("events_news"),
+        "البث الصوتي المباشر والإذاعة المدرسية" to !gov.isServiceLocked("live_audio_broadcast"),
+        "الهويات الرقمية ورمز QR والمقصف الذكي" to !gov.isServiceLocked("canteen_wallet"),
+        "إدارة الحسابات والمزامنة السحابية الفورية" to !gov.isServiceLocked("cloud_sync")
     )
+    val enabledCount = services.count { it.second }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = surfaceBg), border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(0.45f))) {
-                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                    Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF065F46), Color(0xFF064E3B), Color(0xFF0F3D5E)))).padding(16.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Box(Modifier.size(46.dp).clip(CircleShape).background(Color(0xFFF59E0B).copy(0.22f)).border(1.2.dp, Color(0xFFFBBF24), CircleShape), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Filled.WorkspacePremium, null, tint = Color(0xFFFBBF24), modifier = Modifier.size(26.dp))
+            Card(Modifier.fillMaxWidth().heightIn(max = 650.dp).padding(horizontal = 16.dp, vertical = 20.dp), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = surfaceBg), border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(0.42f))) {
+                Column(Modifier.fillMaxWidth()) {
+                    Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF065F46), Color(0xFF064E3B), Color(0xFF0F3D5E)))).padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFFF59E0B).copy(0.20f)).border(1.2.dp, Color(0xFFFBBF24), CircleShape), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Filled.WorkspacePremium, null, tint = Color(0xFFFBBF24), modifier = Modifier.size(23.dp))
                             }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(tierLabel, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 15.5.sp)
-                                    Icon(Icons.Filled.Verified, null, tint = Color(0xFF34D399), modifier = Modifier.size(16.dp))
+                                    Text(tierLabel, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, maxLines = 1)
+                                    Icon(Icons.Filled.Verified, null, tint = Color(0xFF34D399), modifier = Modifier.size(15.dp))
                                 }
-                                Text(schoolName.ifBlank { "المدرسة المعتمدة" } + " • اشتراك نشط", color = Color(0xFFD1FAE5), fontSize = 12.sp)
+                                Text(schoolName.ifBlank { "المدرسة المعتمدة" } + " • اشتراك نشط", color = Color(0xFFD1FAE5), fontSize = 11.5.sp)
                             }
-                            Box(Modifier.size(30.dp).clip(CircleShape).background(Color.White.copy(0.16f)).clickable { onDismiss() }, contentAlignment = Alignment.Center) {
-                                Icon(Icons.Filled.Close, "إغلاق", tint = Color.White, modifier = Modifier.size(16.dp))
+                            Box(Modifier.size(30.dp).clip(CircleShape).background(Color.White.copy(0.15f)).clickable { onDismiss() }, contentAlignment = Alignment.Center) {
+                                Icon(Icons.Filled.Close, "إغلاق", tint = Color.White, modifier = Modifier.size(15.dp))
                             }
                         }
                     }
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("تاريخ الانتهاء" to exp, "المدة المتبقية" to (gov.daysRemaining?.let { "${it.coerceAtLeast(0)} يوم" } ?: "فعّال"), "سعة الطلبة" to "${gov.maxStudentsLimit} طالب").forEach { (k, v) ->
-                                Surface(Modifier.weight(1f), shape = RoundedCornerShape(14.dp), color = cardBg, border = BorderStroke(1.dp, Color(0xFF059669).copy(0.18f))) {
-                                    Column(Modifier.padding(vertical = 10.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text(k, fontSize = 10.sp, color = subCol)
-                                        Text(v, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = titleCol)
+                                Surface(Modifier.weight(1f), shape = RoundedCornerShape(14.dp), color = cardBg, border = BorderStroke(1.dp, Color(0xFF059669).copy(0.16f))) {
+                                    Column(Modifier.padding(vertical = 9.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(k, fontSize = 10.sp, color = subCol, maxLines = 1)
+                                        Text(v, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = titleCol, maxLines = 1)
                                     }
                                 }
                             }
                         }
-                        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Brush.horizontalGradient(if (isDarkMode) listOf(Color(0xFF064E3B), Color(0xFF132A38)) else listOf(Color(0xFFECFDF5), Color(0xFFF0F9FF)))).border(1.2.dp, Color(0xFFF59E0B).copy(0.6f), RoundedCornerShape(16.dp)).padding(12.dp)) {
-                            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF059669).copy(0.16f)), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Filled.Fingerprint, null, tint = Color(0xFF059669), modifier = Modifier.size(22.dp))
-                                }
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text("تطبيق بوابة مدرستي الذكية", fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, color = titleCol)
-                                        Surface(shape = RoundedCornerShape(50), color = Color(0xFFF59E0B)) {
-                                            Text("مشمول في PRO", Modifier.padding(horizontal = 7.dp, vertical = 1.dp), color = Color(0xFF0F172A), fontSize = 9.5.sp, fontWeight = FontWeight.ExtraBold)
-                                        }
+                        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Brush.horizontalGradient(if (isDarkMode) listOf(Color(0xFF064E3B), Color(0xFF132A38)) else listOf(Color(0xFFECFDF5), Color(0xFFF0F9FF)))).border(1.dp, Color(0xFF059669).copy(0.32f), RoundedCornerShape(16.dp)).padding(12.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF059669).copy(0.15f)), contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Filled.Fingerprint, null, tint = Color(0xFF059669), modifier = Modifier.size(20.dp))
                                     }
-                                    Text("نظام مستقل لبوابة المدرسة يسجّل الحضور والانصراف ببصمة الوجه وبصمة الإصبع وقارئ USB مع ربط سحابي فوري بسجل الدوام اليومي للمدرسة.", fontSize = 11.5.sp, lineHeight = 17.sp, color = subCol)
+                                    Text("تطبيق بوابة مدرستي الذكية", Modifier.weight(1f), fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = titleCol, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    Surface(shape = RoundedCornerShape(50), color = Color(0xFFF59E0B).copy(if (isDarkMode) 0.22f else 0.16f), border = BorderStroke(0.8.dp, Color(0xFFD97706).copy(0.45f))) {
+                                        Text("مشمول في PRO", Modifier.padding(horizontal = 8.dp, vertical = 2.dp), color = if (isDarkMode) Color(0xFFFDE68A) else Color(0xFF92400E), fontSize = 9.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                                    }
                                 }
+                                Text("نظام مستقل لبوابة المدرسة يسجّل الحضور والانصراف ببصمة الوجه وبصمة الإصبع وقارئ USB مع ربط سحابي فوري بسجل الدوام اليومي للمدرسة.", fontSize = 11.5.sp, lineHeight = 17.sp, color = subCol)
                             }
                         }
-                        Text("الخدمات والمزايا المشمولة في اشتراكك", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = titleCol)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("الخدمات والمزايا المشمولة", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = titleCol)
+                            Surface(shape = RoundedCornerShape(50), color = Color(0xFF059669).copy(if (isDarkMode) 0.22f else 0.12f)) {
+                                Text("$enabledCount / ${services.size} مفعّلة", Modifier.padding(horizontal = 9.dp, vertical = 2.dp), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (isDarkMode) Color(0xFF6EE7B7) else Color(0xFF047857), maxLines = 1, softWrap = false)
+                            }
+                        }
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             services.forEach { (name, enabled) ->
-                                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = cardBg) {
-                                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Icon(if (enabled) Icons.Filled.CheckCircle else Icons.Filled.Lock, null, tint = if (enabled) Color(0xFF059669) else Color(0xFF94A3B8), modifier = Modifier.size(18.dp))
-                                        Text(name, Modifier.weight(1f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = titleCol)
-                                        Text(if (enabled) "مفعّلة" else "مقيّدة", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (enabled) Color(0xFF059669) else Color(0xFF94A3B8))
+                                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = cardBg, border = BorderStroke(0.8.dp, divCol)) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                        Box(Modifier.size(8.dp).clip(CircleShape).background(if (enabled) Color(0xFF10B981) else Color(0xFF94A3B8)))
+                                        Text(name, Modifier.weight(1f), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = titleCol, maxLines = 2)
+                                        Surface(shape = RoundedCornerShape(50), color = if (enabled) Color(0xFF10B981).copy(if (isDarkMode) 0.20f else 0.12f) else Color(0xFF94A3B8).copy(0.16f)) {
+                                            Text(if (enabled) "مفعّلة" else "مقيّدة", Modifier.padding(horizontal = 8.dp, vertical = 2.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (enabled) (if (isDarkMode) Color(0xFF6EE7B7) else Color(0xFF047857)) else Color(0xFF64748B), maxLines = 1, softWrap = false)
+                                        }
                                     }
                                 }
                             }
                         }
-                        Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669))) {
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(divCol))
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().height(44.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669))) {
                             Text("إغلاق", color = Color.White, fontWeight = FontWeight.Bold)
                         }
                     }
