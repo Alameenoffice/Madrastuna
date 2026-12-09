@@ -148,21 +148,7 @@ fun DrawerAppVersionFooterBadge(isDarkMode: Boolean, onCloseDrawer: () -> Unit) 
 
 @Composable
 fun DeveloperTrialAndGraceBanner() {
-    val gov by DeveloperPortalBridge.state.collectAsState()
-    val tier = gov.accountTier.uppercase()
-    if (tier == "TRIAL" || tier == "GRACE") {
-        val isGrace = tier == "GRACE"
-        val bg = if (isGrace) Color(0xFFFFF3E0) else Color(0xFFFFF8E1)
-        val fg = if (isGrace) Color(0xFFE65100) else Color(0xFF8D6E00)
-        val daysText = when {
-            isGrace -> "انتهت مدة الاشتراك • فترة سماح (متبقي ${(gov.graceDays + (gov.daysRemaining ?: 0)).coerceAtLeast(0)} أيام)"
-            gov.daysRemaining != null -> "باقة تجريبية • متبقي ${gov.daysRemaining!!.coerceAtLeast(0)} يوم"
-            else -> "باقة تجريبية مفعّلة للمدرسة"
-        }
-        Surface(color = bg, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-            Text(daysText, color = fg, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
-        }
-    }
+    LuxuryTrialAndGraceBanner()
 }
 
 @Composable

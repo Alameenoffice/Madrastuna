@@ -1934,63 +1934,7 @@ fun AdminSubscriptionAndBroadcastBanner(
         }
 
         if (showExpiryWarning) {
-            val isExpired = daysRemaining <= 0
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                shape = RoundedCornerShape(14.dp),
-                color = if (isExpired) DangerRed.copy(alpha = 0.12f) else DeepEmerald.copy(alpha = 0.10f),
-                border = BorderStroke(1.dp, if (isExpired) DangerRed else DeepEmerald.copy(alpha = 0.45f))
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.WarningAmber,
-                        contentDescription = null,
-                        tint = if (isExpired) DangerRed else DeepEmerald,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isExpired) {
-                                "انتهى اشتراك المدرسة (${schoolConfig.subscriptionExpiryDate}) — يرجى التواصل مع الدعم الفني للمنصة للتجديد"
-                            } else {
-                                "تنبيه تجديد الاشتراك: متبقي ($daysRemaining) يوم على انتهاء اشتراك المدرسة (${schoolConfig.subscriptionExpiryDate})"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = DeepForestGreen,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                        Text(
-                            text = "لتجديد رخصة المدرسة يرجى التواصل مع الدعم الفني للمنصة",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextMutedGreen
-                        )
-                    }
-                    Surface(
-                        shape = CircleShape,
-                        color = DeepForestGreen.copy(alpha = 0.08f),
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clickable { isExpiryWarningDismissed = true }
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = "إغلاق التنبيه",
-                                tint = DeepForestGreen,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-            }
+            com.example.ui.components.AdminSmartRenewalBanner(daysRemaining = daysRemaining, expiryDate = schoolConfig.subscriptionExpiryDate, onDismiss = { isExpiryWarningDismissed = true })
         }
     }
 }

@@ -1849,6 +1849,9 @@ fun AuthenticatedMainPlatform(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 // المجموعة الأولى: الأقسام التعليمية
+                                item(key = "drawer_pro_membership_badge") {
+                                    com.example.ui.components.DrawerProMembershipCard(expiryDate = schoolConfig.subscriptionExpiryDate, isDarkMode = isDarkMode)
+                                }
                                 item(key = "drawer_group_academic") {
                                     LuxuryDrawerGroupCard(
                                         groupTitle = "الأقسام التعليمية",
