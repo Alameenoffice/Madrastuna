@@ -22,7 +22,7 @@ import kotlinx.coroutines.delay
 private data class PlatformFeatureSlide(val tag: String, val title: String, val desc: String, val icon: ImageVector, val accent: Color)
 
 private val platformFeatureSlides = listOf(
-    PlatformFeatureSlide("ميزة جديدة", "البوابة الذكية بالوجه والإصبع", "تسجيل حضور وانصراف يومي فوري عبر تطبيق «بوابة مدرستي» مع ربط سحابي لحظي.", Icons.Filled.AutoAwesome, Color(0xFF059669)),
+    PlatformFeatureSlide("ميزة جديدة", "البوابة الذكية بالوجه والإصبع", "تسجيل حضور وانصراف يومي فوري عبر تطبيق «بوابة مدرستي» مع ربط سحابي لحظي.", Icons.Filled.Fingerprint, Color(0xFF059669)),
     PlatformFeatureSlide("مزامنة فورية", "تحديث سحابي لحظي للمدرسة", "مزامنة مباشرة لحسابات الكادر والطلبة والدرجات والتنبيهات بين جميع الأجهزة.", Icons.Filled.CloudDone, Color(0xFF0284C7)),
     PlatformFeatureSlide("عضوية PRO", "هوية مدرستي برو الاحترافية", "شارة التوثيق الرسمية في القائمة الجانبية وتنبيهات ذكية أنيقة لحالة الاشتراك.", Icons.Filled.WorkspacePremium, Color(0xFFD97706)),
     PlatformFeatureSlide("إدارة ذكية", "موجز الدوام والترحيل السنوي", "ضبط مرن لأوقات الدوام والانصراف مع تقارير متابعة يومية وترحيل سنوي سلس.", Icons.Filled.EventAvailable, Color(0xFF0F766E))
