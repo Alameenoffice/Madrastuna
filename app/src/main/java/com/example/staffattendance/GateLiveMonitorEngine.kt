@@ -91,7 +91,7 @@ object GateLiveMonitorEngine {
     }
 
     private fun extractTimeFromNote(note: String): String {
-        val m = Regex("(\d{1,2}:\d{2})").find(note)
+        val m = Regex("(\\d{1,2}:\\d{2})").find(note)
         return m?.groupValues?.getOrNull(1).orEmpty()
     }
 
@@ -291,7 +291,7 @@ object GateLiveMonitorEngine {
                     att.status == AttendanceStatus.ABSENT -> GatePersonStatus.ABSENT
                     else -> GatePersonStatus.PENDING
                 }
-                val times = Regex("(\d{1,2}:\d{2})").findAll(att.note).map { it.value }.toList()
+                val times = Regex("(\\d{1,2}:\\d{2})").findAll(att.note).map { it.value }.toList()
                 val inT = times.getOrNull(0).orEmpty()
                 val outT = if (hasOut) times.getOrNull(1).orEmpty() else ""
                 rows.add(
