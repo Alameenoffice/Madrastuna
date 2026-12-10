@@ -37,7 +37,9 @@ data class ServiceGateStatus(
 data class DeveloperGovernanceState(
     val schoolId: String = "",
     val schoolName: String = "",
-    val accountTier: String = "OFFICIAL",
+    val accountTier: String = "TRIAL",
+    val isOfficiallyActivated: Boolean = false,
+    val isRegistrySynced: Boolean = false,
     val subscriptionExpiryDate: String = "",
     val daysRemaining: Int? = null,
     val graceDays: Int = 0,
@@ -85,7 +87,9 @@ object DeveloperPortalBridge {
     val state: StateFlow<DeveloperGovernanceState> = _state.asStateFlow()
 
     fun serviceKeyForSection(sectionName: String): String? = when (sectionName) {
-        "LIVE_OPERATIONS_RADAR", "GATE_LIVE_MONITOR" -> "live_operations_radar"
+        "LIVE_OPERATIONS_RADAR" -> "live_operations_radar"
+        "GATE_LIVE_MONITOR" -> "gate_live_monitor"
+        "CLASSROOM_LIVE_VIDEO" -> "classroom_live_video"
         "ATTENDANCE" -> "attendance_core"
         "STAFF_SELF_ATTENDANCE", "STAFF_ATTENDANCE_ADMIN" -> "staff_attendance"
         "SCHEDULE_HOMEWORK" -> "schedules_homework"
@@ -154,18 +158,22 @@ object DeveloperPortalBridge {
             if (schoolObj != null) {
                 val expiry = schoolObj.optString("subscriptionExpiryDate", "")
                 val daysLeft = daysUntilIso(expiry)
-                val rawTier = schoolObj.optString("accountTier", "OFFICIAL").uppercase()
+                val officiallyActivated = schoolObj.optBoolean("isSchoolOfficiallyActivated", false)
+                val rawTier = schoolObj.optString("accountTier", "").trim().uppercase().ifBlank { if (officiallyActivated) "OFFICIAL" else "TRIAL" }
                 val grace = schoolObj.optInt("graceDays", 0)
                 val effectiveTier = when {
                     schoolObj.optBoolean("isSuspended", false) || !schoolObj.optBoolean("isActive", true) -> "SUSPENDED"
                     rawTier == "FREE" -> "FREE"
                     daysLeft != null && daysLeft < 0 -> if (grace > 0 && (-daysLeft) <= grace) "GRACE" else "EXPIRED"
+                    !officiallyActivated && rawTier == "OFFICIAL" -> "TRIAL"
                     else -> rawTier
                 }
                 current = current.copy(
                     schoolId = cleanSid,
                     schoolName = schoolObj.optString("schoolName", current.schoolName).ifBlank { current.schoolName },
                     accountTier = effectiveTier,
+                    isOfficiallyActivated = officiallyActivated,
+                    isRegistrySynced = true,
                     subscriptionExpiryDate = expiry,
                     daysRemaining = daysLeft,
                     graceDays = grace,

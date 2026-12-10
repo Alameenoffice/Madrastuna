@@ -1862,7 +1862,7 @@ fun AuthenticatedMainPlatform(
                             ) {
                                 // المجموعة الأولى: الأقسام التعليمية
                                 item(key = "drawer_pro_membership_badge") {
-                                    com.example.ui.components.DrawerProMembershipCard(expiryDate = schoolConfig.subscriptionExpiryDate, isDarkMode = isDarkMode, schoolName = schoolConfig.schoolName, isAdmin = currentUser?.role == com.example.model.UserRole.ADMIN)
+                                    com.example.ui.components.DrawerProMembershipCard(expiryDate = schoolConfig.subscriptionExpiryDate, isDarkMode = isDarkMode, schoolName = schoolConfig.schoolName, isAdmin = currentUser?.role == com.example.model.UserRole.ADMIN, isOfficiallyActivated = schoolConfig.isSchoolOfficiallyActivated)
                                 }
                                 item(key = "drawer_group_academic") {
                                     LuxuryDrawerGroupCard(

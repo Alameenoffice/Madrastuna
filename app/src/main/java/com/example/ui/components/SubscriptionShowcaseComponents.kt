@@ -82,11 +82,39 @@ fun LuxurySubscriptionBanner(isTrial: Boolean, isGrace: Boolean, isExpired: Bool
 }
 
 @Composable
-fun DrawerProMembershipCard(expiryDate: String, isDarkMode: Boolean, schoolName: String = "", isAdmin: Boolean = false) {
+fun DrawerProMembershipCard(expiryDate: String, isDarkMode: Boolean, schoolName: String = "", isAdmin: Boolean = false, isOfficiallyActivated: Boolean = false) {
     val gov by DeveloperPortalBridge.state.collectAsState()
     var showDetails by remember { mutableStateOf(false) }
     val tier = gov.accountTier.trim().uppercase()
-    if (tier in setOf("TRIAL", "GRACE", "TEMP", "TEMPORARY", "DEMO")) return
+    val officialTiers = setOf("OFFICIAL", "PRO", "LIFETIME", "PERMANENT", "UNLIMITED", "ENTERPRISE", "GOLD", "PREMIUM")
+    val trialTiers = setOf("TRIAL", "GRACE", "GRACE_PERIOD", "TEMP", "TEMPORARY", "DEMO")
+    val isConfirmedPro = when {
+        tier in trialTiers || tier in setOf("FREE", "SUSPENDED", "EXPIRED") -> false
+        gov.isRegistrySynced -> gov.isOfficiallyActivated && tier in officialTiers
+        else -> isOfficiallyActivated
+    }
+    if (!isConfirmedPro) {
+        if (tier in setOf("FREE", "SUSPENDED", "EXPIRED") || !isAdmin) return
+        val exp = gov.subscriptionExpiryDate.ifBlank { expiryDate }.trim()
+        val trialGrad = if (isDarkMode) listOf(Color(0xFF1E293B), Color(0xFF0F172A)) else listOf(Color(0xFF334155), Color(0xFF1E293B))
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Brush.linearGradient(trialGrad)).border(1.dp, Color(0xFF94A3B8).copy(0.45f), RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF38BDF8).copy(0.16f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.HourglassTop, null, tint = Color(0xFF7DD3FC), modifier = Modifier.size(20.dp))
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("الباقة التجريبية", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                        Surface(shape = RoundedCornerShape(50), color = Color(0xFF38BDF8).copy(0.24f)) {
+                            Text("تجريبي", Modifier.padding(horizontal = 7.dp, vertical = 1.dp), color = Color(0xFFE0F2FE), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Text(if (exp.isNotBlank()) "فترة تجربة مؤقتة • تنتهي في $exp" else "حساب تجريبي غير مفعّل بباقة برو", color = Color(0xFFCBD5E1), fontSize = 11.sp)
+                }
+            }
+        }
+        return
+    }
     val inf = rememberInfiniteTransition(label = "proGlow")
     val glow by inf.animateFloat(0.45f, 1f, infiniteRepeatable(tween(1500, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "g")
     val tierTag = when (tier) { "LIFETIME", "PERMANENT", "UNLIMITED" -> "دائم"; "ENTERPRISE", "GOLD", "PREMIUM" -> "ذهبي"; else -> "PRO" }
@@ -143,6 +171,9 @@ fun SchoolProSubscriptionDialog(gov: DeveloperGovernanceState, expiryDate: Strin
         "البلاغات والتواصل والتقارير اليومية" to !gov.isServiceLocked("daily_behavior_reports"),
         "لوحة الشرف والأوسمة التحفيزية" to !gov.isServiceLocked("honor_roll"),
         "تقييم الكادر التدريسي والأداء" to !gov.isServiceLocked("teacher_evaluation"),
+        "رصد البوابة الحية المباشر" to !gov.isServiceLocked("gate_live_monitor"),
+        "بث الفصل المرئي المباشر" to !gov.isServiceLocked("classroom_live_video"),
+        "تخصيص وترتيب الشاشة الرئيسية" to !gov.isServiceLocked("home_layout_customizer"),
         "نشاطات الطلبة ومعرض الإبداعات" to !gov.isServiceLocked("activities_events_gallery"),
         "الفعاليات والأخبار المدرسية" to !gov.isServiceLocked("events_news"),
         "البث الصوتي المباشر والإذاعة المدرسية" to !gov.isServiceLocked("live_audio_broadcast"),
