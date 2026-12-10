@@ -85,7 +85,7 @@ object DeveloperPortalBridge {
     val state: StateFlow<DeveloperGovernanceState> = _state.asStateFlow()
 
     fun serviceKeyForSection(sectionName: String): String? = when (sectionName) {
-        "LIVE_OPERATIONS_RADAR" -> "live_operations_radar"
+        "LIVE_OPERATIONS_RADAR", "GATE_LIVE_MONITOR" -> "live_operations_radar"
         "ATTENDANCE" -> "attendance_core"
         "STAFF_SELF_ATTENDANCE", "STAFF_ATTENDANCE_ADMIN" -> "staff_attendance"
         "SCHEDULE_HOMEWORK" -> "schedules_homework"

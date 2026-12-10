@@ -1328,6 +1328,7 @@ fun AuthenticatedMainPlatform(
                 add(AppSection.STAFF_SELF_ATTENDANCE to Icons.Filled.Fingerprint)
             }
             if (currentUser?.role == UserRole.ADMIN) {
+                add(AppSection.GATE_LIVE_MONITOR to Icons.Filled.Visibility)
                 add(AppSection.STAFF_ATTENDANCE_ADMIN to Icons.Filled.Fingerprint)
             }
             add(AppSection.ATTENDANCE to Icons.Filled.HowToReg)
@@ -1653,7 +1654,8 @@ fun AuthenticatedMainPlatform(
                             add(AppSection.STAFF_SELF_ATTENDANCE to Icons.Filled.Fingerprint)
                         }
                         if (currentUser?.role == UserRole.ADMIN) {
-                            add(AppSection.STAFF_ATTENDANCE_ADMIN to Icons.Filled.Fingerprint)
+                            add(AppSection.GATE_LIVE_MONITOR to Icons.Filled.Visibility)
+                add(AppSection.STAFF_ATTENDANCE_ADMIN to Icons.Filled.Fingerprint)
                         }
                         add(AppSection.ATTENDANCE to Icons.Filled.HowToReg)
                         val canSeeTransportDrawer = when (currentUser?.role) {
@@ -1873,6 +1875,8 @@ fun AuthenticatedMainPlatform(
                                                 subtitle = when (section) {
                                                     AppSection.LIVE_OPERATIONS_RADAR ->
                                                         "إحصائية اليوم لحضور الطلبة وحركة بوابة المدرسة"
+                                                    AppSection.GATE_LIVE_MONITOR ->
+                                                        "رصد لحظي لدخول وانصراف الطلبة والكادر من بوابة مدرستي"
                                                     AppSection.STUDENT_COMPREHENSIVE_ARCHIVE ->
                                                         "تقارير الأداء، المواظبة، والنتائج الشهرية والسنوية"
                                                     AppSection.CURRICULUM_BOOKS ->
@@ -2887,6 +2891,7 @@ fun AuthenticatedMainPlatform(
                                 }
                             )
                             AppSection.LIVE_OPERATIONS_RADAR -> LiveOperationsRadarScreen(viewModel = viewModel)
+                            AppSection.GATE_LIVE_MONITOR -> com.example.staffattendance.GateLiveMonitorScreen(viewModel = viewModel)
                             AppSection.STAFF_SELF_ATTENDANCE -> com.example.staffattendance.StaffSelfAttendanceScreen(viewModel = viewModel)
                             AppSection.STAFF_ATTENDANCE_ADMIN -> com.example.staffattendance.StaffAttendanceAdminScreen(viewModel = viewModel)
                             AppSection.ATTENDANCE -> DailyAttendanceScreen(viewModel = viewModel)

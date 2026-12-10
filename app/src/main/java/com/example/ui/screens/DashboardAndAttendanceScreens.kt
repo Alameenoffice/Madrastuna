@@ -1550,6 +1550,7 @@ fun DashboardScreen(
                         add(Triple(AppSection.STAFF_SELF_ATTENDANCE, Icons.Filled.Fingerprint, "البصمة الإلكترونية الذكية عبر النطاق الجغرافي وطلبات الإجازات"))
                     }
                     if (isAdmin) {
+                        add(Triple(AppSection.GATE_LIVE_MONITOR, Icons.Filled.FactCheck, "رصد لحظي مباشر لدخول وانصراف الطلبة والكادر من بوابة مدرستي"))
                         add(Triple(AppSection.STAFF_ATTENDANCE_ADMIN, Icons.Filled.Fingerprint, "حضور وبصمة الكوادر التدريسية والنطاق الجغرافي والإجازات"))
                         add(Triple(AppSection.TEACHING_STAFF, Icons.Filled.Groups, "سجل الكادر التدريسي المدمج ومؤشرات الإشراف"))
                         add(Triple(AppSection.STUDENTS_DIRECTORY, Icons.Filled.People, "سجل وأسماء الطلاب حسب الصف والشعبة والنقل الفوري"))

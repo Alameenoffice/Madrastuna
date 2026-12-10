@@ -268,6 +268,7 @@ enum class NotificationType(private val rawArabicLabel: String) {
 enum class AppSection(private val rawArabicTitle: String) {
     DASHBOARD("الرئيسية"),
     LIVE_OPERATIONS_RADAR("موجز الدوام اليومي"),
+    GATE_LIVE_MONITOR("رصد البوابة الحية"),
     ATTENDANCE("الحضور والغياب"),
     STAFF_SELF_ATTENDANCE("البصمة والحضور"),
     STAFF_ATTENDANCE_ADMIN("حضور الكوادر"),
