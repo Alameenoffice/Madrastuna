@@ -399,19 +399,22 @@ fun CalmAcousticEmptyStateCard(
     val isDark = isSystemInDarkTheme()
     val calmBreath = 0.95f
 
-    Card(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .testTag("live_audio_empty_state_card"),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isDark) colorScheme.surfaceVariant.copy(alpha = 0.42f) else colorScheme.surface
-        ),
-        border = BorderStroke(
-            1.dp,
-            colorScheme.primary.copy(alpha = if (isDark) 0.30f else 0.16f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            .testTag("live_audio_empty_state_card")
+            .clip(RoundedCornerShape(24.dp))
+            .background(
+                Brush.verticalGradient(
+                    if (isDark) listOf(Color(0xFF0B1F2E), Color(0xFF0A2B2A))
+                    else listOf(Color(0xFFF4FBF8), Color(0xFFEAF7F2))
+                )
+            )
+            .border(
+                1.dp,
+                colorScheme.primary.copy(alpha = if (isDark) 0.32f else 0.22f),
+                RoundedCornerShape(24.dp)
+            )
     ) {
         Column(
             modifier = Modifier

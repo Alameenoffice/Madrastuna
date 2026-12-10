@@ -51,11 +51,11 @@ fun ClassroomLiveHubScreen(viewModel: SchoolViewModel) {
     val user = currentUser
     if (activeBroadcast != null && user != null) {
         val (sess, rtmp) = activeBroadcast!!
-        ClassroomBroadcasterScreen(schoolId, sess, rtmp, user.fullName) { activeBroadcast = null }
+        ClassroomBroadcasterScreen(schoolId, sess, rtmp, user.fullName, currentUser = user, onShowAlert = { msg, ok -> viewModel.showToastAlert(msg, isSuccess = ok) }) { activeBroadcast = null }
         return
     }
     if (viewingSession != null && user != null) {
-        ClassroomViewerScreen(schoolId, viewingSession!!, user) { viewingSession = null }
+        ClassroomViewerScreen(schoolId, viewingSession!!, user, onShowAlert = { msg, ok -> viewModel.showToastAlert(msg, isSuccess = ok) }) { viewingSession = null }
         return
     }
 
@@ -109,7 +109,7 @@ fun ClassroomLiveHubScreen(viewModel: SchoolViewModel) {
                     Button(
                         onClick = {
                             if (!serviceReady) {
-                                Toast.makeText(context, "خدمة البث غير مفعّلة حالياً من الإدارة التقنية المركزية.", Toast.LENGTH_LONG).show()
+                                viewModel.showToastAlert("خدمة البث غير مفعّلة حالياً من الإدارة التقنية المركزية.", isSuccess = false)
                             } else showStartDialog = true
                         },
                         enabled = !isStarting,
@@ -197,7 +197,7 @@ fun ClassroomLiveHubScreen(viewModel: SchoolViewModel) {
                     val res = ClassroomLiveStore.startClassroomBroadcast(schoolId, user, subject, gradeClass, sectionName)
                     isStarting = false
                     res.onSuccess { activeBroadcast = it }
-                        .onFailure { Toast.makeText(context, it.message ?: "تعذر بدء البث حالياً", Toast.LENGTH_LONG).show() }
+                        .onFailure { viewModel.showToastAlert(it.message ?: "تعذر بدء البث حالياً", isSuccess = false) }
                 }
             }
         )
@@ -212,7 +212,7 @@ fun ClassroomLiveHubScreen(viewModel: SchoolViewModel) {
                 showTeacherPermsDialog = false
                 scope.launch {
                     val ok = ClassroomLiveStore.saveConfig(schoolId, updated)
-                    Toast.makeText(context, if (ok) "تم حفظ الصلاحيات والأوقات" else "تعذر الحفظ، تحقق من الإنترنت", Toast.LENGTH_SHORT).show()
+                    viewModel.showToastAlert(if (ok) "تم حفظ صلاحيات ومدد الدروس بنجاح" else "تعذر الحفظ، تحقق من الإنترنت", isSuccess = ok)
                 }
             }
         )

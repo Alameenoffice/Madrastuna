@@ -38,6 +38,8 @@ fun ClassroomBroadcasterScreen(
     session: ClassroomLiveSession,
     rtmpUrl: String,
     teacherName: String,
+    currentUser: com.example.model.UserAccount? = null,
+    onShowAlert: (String, Boolean) -> Unit = { _, _ -> },
     onFinished: () -> Unit
 ) {
     val context = LocalContext.current
@@ -99,11 +101,7 @@ fun ClassroomBroadcasterScreen(
             elapsedSec++
             if (maxDurationSec > 0L && elapsedSec >= maxDurationSec && !autoEnded) {
                 autoEnded = true
-                android.widget.Toast.makeText(
-                    autoEndCtx,
-                    "انتهت مدة الدرس المحددة (${liveSession.maxDurationMinutes} دقيقة) — تم إغلاق البث تلقائياً",
-                    android.widget.Toast.LENGTH_LONG
-                ).show()
+                onShowAlert("انتهت مدة الدرس المحددة (${liveSession.maxDurationMinutes} دقيقة) — تم إغلاق البث تلقائياً", false)
                 stopAndFinish(true)
                 break
             }
@@ -201,20 +199,33 @@ fun ClassroomBroadcasterScreen(
                     Text("${liveSession.subject} • ${liveSession.gradeClass} (${liveSession.sectionName})", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
                 }
             }
-            Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { runCatching { rtmpCamera?.switchCamera(); isFlashOn = false } }, modifier = Modifier.size(50.dp).background(Color(0x99000000), CircleShape)) {
-                    Icon(Icons.Default.Cameraswitch, "قلب الكاميرا", tint = Color.White)
-                }
-                IconButton(onClick = { rtmpCamera?.let { if (isMuted) it.enableAudio() else it.disableAudio(); isMuted = !isMuted } }, modifier = Modifier.size(50.dp).background(if (isMuted) Color(0xFFD32F2F) else Color(0x99000000), CircleShape)) {
-                    Icon(if (isMuted) Icons.Default.MicOff else Icons.Default.Mic, "الميكروفون", tint = Color.White)
-                }
-                IconButton(onClick = { runCatching { rtmpCamera?.let { if (isFlashOn) it.disableLantern() else it.enableLantern(); isFlashOn = !isFlashOn } } }, modifier = Modifier.size(50.dp).background(Color(0x99000000), CircleShape)) {
-                    Icon(if (isFlashOn) Icons.Default.FlashOn else Icons.Default.FlashOff, "الفلاش", tint = Color.White)
-                }
-                Button(onClick = { showEndConfirm = true }, enabled = !isEnding, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F)), shape = RoundedCornerShape(24.dp)) {
-                    Icon(Icons.Default.CallEnd, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (isEnding) "جارٍ الإغلاق..." else "إنهاء البث", color = Color.White, fontWeight = FontWeight.Bold)
+            Column(
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                LiveBroadcastCommentsOverlay(
+                    schoolId = schoolId,
+                    streamKey = "video_${liveSession.id}",
+                    currentUser = currentUser,
+                    isVideoOverlay = true,
+                    onAlert = onShowAlert
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { runCatching { rtmpCamera?.switchCamera(); isFlashOn = false } }, modifier = Modifier.size(50.dp).background(Color(0x99000000), CircleShape)) {
+                        Icon(Icons.Default.Cameraswitch, "قلب الكاميرا", tint = Color.White)
+                    }
+                    IconButton(onClick = { rtmpCamera?.let { if (isMuted) it.enableAudio() else it.disableAudio(); isMuted = !isMuted } }, modifier = Modifier.size(50.dp).background(if (isMuted) Color(0xFFD32F2F) else Color(0x99000000), CircleShape)) {
+                        Icon(if (isMuted) Icons.Default.MicOff else Icons.Default.Mic, "الميكروفون", tint = Color.White)
+                    }
+                    IconButton(onClick = { runCatching { rtmpCamera?.let { if (isFlashOn) it.disableLantern() else it.enableLantern(); isFlashOn = !isFlashOn } } }, modifier = Modifier.size(50.dp).background(Color(0x99000000), CircleShape)) {
+                        Icon(if (isFlashOn) Icons.Default.FlashOn else Icons.Default.FlashOff, "الفلاش", tint = Color.White)
+                    }
+                    Button(onClick = { showEndConfirm = true }, enabled = !isEnding, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F)), shape = RoundedCornerShape(24.dp)) {
+                        Icon(Icons.Default.CallEnd, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (isEnding) "جارٍ الإغلاق..." else "إنهاء البث", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }

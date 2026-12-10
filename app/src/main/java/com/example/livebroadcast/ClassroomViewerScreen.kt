@@ -38,6 +38,7 @@ fun ClassroomViewerScreen(
     schoolId: String,
     session: ClassroomLiveSession,
     currentUser: UserAccount,
+    onShowAlert: (String, Boolean) -> Unit = { _, _ -> },
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
@@ -149,21 +150,34 @@ fun ClassroomViewerScreen(
                 }
             }
 
-            Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                IconButton(onClick = {
-                    isPlaying = !isPlaying
-                    webViewRef?.evaluateJavascript("appSetPlaying($isPlaying);", null)
-                }, modifier = Modifier.size(48.dp).background(Color(0x99000000), CircleShape)) {
-                    Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, "تشغيل/إيقاف", tint = Color.White)
-                }
-                IconButton(onClick = {
-                    isMuted = !isMuted
-                    webViewRef?.evaluateJavascript("appSetMuted($isMuted);", null)
-                }, modifier = Modifier.size(48.dp).background(Color(0x99000000), CircleShape)) {
-                    Icon(if (isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, "الصوت", tint = Color.White)
-                }
-                IconButton(onClick = { reloadNonce++ }, modifier = Modifier.size(48.dp).background(Color(0x99000000), CircleShape)) {
-                    Icon(Icons.Default.Refresh, "تحديث", tint = Color.White)
+            Column(
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                LiveBroadcastCommentsOverlay(
+                    schoolId = schoolId,
+                    streamKey = "video_${liveSession.id}",
+                    currentUser = currentUser,
+                    isVideoOverlay = true,
+                    onAlert = onShowAlert
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    IconButton(onClick = {
+                        isPlaying = !isPlaying
+                        webViewRef?.evaluateJavascript("appSetPlaying($isPlaying);", null)
+                    }, modifier = Modifier.size(48.dp).background(Color(0x99000000), CircleShape)) {
+                        Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, "تشغيل/إيقاف", tint = Color.White)
+                    }
+                    IconButton(onClick = {
+                        isMuted = !isMuted
+                        webViewRef?.evaluateJavascript("appSetMuted($isMuted);", null)
+                    }, modifier = Modifier.size(48.dp).background(Color(0x99000000), CircleShape)) {
+                        Icon(if (isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, "الصوت", tint = Color.White)
+                    }
+                    IconButton(onClick = { reloadNonce++ }, modifier = Modifier.size(48.dp).background(Color(0x99000000), CircleShape)) {
+                        Icon(Icons.Default.Refresh, "تحديث", tint = Color.White)
+                    }
                 }
             }
         }

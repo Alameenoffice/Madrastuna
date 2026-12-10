@@ -1,4 +1,5 @@
 package com.example.livebroadcast
+import androidx.compose.foundation.layout.imePadding
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -1943,7 +1944,16 @@ fun LiveAudioBroadcastRoomScreen(
             },
             bottomBar = {
                 if (removalReasonDialog == null) {
-                    CleanModernStudioDock(
+                    Column(modifier = Modifier.fillMaxWidth().imePadding()) {
+                        LiveBroadcastCommentsOverlay(
+                            schoolId = cleanSchoolId,
+                            streamKey = "audio_${liveRoom.id}",
+                            currentUser = currentUser,
+                            isVideoOverlay = false,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            onAlert = { msg, ok -> viewModel.showToastAlert(msg, isSuccess = ok) }
+                        )
+                        CleanModernStudioDock(
                         canSpeakNow = canSpeakNow,
                         isPrincipalOrCreator = isPrincipalOrCreator,
                         isMutedByAdmin = isMutedByAdmin,
@@ -2002,7 +2012,8 @@ fun LiveAudioBroadcastRoomScreen(
                             if (isPrincipalOrCreator) showEndBroadcastConfirm = true
                             else showLeaveBroadcastConfirm = true
                         }
-                    )
+                        )
+                    }
                 }
             }
         ) { innerPadding ->
