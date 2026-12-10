@@ -120,8 +120,14 @@ data class ClassroomYouTubeConfig(
     val restrictToAllowedTeachers: Boolean = false,
     val allowedTeacherIds: List<String> = emptyList(),
     val teacherSchedules: Map<String, TeacherBroadcastWindow> = emptyMap(),
+    val defaultLessonDurationMinutes: Int = 45,
+    val teacherLessonDurations: Map<String, Int> = emptyMap(),
     val updatedAt: Long = 0L
 ) {
+    fun effectiveDurationMinutesFor(user: UserAccount?): Int {
+        if (user == null) return defaultLessonDurationMinutes.coerceIn(0, 180)
+        return (teacherLessonDurations[user.id] ?: defaultLessonDurationMinutes).coerceIn(0, 180)
+    }
     val isConnected: Boolean
         get() = clientId.isNotBlank() && clientSecret.isNotBlank() && refreshToken.isNotBlank()
 
@@ -131,6 +137,10 @@ data class ClassroomYouTubeConfig(
         put("allowedTeacherIds", JSONArray(allowedTeacherIds))
         put("teacherSchedules", JSONObject().apply {
             teacherSchedules.forEach { (tid, w) -> put(tid, w.toJson()) }
+        })
+        put("defaultLessonDurationMinutes", defaultLessonDurationMinutes.coerceIn(0, 180))
+        put("teacherLessonDurations", JSONObject().apply {
+            teacherLessonDurations.forEach { (tid, mins) -> if (tid.isNotBlank()) put(tid, mins.coerceIn(0, 180)) }
         })
         put("updatedAt", updatedAt)
     }
@@ -152,6 +162,14 @@ data class ClassroomYouTubeConfig(
                     sched[k] = TeacherBroadcastWindow.fromJson(so.optJSONObject(k))
                 }
             }
+            val durs = LinkedHashMap<String, Int>()
+            o.optJSONObject("teacherLessonDurations")?.let { dm ->
+                val dk = dm.keys()
+                while (dk.hasNext()) {
+                    val k = dk.next()
+                    durs[k] = dm.optInt(k, 45).coerceIn(0, 180)
+                }
+            }
             return ClassroomYouTubeConfig(
                 isEnabled = o.optBoolean("isEnabled", true),
                 clientId = o.optString("clientId").trim(),
@@ -162,6 +180,8 @@ data class ClassroomYouTubeConfig(
                 restrictToAllowedTeachers = o.optBoolean("restrictToAllowedTeachers", false),
                 allowedTeacherIds = ids,
                 teacherSchedules = sched,
+                defaultLessonDurationMinutes = o.optInt("defaultLessonDurationMinutes", 45).coerceIn(0, 180),
+                teacherLessonDurations = durs,
                 updatedAt = o.optLong("updatedAt", 0L)
             )
         }
@@ -187,6 +207,7 @@ data class ClassroomLiveSession(
     val poolChannelId: String = "",
     val status: String = STATUS_LIVE,
     val startedAt: Long = System.currentTimeMillis(),
+    val maxDurationMinutes: Int = 0,
     val endedAt: Long = 0L,
     val endedBy: String = "",
     val viewers: Map<String, ClassroomLiveViewer> = emptyMap()
@@ -200,7 +221,7 @@ data class ClassroomLiveSession(
         put("gradeClass", gradeClass); put("sectionName", sectionName)
         put("youtubeBroadcastId", youtubeBroadcastId); put("youtubeStreamId", youtubeStreamId)
         put("poolChannelId", poolChannelId)
-        put("status", status); put("startedAt", startedAt)
+        put("status", status); put("startedAt", startedAt); put("maxDurationMinutes", maxDurationMinutes)
         put("endedAt", endedAt); put("endedBy", endedBy)
         put("viewers", JSONObject().apply {
             viewers.forEach { (uid, v) ->
@@ -239,6 +260,7 @@ data class ClassroomLiveSession(
                 poolChannelId = json.optString("poolChannelId").trim(),
                 status = json.optString("status", STATUS_ENDED).trim(),
                 startedAt = json.optLong("startedAt", 0L),
+                maxDurationMinutes = json.optInt("maxDurationMinutes", 0).coerceIn(0, 180),
                 endedAt = json.optLong("endedAt", 0L),
                 endedBy = json.optString("endedBy").trim(),
                 viewers = vMap
@@ -355,7 +377,7 @@ object ClassroomLiveStore {
                     id = sessionId, schoolId = sid, teacherId = teacher.id, teacherName = teacher.fullName,
                     subject = subject.trim(), gradeClass = gradeClass.trim(), sectionName = sectionName.trim(),
                     youtubeBroadcastId = bId, youtubeStreamId = sId, poolChannelId = ch.id,
-                    status = ClassroomLiveSession.STATUS_LIVE, startedAt = System.currentTimeMillis()
+                    status = ClassroomLiveSession.STATUS_LIVE, startedAt = System.currentTimeMillis(), maxDurationMinutes = cfg.effectiveDurationMinutesFor(teacher)
                 )
                 httpWrite("$base/$NODE_ROOT/$sid/sessions/$sessionId.json", "PUT", session.toJson().toString())
                 refreshNow(sid)
@@ -410,10 +432,7 @@ object ClassroomLiveStore {
         if (config.restrictToAllowedTeachers && !config.allowedTeacherIds.contains(user.id)) {
             return "البث محصور بالأساتذة المخوّلين من مدير المدرسة."
         }
-        val win = config.teacherSchedules[user.id]
-        if (win != null && win.isTimeRestricted && !isWithinWindow(win)) {
-            return "الوقت المسموح لك بالبث يومياً من ${win.startTime} إلى ${win.endTime}."
-        }
+
         return null
     }
 

@@ -90,8 +90,24 @@ fun ClassroomBroadcasterScreen(
         }
     }
 
-    LaunchedEffect(isConnected) {
-        while (isConnected) { delay(1000L); elapsedSec++ }
+    val maxDurationSec = (liveSession.maxDurationMinutes.coerceAtLeast(0)) * 60L
+    val autoEndCtx = androidx.compose.ui.platform.LocalContext.current
+    var autoEnded by remember { mutableStateOf(false) }
+    LaunchedEffect(isConnected, maxDurationSec) {
+        while (isConnected) {
+            delay(1000L)
+            elapsedSec++
+            if (maxDurationSec > 0L && elapsedSec >= maxDurationSec && !autoEnded) {
+                autoEnded = true
+                android.widget.Toast.makeText(
+                    autoEndCtx,
+                    "انتهت مدة الدرس المحددة (${liveSession.maxDurationMinutes} دقيقة) — تم إغلاق البث تلقائياً",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+                stopAndFinish(true)
+                break
+            }
+        }
     }
 
     DisposableEffect(Unit) {
@@ -157,9 +173,20 @@ fun ClassroomBroadcasterScreen(
             )
             Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Surface(color = if (isConnected) Color(0xFFD32F2F) else Color(0xCC334155), shape = RoundedCornerShape(20.dp)) {
-                        val timer = "%02d:%02d".format(elapsedSec / 60, elapsedSec % 60)
-                        Text(if (isConnected) "● مباشر $timer" else statusText, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                    val remainingSec = if (maxDurationSec > 0L) (maxDurationSec - elapsedSec).coerceAtLeast(0L) else -1L
+                    val isWarningTime = remainingSec in 1L..60L
+                    val badgeColor = when {
+                        !isConnected -> Color(0xCC334155)
+                        isWarningTime -> Color(0xFFD97706)
+                        else -> Color(0xFFD32F2F)
+                    }
+                    Surface(color = badgeColor, shape = RoundedCornerShape(20.dp)) {
+                        val timer = if (remainingSec >= 0L) {
+                            "متبقي %02d:%02d".format(remainingSec / 60, remainingSec % 60)
+                        } else {
+                            "%02d:%02d".format(elapsedSec / 60, elapsedSec % 60)
+                        }
+                        Text(if (isConnected) "● مباشر • $timer" else statusText, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
                     }
                     Surface(color = Color(0x99000000), shape = RoundedCornerShape(20.dp)) {
                         Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {

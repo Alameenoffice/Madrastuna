@@ -90,36 +90,16 @@ fun ClassroomLiveHubScreen(viewModel: SchoolViewModel) {
 
         if (isAdmin) {
             item {
-                Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("لوحة تحكم المدير", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                Text(
-                                    if (serviceReady) "حالة خدمة البث: جاهزة للعمل" else "بانتظار التفعيل من الإدارة التقنية",
-                                    fontSize = 12.sp,
-                                    color = if (serviceReady) Color(0xFF0F766E) else Color(0xFFB45309)
-                                )
-                            }
-                            Switch(
-                                checked = schoolLiveCfg.isEnabled,
-                                onCheckedChange = { enabled ->
-                                    scope.launch { ClassroomLiveStore.saveConfig(schoolId, schoolLiveCfg.copy(isEnabled = enabled)) }
-                                }
-                            )
-                        }
-                        val scheduledCount = schoolLiveCfg.teacherSchedules.values.count { it.isTimeRestricted }
-                        OutlinedButton(
-                            onClick = { showTeacherPermsDialog = true },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(Icons.Default.People, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("صلاحيات وأوقات الأساتذة (${if (schoolLiveCfg.restrictToAllowedTeachers) "${schoolLiveCfg.allowedTeacherIds.size} محدد" else "الكل"} • مجدول: $scheduledCount)")
-                        }
-                    }
-                }
+                ExecutiveLiveAdminCard(
+                    config = schoolLiveCfg,
+                    serviceReady = serviceReady,
+                    activeLiveCount = allSessions.count { it.isLive },
+                    totalTeachersCount = teachers.size,
+                    onToggleEnabled = { enabled ->
+                        scope.launch { ClassroomLiveStore.saveConfig(schoolId, schoolLiveCfg.copy(isEnabled = enabled)) }
+                    },
+                    onOpenControlPanel = { showTeacherPermsDialog = true }
+                )
             }
         }
 
@@ -224,7 +204,7 @@ fun ClassroomLiveHubScreen(viewModel: SchoolViewModel) {
     }
 
     if (showTeacherPermsDialog) {
-        TeacherPermissionsAndScheduleDialog(
+        ExecutivePermissionsAndDurationsDialog(
             config = schoolLiveCfg,
             teachers = teachers,
             onDismiss = { showTeacherPermsDialog = false },
@@ -353,111 +333,6 @@ private fun StartBroadcastPickerDialog(
                 enabled = selectedClass.isNotBlank() && selectedSection.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
             ) { Text("بدء البث الآن") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
-    )
-}
-
-@Composable
-private fun TeacherPermissionsAndScheduleDialog(
-    config: ClassroomYouTubeConfig,
-    teachers: List<UserAccount>,
-    onDismiss: () -> Unit,
-    onSave: (ClassroomYouTubeConfig) -> Unit
-) {
-    var restrict by remember { mutableStateOf(config.restrictToAllowedTeachers) }
-    var selectedIds by remember { mutableStateOf(config.allowedTeacherIds.toSet()) }
-    var schedules by remember { mutableStateOf(config.teacherSchedules) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("صلاحيات وأوقات الأساتذة", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("حصر البث بأساتذة محددين فقط", modifier = Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Switch(checked = restrict, onCheckedChange = { restrict = it })
-                }
-                HorizontalDivider()
-                if (teachers.isEmpty()) {
-                    Text("لا يوجد أساتذة مسجلون في المدرسة حالياً.", fontSize = 13.sp, color = Color(0xFF64748B))
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(teachers, key = { it.id }) { t ->
-                            val isAllowed = !restrict || selectedIds.contains(t.id)
-                            val win = schedules[t.id] ?: TeacherBroadcastWindow()
-                            Card(
-                                shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC))
-                            ) {
-                                Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        if (restrict) {
-                                            Checkbox(
-                                                checked = selectedIds.contains(t.id),
-                                                onCheckedChange = { chk ->
-                                                    selectedIds = if (chk) selectedIds + t.id else selectedIds - t.id
-                                                }
-                                            )
-                                        }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(t.fullName, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                            Text(
-                                                if (!isAllowed) "غير مخوّل بالبث"
-                                                else if (win.isTimeRestricted) "مقيّد يومياً: ${win.startTime} - ${win.endTime}"
-                                                else "الوقت مفتوح طوال اليوم",
-                                                fontSize = 11.sp,
-                                                color = if (!isAllowed) Color(0xFF94A3B8) else Color(0xFF0F766E)
-                                            )
-                                        }
-                                        if (isAllowed) {
-                                            TextButton(
-                                                onClick = {
-                                                    val next = win.copy(isTimeRestricted = !win.isTimeRestricted)
-                                                    schedules = schedules + (t.id to next)
-                                                }
-                                            ) { Text(if (win.isTimeRestricted) "فتح الوقت" else "تحديد وقت", fontSize = 12.sp) }
-                                        }
-                                    }
-                                    if (isAllowed && win.isTimeRestricted) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            OutlinedTextField(
-                                                value = win.startTime,
-                                                onValueChange = { v -> schedules = schedules + (t.id to win.copy(startTime = v)) },
-                                                label = { Text("من (HH:mm)", fontSize = 11.sp) },
-                                                singleLine = true,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            OutlinedTextField(
-                                                value = win.endTime,
-                                                onValueChange = { v -> schedules = schedules + (t.id to win.copy(endTime = v)) },
-                                                label = { Text("إلى (HH:mm)", fontSize = 11.sp) },
-                                                singleLine = true,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = {
-                onSave(config.copy(
-                    restrictToAllowedTeachers = restrict,
-                    allowedTeacherIds = selectedIds.toList(),
-                    teacherSchedules = schedules
-                ))
-            }) { Text("حفظ الإعدادات") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
     )
