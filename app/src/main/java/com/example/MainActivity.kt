@@ -1362,6 +1362,9 @@ fun AuthenticatedMainPlatform(
             }
             add(AppSection.REPORTS_CHAT to Icons.Filled.Forum)
             add(AppSection.LIVE_AUDIO_BROADCAST to Icons.Filled.Podcasts)
+            if (currentUser?.role != UserRole.STUDENT) {
+                add(AppSection.CLASSROOM_LIVE_VIDEO to Icons.Filled.Videocam)
+            }
             if (featureSettings.eventsGalleryEnabled) {
                 add(AppSection.EVENTS_NEWS to Icons.Filled.PhotoLibrary)
             }
@@ -1682,6 +1685,9 @@ fun AuthenticatedMainPlatform(
                         add(AppSection.TEACHER_EVALUATION to Icons.Filled.Star)
                         add(AppSection.REPORTS_CHAT to Icons.Filled.Forum)
                         add(AppSection.LIVE_AUDIO_BROADCAST to Icons.Filled.Podcasts)
+                        if (currentUser?.role != UserRole.STUDENT) {
+                            add(AppSection.CLASSROOM_LIVE_VIDEO to Icons.Filled.Videocam)
+                        }
                         if (featureSettings.eventsGalleryEnabled) {
                             add(AppSection.EVENTS_NEWS to Icons.Filled.PhotoLibrary)
                         }
@@ -2901,6 +2907,7 @@ fun AuthenticatedMainPlatform(
                                 viewModel = viewModel,
                                 onEnterRoom = { room -> enterLiveAudioRoomGuarded(room) }
                             )
+                            AppSection.CLASSROOM_LIVE_VIDEO -> com.example.livebroadcast.ClassroomLiveHubScreen(viewModel = viewModel)
                             AppSection.TEACHING_STAFF -> AdminAccountsScreen(viewModel = viewModel, initialForcedTab = 0)
                             AppSection.STUDENTS_DIRECTORY -> AdminAccountsScreen(viewModel = viewModel, initialForcedTab = 1)
                             AppSection.ADMIN_ACCOUNTS -> AdminAccountsScreen(viewModel = viewModel)

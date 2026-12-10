@@ -1567,6 +1567,7 @@ fun DashboardScreen(
                     }
                     add(Triple(AppSection.REPORTS_CHAT, Icons.Filled.Forum, if (isParentOrStudent) "بلاغات الطالب ومراسلة الإدارة" else "البلاغات الرسمية والمراسلة المباشرة"))
                     add(Triple(AppSection.LIVE_AUDIO_BROADCAST, Icons.Filled.Podcasts, "غرف البث الصوتي المباشر وجلسات الإدارة والكوادر"))
+                    add(Triple(AppSection.CLASSROOM_LIVE_VIDEO, Icons.Filled.Videocam, "بث الفصل المباشر (فيديو محمي لأولياء الأمور)"))
                     if (featureSettings.studentActivitiesEnabled) {
                         add(Triple(AppSection.STUDENT_ACTIVITIES, StudentActivitiesLinearVector, "مجتمع ونشاطات الطلبة والإبداعات العلمية"))
                     }

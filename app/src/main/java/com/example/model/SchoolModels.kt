@@ -285,6 +285,7 @@ enum class AppSection(private val rawArabicTitle: String) {
     REPORTS_CHAT("البلاغات والتواصل"),
     EVENTS_NEWS("الفعاليات والأخبار"),
     LIVE_AUDIO_BROADCAST("البث الصوتي المباشر"),
+    CLASSROOM_LIVE_VIDEO("بث الفصل المباشر"),
     TEACHING_STAFF("الكادر التدريسي"),
     STUDENTS_DIRECTORY("سجل وأسماء الطلاب"),
     ADMIN_ACCOUNTS("إدارة الحسابات"),
