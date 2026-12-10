@@ -426,8 +426,6 @@ private fun TeacherPermissionsDialog(
     )
 }
 
-private const val DEFAULT_YT_CLIENT_ID = ""
-private const val DEFAULT_YT_CLIENT_SECRET = ""
 
 @Composable
 private fun StartClassroomBroadcastDialog(
