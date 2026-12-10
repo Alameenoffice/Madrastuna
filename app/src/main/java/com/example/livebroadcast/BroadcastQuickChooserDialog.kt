@@ -109,12 +109,25 @@ private fun BroadcastOptionCard(
             ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(24.dp)) }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                    Surface(color = Color.White.copy(alpha = 0.22f), shape = RoundedCornerShape(50.dp)) {
-                        Text(badge, color = Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
-                    }
+                Surface(color = Color.White.copy(alpha = 0.22f), shape = RoundedCornerShape(50.dp)) {
+                    Text(
+                        text = badge,
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp)
+                    )
                 }
+                Text(
+                    text = title,
+                    color = Color.White,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
                 Text(subtitle, color = Color.White.copy(alpha = 0.88f), fontSize = 11.5.sp, lineHeight = 16.sp)
             }
             Icon(Icons.Default.ChevronLeft, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(22.dp))

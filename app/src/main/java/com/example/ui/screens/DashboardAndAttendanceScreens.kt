@@ -387,6 +387,7 @@ fun DashboardScreen(
                 }
 
 
+    Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -860,8 +861,6 @@ fun DashboardScreen(
                 }
             }
         }
-
-        if (isAdmin) item(key = "admin_home_layout_btn") { AdminHomeCustomizeButton { showHomeLayoutManager = true } }
 
         // Strict Privacy Isolation vs Admin/Teacher Stat Cards
         item {
@@ -1758,6 +1757,16 @@ fun DashboardScreen(
 }
                 "whats_new_banner" -> item(key = "hb_wn") { com.example.ui.components.HomeWhatsNewShowcaseSection() }
             }
+        }
+    }
+        if (isAdmin) {
+            AdminHomeCustomizeFab(
+                onClick = { showHomeLayoutManager = true },
+                modifier = Modifier
+                    .align(androidx.compose.ui.AbsoluteAlignment.BottomLeft)
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 78.dp)
+            )
         }
     }
 

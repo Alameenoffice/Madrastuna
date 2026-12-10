@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -396,26 +397,40 @@ internal data class HomeSectionGridEntry(
 )
 
 @Composable
-internal fun AdminHomeCustomizeButton(onClick: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-        horizontalArrangement = Arrangement.End,
-        verticalAlignment = Alignment.CenterVertically
+internal fun AdminHomeCustomizeFab(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            kotlinx.coroutines.delay(4200L)
+            expanded = false
+        }
+    }
+    Surface(
+        onClick = {
+            if (!expanded) expanded = true
+            else { expanded = false; onClick() }
+        },
+        shape = RoundedCornerShape(50.dp),
+        shadowElevation = 7.dp,
+        color = Color.Transparent,
+        modifier = modifier
+            .clip(RoundedCornerShape(50.dp))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF1E293B), Color(0xFF0F766E))))
+            .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(50.dp))
     ) {
-        Surface(
-            onClick = onClick,
-            shape = RoundedCornerShape(50.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-            shadowElevation = 1.dp,
-            modifier = Modifier.border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), RoundedCornerShape(50.dp))
+        Row(
+            modifier = Modifier.padding(horizontal = if (expanded) 14.dp else 12.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Icon(Icons.Filled.Tune, "تخصيص الرئيسية", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
-                Text("تخصيص الرئيسية", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Icon(Icons.Filled.Tune, "تخصيص الرئيسية", tint = Color.White, modifier = Modifier.size(20.dp))
+            AnimatedVisibility(visible = expanded) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.width(7.dp))
+                    Text("تخصيص الرئيسية", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                }
             }
         }
     }
