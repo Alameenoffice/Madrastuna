@@ -1560,6 +1560,10 @@ fun AuthenticatedMainPlatform(
                     viewModel.showToastAlert("واحة القراءة الذكية موقوفة حالياً في مدرستك", isSuccess = false)
                 }
             },
+            onOpenQuranOasis = { if (schoolConfig.oasesConfig.quranOasisEnabled) showQuranOasisOverlay = true else viewModel.showToastAlert("واحة القرآن موقوفة", isSuccess = false) },
+            onOpenMathOasis = { if (schoolConfig.oasesConfig.mathOasisEnabled) showMathOasisOverlay = true else viewModel.showToastAlert("واحة الرياضيات موقوفة", isSuccess = false) },
+            onOpenEnglishOasis = { if (schoolConfig.oasesConfig.englishOasisEnabled) showEnglishOasisOverlay = true else viewModel.showToastAlert("واحة الإنكليزية موقوفة", isSuccess = false) },
+            oasesConfig = schoolConfig.oasesConfig,
             onNavigateSection = { targetSection ->
                 viewModel.markWelcomeHubSeenAndNavigate {
                     viewModel.navigateToSection(targetSection)
