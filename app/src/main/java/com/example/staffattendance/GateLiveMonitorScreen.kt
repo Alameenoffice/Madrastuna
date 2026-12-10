@@ -101,7 +101,7 @@ fun GateLiveMonitorScreen(viewModel: SchoolViewModel) {
     val pageBg = if (isDark) Color(0xFF07131D) else Color(0xFFF3F7F6)
     val borderCol = if (isDark) Color.White.copy(alpha = 0.09f) else Color(0xFF0F766E).copy(alpha = 0.14f)
 
-    LazyColumn(Modifier.fillMaxSize().background(pageBg), contentPadding = PaddingValues(14.dp, 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(Modifier.fillMaxSize().background(pageBg), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { GateLiveHeaderCard(snapshot, liveClock) { scope.launch { syncNow(true) } } }
         item { GateArrivalBanner(liveBanner) { liveBanner = null } }
         item {
@@ -112,7 +112,7 @@ fun GateLiveMonitorScreen(viewModel: SchoolViewModel) {
                         color = if (sel) Color(0xFF0F766E) else cardBg,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f).border(1.dp, if (sel) Color(0xFF14B8A6) else borderCol, RoundedCornerShape(14.dp)).clickable { audience = tab }
-                    ) { Text(tab.label, color = if (sel) Color.White else MaterialTheme.colorScheme.onSurface, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(8.dp, 10.dp), maxLines = 1) }
+                    ) { Text(tab.label, color = if (sel) Color.White else MaterialTheme.colorScheme.onSurface, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp), maxLines = 1) }
                 }
             }
         }
@@ -129,7 +129,7 @@ fun GateLiveMonitorScreen(viewModel: SchoolViewModel) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(color = cardBg, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().border(1.dp, borderCol, RoundedCornerShape(14.dp))) {
-                    Row(Modifier.fillMaxWidth().padding(12.dp, 9.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("إجمالي من دخل اليوم: ${presentCnt + lateCnt + outCnt} من ${rows.size}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F766E))
                         if (isRefreshing) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                         else Text("تحديث تلقائي كل 3 ثوانٍ", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

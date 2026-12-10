@@ -43,7 +43,7 @@ internal fun GateLiveHeaderCard(snapshot: GateLiveSnapshot?, liveClock: String, 
                 }
             }
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.22f)).padding(12.dp, 8.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.22f)).padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -61,7 +61,7 @@ internal fun GateLiveHeaderCard(snapshot: GateLiveSnapshot?, liveClock: String, 
 internal fun GateArrivalBanner(bannerText: String?, onDismiss: () -> Unit) {
     AnimatedVisibility(visible = bannerText != null) {
         Surface(color = Color(0xFF065F46), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth().padding(12.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Verified, null, tint = Color(0xFF34D399), modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(bannerText.orEmpty(), color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -78,7 +78,7 @@ internal fun GateStatFilterChip(title: String, count: Int, accent: Color, select
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier.border(1.dp, if (selected) accent else accent.copy(alpha = 0.28f), RoundedCornerShape(14.dp)).clickable(onClick = onClick)
     ) {
-        Column(Modifier.padding(12.dp, 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(count.toString(), color = if (selected) Color.White else accent, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
             Text(title, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
@@ -106,7 +106,7 @@ internal fun GateLivePersonCard(person: GateLivePersonRow, cardBg: Color, border
         GatePersonStatus.PENDING -> Color(0xFF64748B).copy(alpha = 0.15f) to Color(0xFF475569)
     }
     Surface(color = cardBg, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, borderCol, RoundedCornerShape(16.dp))) {
-        Row(Modifier.fillMaxWidth().padding(12.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(CircleShape).background(if (person.isStudent) Color(0xFF0284C7).copy(alpha = 0.14f) else Color(0xFF0F766E).copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
                 Icon(if (person.isStudent) Icons.Default.School else Icons.Default.Badge, null, tint = if (person.isStudent) Color(0xFF0284C7) else Color(0xFF0F766E), modifier = Modifier.size(20.dp))
             }
@@ -124,7 +124,7 @@ internal fun GateLivePersonCard(person: GateLivePersonRow, cardBg: Color, border
             }
             Spacer(Modifier.width(8.dp))
             Surface(color = badgeBg, shape = RoundedCornerShape(50.dp)) {
-                Text(person.status.label, color = badgeFg, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(10.dp, 5.dp))
+                Text(person.status.label, color = badgeFg, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
             }
         }
     }
