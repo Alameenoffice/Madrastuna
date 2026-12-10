@@ -34,24 +34,42 @@ import androidx.compose.ui.unit.sp
 fun StaffQuickBroadcastFab(
     hasActiveLive: Boolean,
     onClick: () -> Unit,
+    onAudioClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    var expanded by remember { mutableStateOf(false) }
+    var showChooser by remember { mutableStateOf(false) }
+
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            kotlinx.coroutines.delay(4200L)
+            expanded = false
+        }
+    }
+
     val inf = rememberInfiniteTransition(label = "fab_pulse")
     val pulseScale by inf.animateFloat(
-        initialValue = 1f, targetValue = 1.16f,
-        animationSpec = infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        initialValue = 1f, targetValue = 1.18f,
+        animationSpec = infiniteRepeatable(tween(1150, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "scale"
     )
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier
-                .size(54.dp)
+                .size(50.dp)
                 .scale(pulseScale)
                 .clip(CircleShape)
                 .background((if (hasActiveLive) Color(0xFFEF4444) else Color(0xFF10B981)).copy(alpha = 0.24f))
         )
         Surface(
-            onClick = onClick,
+            onClick = {
+                if (!expanded) {
+                    expanded = true
+                } else {
+                    expanded = false
+                    if (onAudioClick != null) showChooser = true else onClick()
+                }
+            },
             shape = RoundedCornerShape(50.dp),
             shadowElevation = 8.dp,
             color = Color.Transparent,
@@ -66,17 +84,33 @@ fun StaffQuickBroadcastFab(
                 )
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.padding(
+                    horizontal = if (expanded) 14.dp else 13.dp,
+                    vertical = 12.dp
+                ),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Videocam, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                Text(
-                    text = if (hasActiveLive) "بث نشط" else "بث مباشر",
-                    color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold
-                )
+                Icon(Icons.Default.Videocam, contentDescription = "بث مباشر", tint = Color.White, modifier = Modifier.size(21.dp))
+                AnimatedVisibility(visible = expanded) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(Modifier.width(7.dp))
+                        Text(
+                            text = if (hasActiveLive) "بث نشط" else "بث مباشر",
+                            color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
             }
         }
+    }
+
+    if (showChooser && onAudioClick != null) {
+        BroadcastModeChooserDialog(
+            hasActiveLive = hasActiveLive,
+            onDismiss = { showChooser = false },
+            onChooseVideo = onClick,
+            onChooseAudio = onAudioClick
+        )
     }
 }
 

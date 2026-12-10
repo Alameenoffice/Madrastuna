@@ -2956,6 +2956,7 @@ fun AuthenticatedMainPlatform(
                         com.example.livebroadcast.StaffQuickBroadcastFab(
                             hasActiveLive = liveSessions.any { it.isLive },
                             onClick = { viewModel.navigateToSection(AppSection.CLASSROOM_LIVE_VIDEO) },
+                            onAudioClick = { viewModel.navigateToSection(AppSection.LIVE_AUDIO_BROADCAST) },
                             modifier = Modifier
                                 .align(androidx.compose.ui.AbsoluteAlignment.BottomLeft)
                                 .padding(16.dp)

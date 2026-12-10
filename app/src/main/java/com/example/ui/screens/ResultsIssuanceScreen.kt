@@ -57,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -85,7 +86,7 @@ fun ResultsIssuanceScreen(
     viewModel: SchoolViewModel
 ) {
     val context = LocalContext.current
-    val isDark = isSystemInDarkTheme()
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val colorScheme = MaterialTheme.colorScheme
 
     val currentUser by viewModel.currentUser.collectAsState()
@@ -355,10 +356,10 @@ fun ResultsIssuanceScreen(
                             ResultsSummaryKpiTile(
                                 value = "$totalClassStudentsCount",
                                 label = "إجمالي الطلاب",
-                                bgColor = if (isDark) colorScheme.surfaceVariant.copy(alpha = 0.55f) else Color(0xFFF8FAFC),
-                                borderColor = if (isDark) colorScheme.outlineVariant else Color(0xFFCBD5E1),
-                                valueColor = emeraldPrimary,
-                                labelColor = colorScheme.onSurfaceVariant,
+                                bgColor = if (isDark) Color(0xFF132433) else Color(0xFFF1F5F9),
+                                borderColor = if (isDark) Color(0xFF334155) else Color(0xFFCBD5E1),
+                                valueColor = if (isDark) Color(0xFF38BDF8) else Color(0xFF0F172A),
+                                labelColor = if (isDark) Color(0xFFCBD5E1) else Color(0xFF334155),
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("kpi_total_students")
@@ -366,10 +367,10 @@ fun ResultsIssuanceScreen(
                             ResultsSummaryKpiTile(
                                 value = "$pendingApprovalCount",
                                 label = "بانتظار المصادقة",
-                                bgColor = if (isDark) Color(0xFF78350F).copy(alpha = 0.34f) else Color(0xFFFFFBEB),
-                                borderColor = if (isDark) Color(0xFFFBBF24).copy(alpha = 0.48f) else Color(0xFFFCD34D),
-                                valueColor = if (isDark) Color(0xFFFDE68A) else Color(0xFFB45309),
-                                labelColor = if (isDark) Color(0xFFFEF3C7) else Color(0xFF92400E),
+                                bgColor = if (isDark) Color(0xFF2D210B) else Color(0xFFFEF3C7),
+                                borderColor = if (isDark) Color(0xFFD97706) else Color(0xFFF59E0B),
+                                valueColor = if (isDark) Color(0xFFFDE047) else Color(0xFF92400E),
+                                labelColor = if (isDark) Color(0xFFFEF08A) else Color(0xFF78350F),
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("kpi_pending_approval")
@@ -382,10 +383,10 @@ fun ResultsIssuanceScreen(
                             ResultsSummaryKpiTile(
                                 value = "$passedApprovedCount",
                                 label = "الناجحون",
-                                bgColor = if (isDark) Color(0xFF064E3B).copy(alpha = 0.45f) else Color(0xFFECFDF5),
-                                borderColor = if (isDark) Color(0xFF34D399).copy(alpha = 0.45f) else Color(0xFF6EE7B7),
-                                valueColor = if (isDark) Color(0xFF6EE7B7) else Color(0xFF047857),
-                                labelColor = if (isDark) Color(0xFFA7F3D0) else Color(0xFF065F46),
+                                bgColor = if (isDark) Color(0xFF0A2E24) else Color(0xFFD1FAE5),
+                                borderColor = if (isDark) Color(0xFF10B981) else Color(0xFF34D399),
+                                valueColor = if (isDark) Color(0xFF6EE7B7) else Color(0xFF065F46),
+                                labelColor = if (isDark) Color(0xFFA7F3D0) else Color(0xFF064E3B),
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("kpi_passed_students")
@@ -393,10 +394,10 @@ fun ResultsIssuanceScreen(
                             ResultsSummaryKpiTile(
                                 value = "$failedApprovedCount",
                                 label = "المكملون / الراسبون",
-                                bgColor = if (isDark) Color(0xFF7F1D1D).copy(alpha = 0.35f) else Color(0xFFFEF2F2),
-                                borderColor = if (isDark) Color(0xFFF87171).copy(alpha = 0.45f) else Color(0xFFFCA5A5),
-                                valueColor = if (isDark) Color(0xFFFCA5A5) else Color(0xFFB91C1C),
-                                labelColor = if (isDark) Color(0xFFFECACA) else Color(0xFF991B1B),
+                                bgColor = if (isDark) Color(0xFF331419) else Color(0xFFFEE2E2),
+                                borderColor = if (isDark) Color(0xFFEF4444) else Color(0xFFF87171),
+                                valueColor = if (isDark) Color(0xFFFCA5A5) else Color(0xFF991B1B),
+                                labelColor = if (isDark) Color(0xFFFECACA) else Color(0xFF7F1D1D),
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("kpi_failed_students")

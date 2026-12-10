@@ -176,6 +176,9 @@ fun DashboardScreen(
     var isEditingUrgentAlertRequested by remember { mutableStateOf(false) }
     var dashboardBehaviorVisibleCount by remember(selectedParentChildId) { mutableStateOf(3) }
     var showCanteenPosDialog by remember { mutableStateOf(false) }
+    var homeLayoutConfig by remember(schoolConfig.schoolId) { mutableStateOf(SchoolHomeLayoutStore.loadLocal(context, schoolConfig.schoolId)) }
+    var showHomeLayoutManager by remember { mutableStateOf(false) }
+    LaunchedEffect(schoolConfig.schoolId) { homeLayoutConfig = SchoolHomeLayoutStore.fetchCloud(context, schoolConfig.schoolId) }
     var walletPassStudent by remember { mutableStateOf<StudentRecord?>(null) }
     var showLocalReadingOasis by remember { mutableStateOf(false) }
     var showLocalLeaderboard by remember { mutableStateOf(false) }
@@ -338,6 +341,51 @@ fun DashboardScreen(
     val shouldShowUrgentAlertBanner = activeUrgentAlert.isActive &&
         activeUrgentAlert.message.isNotBlank() &&
         dismissedUrgentAlertSig != currentUrgentSig
+
+                val absentCount = scopedStudents.count {
+                    viewModel.getStudentStatusForDate(it, todayIso) == AttendanceStatus.ABSENT
+                }
+                val excusedCount = scopedStudents.count {
+                    viewModel.getStudentStatusForDate(it, todayIso) == AttendanceStatus.EXCUSED
+                }
+                val lateCount = scopedStudents.count {
+                    viewModel.getStudentStatusForDate(it, todayIso) == AttendanceStatus.LATE
+                }
+                val presentCount = scopedStudents.count {
+                    viewModel.getStudentStatusForDate(it, todayIso) == AttendanceStatus.PRESENT
+                }
+                val unrecordedCount = scopedStudents.count {
+                    viewModel.getStudentStatusForDate(it, todayIso) == AttendanceStatus.UNRECORDED
+                }
+                val scopedHomeworks = remember(homeworks, currentUser, isTeacher) {
+                    if (isTeacher && currentUser != null) {
+                        homeworks.filter { hw ->
+                            currentUser!!.canTeacherAccessClassSection(hw.gradeClass, hw.sectionName) &&
+                                currentUser!!.canTeacherAccessSubject(hw.subjectName)
+                        }
+                    } else {
+                        homeworks
+                    }
+                }
+                val honorCount = if (isTeacher) {
+                    scopedStudents.count { it.isOnHonorRoll }
+                } else {
+                    students.count { it.isOnHonorRoll }
+                }
+                val teachersCount = accounts.count { it.role == UserRole.TEACHER && !it.isDriverInSchoolConfig(schoolConfig) }
+                val staffPluralLabel = schoolConfig.schoolStage.staffTitlePlural
+
+                val checkedInToday = scopedStudents.count { stu ->
+                    stu.getGateLogForDate(todayIso)?.checkInTime?.isNotBlank() == true
+                }
+                val checkedOutToday = scopedStudents.count { stu ->
+                    stu.getGateLogForDate(todayIso)?.isDeparted == true
+                }
+                val insideSchoolNow = scopedStudents.count { stu ->
+                    val log = stu.getGateLogForDate(todayIso)
+                    log != null && log.checkInTime.isNotBlank() && log.checkOutTime.isBlank()
+                }
+
 
     LazyColumn(
         modifier = Modifier
@@ -813,6 +861,8 @@ fun DashboardScreen(
             }
         }
 
+        if (isAdmin) item(key = "admin_home_layout_btn") { AdminHomeCustomizeButton { showHomeLayoutManager = true } }
+
         // Strict Privacy Isolation vs Admin/Teacher Stat Cards
         item {
             if (isParentOrStudent && myStudent != null) {
@@ -1238,58 +1288,18 @@ fun DashboardScreen(
                         )
                     }
                 }
-            } else {
-                // ADMIN OR SCOPED TEACHER DASHBOARD STATS
-                val absentCount = scopedStudents.count {
-                    viewModel.getStudentStatusForDate(it, todayIso) == AttendanceStatus.ABSENT
-                }
-                val excusedCount = scopedStudents.count {
-                    viewModel.getStudentStatusForDate(it, todayIso) == AttendanceStatus.EXCUSED
-                }
-                val lateCount = scopedStudents.count {
-                    viewModel.getStudentStatusForDate(it, todayIso) == AttendanceStatus.LATE
-                }
-                val presentCount = scopedStudents.count {
-                    viewModel.getStudentStatusForDate(it, todayIso) == AttendanceStatus.PRESENT
-                }
-                val unrecordedCount = scopedStudents.count {
-                    viewModel.getStudentStatusForDate(it, todayIso) == AttendanceStatus.UNRECORDED
-                }
-                val scopedHomeworks = remember(homeworks, currentUser, isTeacher) {
-                    if (isTeacher && currentUser != null) {
-                        homeworks.filter { hw ->
-                            currentUser!!.canTeacherAccessClassSection(hw.gradeClass, hw.sectionName) &&
-                                currentUser!!.canTeacherAccessSubject(hw.subjectName)
-                        }
-                    } else {
-                        homeworks
-                    }
-                }
-                val honorCount = if (isTeacher) {
-                    scopedStudents.count { it.isOnHonorRoll }
-                } else {
-                    students.count { it.isOnHonorRoll }
-                }
-                val teachersCount = accounts.count { it.role == UserRole.TEACHER && !it.isDriverInSchoolConfig(schoolConfig) }
-                val staffPluralLabel = schoolConfig.schoolStage.staffTitlePlural
-
-                val checkedInToday = scopedStudents.count { stu ->
-                    stu.getGateLogForDate(todayIso)?.checkInTime?.isNotBlank() == true
-                }
-                val checkedOutToday = scopedStudents.count { stu ->
-                    stu.getGateLogForDate(todayIso)?.isDeparted == true
-                }
-                val insideSchoolNow = scopedStudents.count { stu ->
-                    val log = stu.getGateLogForDate(todayIso)
-                    log != null && log.checkInTime.isNotBlank() && log.checkOutTime.isBlank()
-                }
-
-                SectionDividerHeaderWithLines(
-                    title = if (isTeacher) "إحصائيات صفوفك وطلابك المسندين" else "لوحة الإحصائيات العامة للمدرسة"
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            }
+        }
+        val normLayout = homeLayoutConfig.normalized()
+        val visBlocks = normLayout.blockOrder.filter { it !in normLayout.hiddenBlocks }
+        val showStaff = !(isParentOrStudent && myStudent != null)
+        val firstStat = visBlocks.firstOrNull { it in setOf("stats_presence","stats_exec_tools","stats_gate_summary","stats_counters","stats_bus","stats_canteen") && ((it != "stats_presence" && it != "stats_exec_tools") || isAdmin) && (it != "stats_canteen" || canManageCanteen) }
+        visBlocks.forEach { bk ->
+            if (showStaff && bk == firstStat) {
+                item(key = "home_stats_hdr") { SectionDividerHeaderWithLines(title = if (isTeacher) "إحصائيات صفوفك وطلابك المسندين" else "لوحة الإحصائيات العامة للمدرسة") }
+            }
+            when (bk) {
+                "stats_presence" -> if (showStaff && isAdmin) item(key = "hb_pres") {
                     // Principal Real-Time Platform Activity Card (النشاط اللحظي للمنصة)
                     if (isAdmin) {
                         com.example.ui.components.RealTimePlatformPresenceCard(
@@ -1302,6 +1312,9 @@ fun DashboardScreen(
                         )
                     }
 
+
+}
+                "stats_exec_tools" -> if (showStaff && isAdmin) item(key = "hb_exec") {
                     // Balanced Side-by-Side Row: Smart Advisor & Management Center (المستشار الذكي + مركز الإدارة)
                     if (isAdmin) {
                         com.example.ui.components.PrincipalExecutiveToolsPairRow(
@@ -1311,6 +1324,9 @@ fun DashboardScreen(
                         )
                     }
 
+
+}
+                "stats_gate_summary" -> if (showStaff) item(key = "hb_gate") {
                     // 3D Daily Attendance & Gate Summary Banner Card (موجز الدوام وحركة البوابة اليومية)
                     val dailySummaryShiftSubtitle = remember(unifiedShiftSchedule, isDashboardUnifiedHoliday, todayHolidayLabel) {
                         when {
@@ -1340,6 +1356,9 @@ fun DashboardScreen(
                         testTag = "dashboard_open_live_operations_radar_card"
                     )
 
+
+}
+                "stats_counters" -> if (showStaff) item(key = "hb_cnt") { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1419,6 +1438,9 @@ fun DashboardScreen(
                         )
                     }
 
+
+} }
+                "stats_bus" -> if (showStaff) item(key = "hb_bus") {
                     // School Bus & Transport Executive Telemetry Summary Card (RBAC-enforced)
                     val busSubscribersCount = students.count { it.isBusSubscribed && it.isActive }
                     val canManageTransportOnDashboard = remember(currentUser, schoolConfig) {
@@ -1441,6 +1463,9 @@ fun DashboardScreen(
                         )
                     }
 
+
+}
+                "stats_canteen" -> if (showStaff && canManageCanteen) item(key = "hb_can") {
                     // Smart Canteen POS & Wallet Management Card (for Principal and Authorized Teacher/Cashier)
                     if (canManageCanteen) {
                         Card(
@@ -1530,17 +1555,11 @@ fun DashboardScreen(
                             }
                         }
                     }
-                }
-            }
-        }
 
-        // All Sections 3D Wave Quick Access Grid
-        item {
-            SectionDividerHeaderWithLines(
-                title = "الأقسام التعليمية والإدارية",
-                modifier = Modifier.padding(top = 4.dp, bottom = 6.dp)
-            )
-
+}
+                "sections_grid" -> item(key = "hb_secs") {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SectionDividerHeaderWithLines(title = "الأقسام التعليمية والإدارية", modifier = Modifier.padding(top = 4.dp, bottom = 2.dp))
             val sectionsList = remember(schoolConfig.schoolType, featureSettings, currentUser) {
                 buildList {
                     if (isParentOrStudent) {
@@ -1582,60 +1601,27 @@ fun DashboardScreen(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (isAdmin) {
-                    SectionWaveQuickCard3D(
-                        title = "مركز الإدارة",
-                        subtitle = "التحليلات والتقارير التنفيذية، اللجان الامتحانية، والسجلات الرسمية",
-                        icon = Icons.Filled.Gavel,
-                        isBlueAccent = true,
-                        onClick = { viewModel.openMinistryExecutiveSuite(0) },
-                        modifier = Modifier.fillMaxWidth(),
-                        testTag = "section_card_MINISTRY_EXECUTIVE_SUITE"
-                    )
-                }
-                if (isAdmin && featureSettings.isAiAdvisorVisibleOnHome) {
-                    SectionWaveQuickCard3D(
-                        title = "المستشار الذكي",
-                        subtitle = "المحادثة التحليلية، التحليلات الإدارية، ومركز الإشعارات الذكية للمدير",
-                        icon = Icons.Filled.Insights,
-                        isBlueAccent = false,
-                        onClick = { viewModel.openAiSchoolAdvisor(0) },
-                        modifier = Modifier.fillMaxWidth(),
-                        testTag = "section_card_AI_SCHOOL_ADVISOR"
-                    )
-                }
-                sectionsList.chunked(2).forEachIndexed { rowIdx, pair ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        pair.forEachIndexed { colIdx, (sec, icon, desc) ->
-                            val displayTitle = if (sec == AppSection.STUDENT_COMPREHENSIVE_ARCHIVE) {
-                                "السجل الأكاديمي الشامل"
-                            } else {
-                                sec.arabicTitle
-                            }
-                            SectionWaveQuickCard3D(
-                                title = displayTitle,
-                                subtitle = desc,
-                                icon = icon,
-                                isBlueAccent = (rowIdx + colIdx) % 2 == 1,
-                                onClick = { viewModel.navigateToSection(sec) },
-                                modifier = Modifier.weight(1f),
-                                testTag = "section_card_${sec.name}"
-                            )
+
+                        val ordered = remember(sectionsList, normLayout, isAdmin, featureSettings.isAiAdvisorVisibleOnHome) {
+                            val om = normLayout.sectionOrder.withIndex().associate { it.value to it.index }
+                            buildList<HomeSectionGridEntry> {
+                                if (isAdmin) {
+                                    add(HomeSectionGridEntry("MINISTRY_EXECUTIVE_SUITE", "مركز الإدارة", "التحليلات والتقارير التنفيذية، اللجان الامتحانية، والسجلات الرسمية", Icons.Filled.Gavel, true))
+                                    if (featureSettings.isAiAdvisorVisibleOnHome) add(HomeSectionGridEntry("AI_SCHOOL_ADVISOR", "المستشار الذكي", "المحادثة التحليلية، التحليلات الإدارية، ومركز الإشعارات الذكية للمدير", Icons.Filled.Insights, true))
+                                }
+                                sectionsList.forEach { (sec, ic, dsc) ->
+                                    add(HomeSectionGridEntry(sec.name, if (sec == AppSection.STUDENT_COMPREHENSIVE_ARCHIVE) "السجل الأكاديمي الشامل" else sec.arabicTitle, dsc, ic, false, sec))
+                                }
+                            }.filter { it.key !in normLayout.hiddenSections }.sortedBy { om[it.key] ?: Int.MAX_VALUE }
                         }
-                        if (pair.size == 1) {
-                            Spacer(modifier = Modifier.weight(1f))
+                        HomeSectionsOrderedLayout(ordered) { e, blue, mod ->
+                            SectionWaveQuickCard3D(title = e.title, subtitle = e.subtitle, icon = e.icon, isBlueAccent = blue, modifier = mod, testTag = "section_card_${e.key}", onClick = {
+                                when (e.key) { "MINISTRY_EXECUTIVE_SUITE" -> viewModel.openMinistryExecutiveSuite(0); "AI_SCHOOL_ADVISOR" -> viewModel.openAiSchoolAdvisor(0); else -> e.section?.let { viewModel.navigateToSection(it) } }
+                            })
                         }
                     }
                 }
-            }
-        }
-
-        // Scoped Instant Notification Center Summary Card
-        item {
+                "notifications_center" -> item(key = "hb_notif") {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
@@ -1768,11 +1754,15 @@ fun DashboardScreen(
                     }
                 }
             }
+
+}
+                "whats_new_banner" -> item(key = "hb_wn") { com.example.ui.components.HomeWhatsNewShowcaseSection() }
+            }
         }
-    
-        item(key = "home_whats_new_edge_banner") {
-            com.example.ui.components.HomeWhatsNewShowcaseSection()
-        }
+    }
+
+    if (showHomeLayoutManager && isAdmin) {
+        SchoolHomeLayoutManagerDialog(schoolConfig.schoolId, schoolConfig.schoolName, homeLayoutConfig, { showHomeLayoutManager = false }) { homeLayoutConfig = it }
     }
 
     if (showCanteenPosDialog) {
