@@ -2914,6 +2914,59 @@ fun AuthenticatedMainPlatform(
                             AppSection.SETTINGS -> SettingsScreen(viewModel = viewModel)
                         }
                     }
+
+                    // Classroom Live: Global Observer + Interactive Banner + Quick Staff FAB + First-Time Showcase
+                    val liveCtx = androidx.compose.ui.platform.LocalContext.current
+                    val liveUser by viewModel.currentUser.collectAsState()
+                    val liveStudents by viewModel.students.collectAsState()
+                    val liveSessions by com.example.livebroadcast.ClassroomLiveStore.sessions.collectAsState()
+                    val liveSchoolId = schoolConfig.schoolId.ifBlank { "default_school" }
+                    androidx.compose.runtime.LaunchedEffect(liveSchoolId) {
+                        com.example.livebroadcast.ClassroomLiveStore.startObservingSchool(liveSchoolId)
+                    }
+                    val dismissedLiveBannerIds = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateListOf<String>() }
+                    var showClassroomShowcase by androidx.compose.runtime.remember(liveUser?.id) {
+                        androidx.compose.runtime.mutableStateOf(
+                            liveUser != null && !com.example.livebroadcast.hasSeenClassroomLiveShowcase(liveCtx, liveUser!!.id)
+                        )
+                    }
+                    val activeStudentLive = androidx.compose.runtime.remember(liveSessions, liveUser, liveStudents, activeSection, dismissedLiveBannerIds.size) {
+                        val u = liveUser
+                        if (u == null || activeSection == AppSection.CLASSROOM_LIVE_VIDEO ||
+                            u.role == com.example.model.UserRole.ADMIN || u.role == com.example.model.UserRole.TEACHER
+                        ) null
+                        else liveSessions.firstOrNull {
+                            it.isLive && !dismissedLiveBannerIds.contains(it.id) &&
+                                com.example.livebroadcast.ClassroomLiveStore.canUserViewSession(it, u, liveStudents)
+                        }
+                    }
+                    com.example.livebroadcast.StudentLiveSessionBanner(
+                        session = activeStudentLive,
+                        onJoinClick = { viewModel.navigateToSection(AppSection.CLASSROOM_LIVE_VIDEO) },
+                        onDismiss = { dismissedLiveBannerIds.add(it) },
+                        modifier = Modifier.align(Alignment.TopCenter)
+                    )
+                    val isStaffLive = liveUser?.role == com.example.model.UserRole.ADMIN || liveUser?.role == com.example.model.UserRole.TEACHER
+                    if (isStaffLive && activeSection != AppSection.CLASSROOM_LIVE_VIDEO) {
+                        com.example.livebroadcast.StaffQuickBroadcastFab(
+                            hasActiveLive = liveSessions.any { it.isLive },
+                            onClick = { viewModel.navigateToSection(AppSection.CLASSROOM_LIVE_VIDEO) },
+                            modifier = Modifier
+                                .align(androidx.compose.ui.AbsoluteAlignment.BottomLeft)
+                                .padding(16.dp)
+                        )
+                    }
+                    if (showClassroomShowcase && liveUser != null) {
+                        com.example.livebroadcast.ClassroomLiveShowcaseDialog(
+                            onDismiss = {
+                                com.example.livebroadcast.markClassroomLiveShowcaseSeen(liveCtx, liveUser!!.id)
+                                showClassroomShowcase = false
+                            },
+                            onExploreHub = {
+                                viewModel.navigateToSection(AppSection.CLASSROOM_LIVE_VIDEO)
+                            }
+                        )
+                    }
                 }
             }
         }
