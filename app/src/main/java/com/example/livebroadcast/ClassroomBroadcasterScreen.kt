@@ -59,7 +59,7 @@ fun ClassroomBroadcasterScreen(
     }
 
     var rtmpCamera by remember { mutableStateOf<RtmpCamera2?>(null) }
-    var statusText by remember { mutableStateOf("جارٍ الاتصال بيوتيوب...") }
+    var statusText by remember { mutableStateOf("جارٍ تجهيز البث المباشر...") }
     var isConnected by remember { mutableStateOf(false) }
     var isMuted by remember { mutableStateOf(false) }
     var isFlashOn by remember { mutableStateOf(false) }
@@ -195,7 +195,7 @@ fun ClassroomBroadcasterScreen(
             AlertDialog(
                 onDismissRequest = { showEndConfirm = false },
                 title = { Text("إنهاء بث الفصل؟") },
-                text = { Text("سيتم إيقاف البث وإغلاقه فوراً على يوتيوب ولدى جميع أولياء الأمور.") },
+                text = { Text("سيتم إيقاف البث المباشر وإغلاقه فوراً لدى جميع أولياء الأمور.") },
                 confirmButton = { Button(onClick = { showEndConfirm = false; stopAndFinish(true) }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))) { Text("نعم، إنهاء") } },
                 dismissButton = { TextButton(onClick = { showEndConfirm = false }) { Text("متابعة البث") } }
             )

@@ -106,7 +106,7 @@ object ClassroomYouTubeApi {
         } catch (_: SocketTimeoutException) {
             Result.failure(IllegalStateException("انتهت مهلة انتظار المتصفح. حاول مجدداً."))
         } catch (t: Throwable) {
-            Result.failure(IllegalStateException(t.message ?: "تعذر إكمال ربط قناة يوتيوب"))
+            Result.failure(IllegalStateException(t.message ?: "تعذر إكمال ربط خادم البث"))
         }
     }
 
@@ -182,7 +182,7 @@ object ClassroomYouTubeApi {
 
             Result.success(YouTubeBroadcastBundle(bId, sId, "${addr.trimEnd('/')}/$key"))
         } catch (t: Throwable) {
-            Result.failure(IllegalStateException(t.message ?: "تعذر تجهيز البث المباشر على يوتيوب"))
+            Result.failure(IllegalStateException(t.message ?: "تعذر تجهيز جلسة البث حالياً"))
         }
     }
 
@@ -198,24 +198,24 @@ object ClassroomYouTubeApi {
 
     private fun fetchMyChannelInfo(accessToken: String): Pair<String, String> {
         val (st, raw) = httpRequest("$YT_API/channels?part=snippet&mine=true", "GET", bearerToken = accessToken)
-        if (st !in 200..299) return "" to "قناة المدرسة على يوتيوب"
+        if (st !in 200..299) return "" to "خادم البث الرئيسي"
         val first = runCatching { JSONObject(raw).optJSONArray("items")?.optJSONObject(0) }.getOrNull()
         val id = first?.optString("id").orEmpty()
-        val title = first?.optJSONObject("snippet")?.optString("title").orEmpty().ifBlank { "قناة المدرسة على يوتيوب" }
+        val title = first?.optJSONObject("snippet")?.optString("title").orEmpty().ifBlank { "خادم البث الرئيسي" }
         return id to title
     }
 
     private fun translateApiError(status: Int, raw: String): String {
         val low = raw.lowercase(Locale.ROOT)
         return when {
-            low.contains("livestreamingnotenabled") -> "ميزة البث المباشر لم تتفعّل بعد في القناة (تأكد من انتهاء مدة الـ 24 ساعة)."
-            low.contains("invalid_grant") -> "انتهت صلاحية ربط القناة، يرجى إعادة الربط من لوحة المدير."
-            low.contains("quotaexceeded") -> "تم استهلاك الحد اليومي المجاني لطلبات YouTube API."
-            low.contains("access_denied") || low.contains("insufficientpermissions") -> "الصلاحيات غير مكتملة، تأكد من إضافة بريد القناة في Test users."
+            low.contains("livestreamingnotenabled") -> "ميزة البث المباشر لم تتفعّل بعد في خادم البث المركزي."
+            low.contains("invalid_grant") -> "انتهت صلاحية الربط التقني، يرجى مراجعة الإدارة."
+            low.contains("quotaexceeded") -> "تم استهلاك الحد اليومي لجلسات البث اليومية."
+            low.contains("access_denied") || low.contains("insufficientpermissions") -> "الصلاحيات غير مكتملة، تأكد من إضافة بيانات خادم البث من الإدارة التقنية."
             low.contains("invalid_client") -> "بيانات Client ID أو Client Secret غير صحيحة."
             else -> {
                 val msg = runCatching { JSONObject(raw).optJSONObject("error")?.optString("message").orEmpty() }.getOrDefault("")
-                if (msg.isNotBlank()) "خطأ من يوتيوب ($status): $msg" else "تعذر إتمام الطلب مع يوتيوب (رمز $status)"
+                "تعذر الاتصال بخادم البث حالياً (رمز $status)"
             }
         }
     }

@@ -1,7 +1,5 @@
 package com.example.livebroadcast
 
-import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.model.SchoolConfig
 import com.example.model.UserAccount
 import com.example.model.UserRole
 import com.example.viewmodel.SchoolViewModel
@@ -36,7 +35,8 @@ fun ClassroomLiveHubScreen(viewModel: SchoolViewModel) {
     val currentUser by viewModel.currentUser.collectAsState()
     val accounts by viewModel.accounts.collectAsState()
     val students by viewModel.students.collectAsState()
-    val ytConfig by ClassroomLiveStore.config.collectAsState()
+    val schoolLiveCfg by ClassroomLiveStore.config.collectAsState()
+    val poolCfg by ClassroomLiveStore.poolConfig.collectAsState()
     val allSessions by ClassroomLiveStore.sessions.collectAsState()
 
     val schoolId = schoolConfig.schoolId.ifBlank { "default_school" }
@@ -44,7 +44,6 @@ fun ClassroomLiveHubScreen(viewModel: SchoolViewModel) {
 
     var activeBroadcast by remember { mutableStateOf<Pair<ClassroomLiveSession, String>?>(null) }
     var viewingSession by remember { mutableStateOf<ClassroomLiveSession?>(null) }
-    var showYouTubeSetupDialog by remember { mutableStateOf(false) }
     var showTeacherPermsDialog by remember { mutableStateOf(false) }
     var showStartDialog by remember { mutableStateOf(false) }
     var isStarting by remember { mutableStateOf(false) }
@@ -61,7 +60,9 @@ fun ClassroomLiveHubScreen(viewModel: SchoolViewModel) {
     }
 
     val isAdmin = user?.role == UserRole.ADMIN
-    val canBroadcast = remember(ytConfig, user) { ClassroomLiveStore.canTeacherBroadcast(ytConfig, user) }
+    val isTeacher = user?.role == UserRole.TEACHER
+    val serviceReady = poolCfg.isReady || schoolLiveCfg.isConnected
+    val blockReason = remember(schoolLiveCfg, user) { ClassroomLiveStore.getBroadcastBlockReason(schoolLiveCfg, user) }
     val visibleLiveSessions = remember(allSessions, user, students) {
         allSessions.filter { it.isLive && ClassroomLiveStore.canUserViewSession(it, user, students) }
     }
@@ -74,18 +75,14 @@ fun ClassroomLiveHubScreen(viewModel: SchoolViewModel) {
     ) {
         item {
             Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A))) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
+                Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text("بث الفصل المباشر (فيديو)", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(4.dp))
-                        Text(
-                            if (visibleLiveSessions.isNotEmpty()) "يوجد الآن ${visibleLiveSessions.size} بث مباشر متاح لك"
-                            else "بث دراسي خاص ومحصور بصف وشعبة الطالب",
-                            color = Color(0xFFCBD5E1), fontSize = 12.sp
-                        )
+                        Text("بث دراسي خاص ومحصور بصف وشعبة الطالب", color = Color(0xFFCBD5E1), fontSize = 12.sp)
                     }
                     IconButton(onClick = { scope.launch { ClassroomLiveStore.refreshNow(schoolId) } }) {
-                        Icon(Icons.Default.Refresh, "تحديث", tint = Color.White)
+                        Icon(Icons.Default.Refresh, contentDescription = "تحديث", tint = Color.White)
                     }
                 }
             }
@@ -93,62 +90,70 @@ fun ClassroomLiveHubScreen(viewModel: SchoolViewModel) {
 
         if (isAdmin) {
             item {
-                Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
+                Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text("لوحة تحكم المدير", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 Text(
-                                    if (ytConfig.isConnected) "القناة المربوطة: ${ytConfig.channelTitle.ifBlank { "قناة المدرسة" }}"
-                                    else "قناة يوتيوب غير مربوطة بعد",
+                                    if (serviceReady) "حالة خدمة البث: جاهزة للعمل" else "بانتظار التفعيل من الإدارة التقنية",
                                     fontSize = 12.sp,
-                                    color = if (ytConfig.isConnected) Color(0xFF15803D) else Color(0xFFB91C1C)
+                                    color = if (serviceReady) Color(0xFF0F766E) else Color(0xFFB45309)
                                 )
                             }
                             Switch(
-                                checked = ytConfig.isEnabled,
+                                checked = schoolLiveCfg.isEnabled,
                                 onCheckedChange = { enabled ->
-                                    scope.launch {
-                                        val ok = ClassroomLiveStore.saveConfig(schoolId, ytConfig.copy(isEnabled = enabled))
-                                        Toast.makeText(context, if (ok) (if (enabled) "تم تفعيل الميزة للأساتذة" else "تم إيقاف الميزة") else "تعذر الحفظ", Toast.LENGTH_SHORT).show()
-                                    }
+                                    scope.launch { ClassroomLiveStore.saveConfig(schoolId, schoolLiveCfg.copy(isEnabled = enabled)) }
                                 }
                             )
                         }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { showYouTubeSetupDialog = true }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
-                                Icon(Icons.Default.Link, null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(if (ytConfig.isConnected) "إعدادات القناة" else "ربط قناة يوتيوب", fontSize = 12.sp)
-                            }
-                            OutlinedButton(onClick = { showTeacherPermsDialog = true }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
-                                Icon(Icons.Default.Groups, null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("الأساتذة (${if (ytConfig.restrictToAllowedTeachers) ytConfig.allowedTeacherIds.size else teachers.size})", fontSize = 12.sp)
-                            }
+                        val scheduledCount = schoolLiveCfg.teacherSchedules.values.count { it.isTimeRestricted }
+                        OutlinedButton(
+                            onClick = { showTeacherPermsDialog = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Default.People, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("صلاحيات وأوقات الأساتذة (${if (schoolLiveCfg.restrictToAllowedTeachers) "${schoolLiveCfg.allowedTeacherIds.size} محدد" else "الكل"} • مجدول: $scheduledCount)")
                         }
                     }
                 }
             }
         }
 
-        if (canBroadcast) {
+        if (isAdmin || isTeacher) {
             item {
-                Button(
-                    onClick = { showStartDialog = true },
-                    enabled = !isStarting,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))
-                ) {
-                    if (isStarting) {
-                        CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-                        Spacer(Modifier.width(8.dp))
-                        Text("جارٍ تجهيز البث المباشر...", color = Color.White, fontWeight = FontWeight.Bold)
-                    } else {
-                        Icon(Icons.Default.Videocam, null, tint = Color.White)
-                        Spacer(Modifier.width(8.dp))
-                        Text("بدء بث فصل مباشر الآن", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                if (blockReason == null) {
+                    Button(
+                        onClick = {
+                            if (!serviceReady) {
+                                Toast.makeText(context, "خدمة البث غير مفعّلة حالياً من الإدارة التقنية المركزية.", Toast.LENGTH_LONG).show()
+                            } else showStartDialog = true
+                        },
+                        enabled = !isStarting,
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
+                    ) {
+                        if (isStarting) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text("جارٍ تجهيز البث المباشر...", fontWeight = FontWeight.Bold)
+                        } else {
+                            Icon(Icons.Default.Videocam, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("بدء بث فصل مباشر الآن", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        }
+                    }
+                } else {
+                    Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF3C7))) {
+                        Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Lock, contentDescription = null, tint = Color(0xFFB45309))
+                            Spacer(Modifier.width(8.dp))
+                            Text(blockReason, fontSize = 13.sp, color = Color(0xFF92400E))
+                        }
                     }
                 }
             }
@@ -156,51 +161,43 @@ fun ClassroomLiveHubScreen(viewModel: SchoolViewModel) {
 
         if (visibleLiveSessions.isEmpty()) {
             item {
-                Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.LiveTv, null, tint = Color(0xFF94A3B8), modifier = Modifier.size(44.dp))
+                Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(Icons.Default.LiveTv, contentDescription = null, modifier = Modifier.size(44.dp), tint = Color(0xFF94A3B8))
                         Spacer(Modifier.height(8.dp))
                         Text("لا يوجد بث مباشر حالياً", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Spacer(Modifier.height(4.dp))
-                        val hint = when {
-                            isAdmin && !ytConfig.isConnected -> "اربط قناة المدرسة على يوتيوب أولاً من الأعلى لتمكين البث."
-                            user?.role == UserRole.TEACHER && !canBroadcast -> "بث الفصل غير مفعّل لحسابك حالياً من قِبل الإدارة."
-                            user?.role == UserRole.PARENT -> "عندما يبدأ أستاذ صف وشعبة ابنك البث، سيظهر هنا تلقائياً."
-                            else -> "اضغط زر «بدء بث فصل مباشر» عند بداية الحصة."
-                        }
-                        Text(hint, fontSize = 12.sp, color = Color(0xFF64748B))
+                        Text(
+                            if (isAdmin || isTeacher) "اضغط زر «بدء بث فصل مباشر» عند بداية الحصة." else "سيظهر البث هنا تلقائياً عند بدء حصة صف الطالب.",
+                            fontSize = 12.sp, color = Color(0xFF64748B)
+                        )
                     }
                 }
             }
         } else {
-            items(visibleLiveSessions, key = { it.id }) { sess ->
-                Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Surface(color = Color(0xFFD32F2F), shape = RoundedCornerShape(20.dp)) {
-                                Text("● مباشر الآن", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
-                            }
-                            Text("المشاهدون: ${sess.viewerCount}", fontSize = 12.sp, color = Color(0xFF64748B))
+            items(visibleLiveSessions, key = { it.id }) { session ->
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    modifier = Modifier.fillMaxWidth().clickable { viewingSession = session }
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier.size(44.dp).background(Color(0xFFFEE2E2), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color(0xFFDC2626))
                         }
-                        Text("${sess.subject} • ${sess.gradeClass} (${sess.sectionName})", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        Text("الأستاذ: ${sess.teacherName}", fontSize = 13.sp, color = Color(0xFF475569))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { viewingSession = sess }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
-                                Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("مشاهدة البث")
-                            }
-                            if (isAdmin) {
-                                OutlinedButton(
-                                    onClick = {
-                                        scope.launch {
-                                            ClassroomLiveStore.endClassroomBroadcast(schoolId, sess, user?.fullName ?: "المدير")
-                                            Toast.makeText(context, "تم إيقاف البث", Toast.LENGTH_SHORT).show()
-                                        }
-                                    },
-                                    shape = RoundedCornerShape(12.dp)
-                                ) { Text("إيقاف", color = Color(0xFFD32F2F)) }
-                            }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(session.subject.ifBlank { "حصة مباشرة" }, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text("${session.gradeClass} - شعبة ${session.sectionName}", fontSize = 12.sp, color = Color(0xFF0F766E))
+                            Text("الأستاذ: ${session.teacherName} • المشاهدون: ${session.viewerCount}", fontSize = 11.sp, color = Color(0xFF64748B))
+                        }
+                        Button(onClick = { viewingSession = session }, shape = RoundedCornerShape(10.dp)) {
+                            Text("مشاهدة")
                         }
                     }
                 }
@@ -208,201 +205,244 @@ fun ClassroomLiveHubScreen(viewModel: SchoolViewModel) {
         }
     }
 
-    if (showYouTubeSetupDialog && isAdmin) {
-        YouTubeSetupDialog(schoolId, ytConfig) { showYouTubeSetupDialog = false }
-    }
-    if (showTeacherPermsDialog && isAdmin) {
-        TeacherPermissionsDialog(schoolId, ytConfig, teachers) { showTeacherPermsDialog = false }
-    }
     if (showStartDialog && user != null) {
-        StartClassroomBroadcastDialog(
-            students = students,
+        StartBroadcastPickerDialog(
+            user = user,
+            schoolConfig = schoolConfig,
             onDismiss = { showStartDialog = false },
-            onConfirm = { subject, grade, section ->
+            onStart = { subject, gradeClass, sectionName ->
                 showStartDialog = false
                 isStarting = true
                 scope.launch {
-                    val res = ClassroomLiveStore.startClassroomBroadcast(schoolId, user, subject, grade, section)
+                    val res = ClassroomLiveStore.startClassroomBroadcast(schoolId, user, subject, gradeClass, sectionName)
                     isStarting = false
                     res.onSuccess { activeBroadcast = it }
-                        .onFailure { Toast.makeText(context, it.message ?: "تعذر بدء البث", Toast.LENGTH_LONG).show() }
+                        .onFailure { Toast.makeText(context, it.message ?: "تعذر بدء البث حالياً", Toast.LENGTH_LONG).show() }
+                }
+            }
+        )
+    }
+
+    if (showTeacherPermsDialog) {
+        TeacherPermissionsAndScheduleDialog(
+            config = schoolLiveCfg,
+            teachers = teachers,
+            onDismiss = { showTeacherPermsDialog = false },
+            onSave = { updated ->
+                showTeacherPermsDialog = false
+                scope.launch {
+                    val ok = ClassroomLiveStore.saveConfig(schoolId, updated)
+                    Toast.makeText(context, if (ok) "تم حفظ الصلاحيات والأوقات" else "تعذر الحفظ، تحقق من الإنترنت", Toast.LENGTH_SHORT).show()
                 }
             }
         )
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun YouTubeSetupDialog(
-    schoolId: String,
-    config: ClassroomYouTubeConfig,
-    onDismiss: () -> Unit
+private fun StartBroadcastPickerDialog(
+    user: UserAccount,
+    schoolConfig: SchoolConfig,
+    onDismiss: () -> Unit,
+    onStart: (subject: String, gradeClass: String, sectionName: String) -> Unit
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var clientId by remember(config.clientId) { mutableStateOf(config.clientId.ifBlank { DEFAULT_YT_CLIENT_ID }) }
-    var clientSecret by remember(config.clientSecret) { mutableStateOf(config.clientSecret.ifBlank { DEFAULT_YT_CLIENT_SECRET }) }
-    var isLinking by remember { mutableStateOf(false) }
-    var statusMsg by remember { mutableStateOf("") }
+    val isAdmin = user.role == UserRole.ADMIN
+    val schoolClasses = remember(schoolConfig) {
+        schoolConfig.registeredClasses.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    }
+    val schoolSections = remember(schoolConfig) {
+        schoolConfig.registeredSections.map { it.trim() }.filter { it.isNotEmpty() }.distinct().ifEmpty { listOf("أ") }
+    }
+    val schoolSubjects = remember(schoolConfig) {
+        schoolConfig.registeredSubjects.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    }
+    val teacherEntries = remember(user) { user.parsedClassAndSectionEntries }
+
+    val availableClasses = remember(isAdmin, schoolClasses, teacherEntries) {
+        if (isAdmin) schoolClasses else teacherEntries.map { it.first }.distinct()
+    }
+    var selectedClass by remember(availableClasses) { mutableStateOf(availableClasses.firstOrNull().orEmpty()) }
+
+    val availableSections = remember(isAdmin, selectedClass, schoolSections, teacherEntries) {
+        if (isAdmin) schoolSections
+        else teacherEntries.filter { it.first == selectedClass }.map { it.second }
+            .filter { it.isNotEmpty() }.distinct()
+            .ifEmpty { if (selectedClass.isNotEmpty()) schoolSections else emptyList() }
+    }
+    var selectedSection by remember(availableSections) { mutableStateOf(availableSections.firstOrNull().orEmpty()) }
+
+    val availableSubjects = remember(isAdmin, user, schoolSubjects) {
+        if (isAdmin) schoolSubjects else user.teacherSubjectsList.ifEmpty { schoolSubjects }
+    }
+    var selectedSubject by remember(availableSubjects) { mutableStateOf(availableSubjects.firstOrNull().orEmpty()) }
 
     AlertDialog(
-        onDismissRequest = { if (!isLinking) onDismiss() },
-        title = { Text("ربط قناة المدرسة على يوتيوب", fontWeight = FontWeight.Bold) },
+        onDismissRequest = onDismiss,
+        title = { Text("بدء بث فصل مباشر", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (config.isConnected) {
-                    Surface(color = Color(0xFFDCFCE7), shape = RoundedCornerShape(10.dp)) {
-                        Text(
-                            "متصل حالياً بالقناة: ${config.channelTitle.ifBlank { "قناة المدرسة" }}",
-                            color = Color(0xFF166534), fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.fillMaxWidth().padding(10.dp)
+                if (availableClasses.isEmpty()) {
+                    Text(
+                        "لا توجد صفوف مسندة لهذا الحساب بعد، يرجى إسناد الصفوف من إدارة المدرسة.",
+                        color = Color(0xFFB45309), fontSize = 13.sp
+                    )
+                } else {
+                    Text("الصف الدراسي", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        availableClasses.forEach { cls ->
+                            FilterChip(
+                                selected = selectedClass == cls,
+                                onClick = { selectedClass = cls },
+                                label = { Text(cls) }
+                            )
+                        }
+                    }
+
+                    Text("الشعبة", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        availableSections.forEach { sec ->
+                            FilterChip(
+                                selected = selectedSection == sec,
+                                onClick = { selectedSection = sec },
+                                label = { Text("شعبة $sec") }
+                            )
+                        }
+                    }
+
+                    Text("المادة الدراسية", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    if (availableSubjects.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            availableSubjects.forEach { subj ->
+                                FilterChip(
+                                    selected = selectedSubject == subj,
+                                    onClick = { selectedSubject = subj },
+                                    label = { Text(subj) }
+                                )
+                            }
+                        }
+                    } else {
+                        OutlinedTextField(
+                            value = selectedSubject,
+                            onValueChange = { selectedSubject = it },
+                            label = { Text("اسم المادة") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
-                }
-                OutlinedTextField(
-                    value = clientId,
-                    onValueChange = { clientId = it },
-                    label = { Text("Client ID") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = clientSecret,
-                    onValueChange = { clientSecret = it },
-                    label = { Text("Client Secret") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (statusMsg.isNotBlank()) {
-                    Text(statusMsg, fontSize = 12.sp, color = Color(0xFF0F172A))
-                }
-                Button(
-                    onClick = {
-                        val cid = clientId.trim()
-                        val csec = clientSecret.trim()
-                        if (cid.isEmpty() || csec.isEmpty()) {
-                            statusMsg = "يرجى التأكد من وجود Client ID و Client Secret."
-                            return@Button
-                        }
-                        isLinking = true
-                        statusMsg = "تم فتح المتصفح... سجّل الدخول بحساب قناة المدرسة ثم ارجع للتطبيق."
-                        scope.launch {
-                            val sessionRes = runCatching { ClassroomYouTubeApi.prepareLoopbackOAuth(cid) }
-                            val oauthSession = sessionRes.getOrElse {
-                                isLinking = false
-                                statusMsg = it.message ?: "تعذر تجهيز جلسة الربط"
-                                return@launch
-                            }
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(oauthSession.authUrl)))
-                            }.onFailure {
-                                runCatching { oauthSession.serverSocket.close() }
-                                isLinking = false
-                                statusMsg = "تعذر فتح المتصفح لإتمام تسجيل الدخول."
-                                return@launch
-                            }
-                            val res = ClassroomYouTubeApi.awaitOAuthAndExchange(oauthSession, cid, csec)
-                            res.onSuccess { tokens ->
-                                val saved = ClassroomLiveStore.saveConfig(
-                                    schoolId,
-                                    config.copy(
-                                        isEnabled = true,
-                                        clientId = cid,
-                                        clientSecret = csec,
-                                        refreshToken = tokens.refreshToken,
-                                        channelId = tokens.channelId,
-                                        channelTitle = tokens.channelTitle
-                                    )
-                                )
-                                isLinking = false
-                                if (saved) {
-                                    Toast.makeText(context, "تم ربط القناة: ${tokens.channelTitle}", Toast.LENGTH_LONG).show()
-                                    onDismiss()
-                                } else {
-                                    statusMsg = "تم الربط لكن تعذر حفظ الإعدادات في السحابة."
-                                }
-                            }.onFailure { err ->
-                                isLinking = false
-                                statusMsg = err.message ?: "فشل ربط القناة"
-                            }
-                        }
-                    },
-                    enabled = !isLinking,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    if (isLinking) {
-                        CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
-                        Spacer(Modifier.width(8.dp))
-                        Text("بانتظار موافقة جوجل...")
-                    } else {
-                        Icon(Icons.Default.Link, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (config.isConnected) "إعادة ربط قناة يوتيوب" else "تسجيل الدخول وربط القناة")
-                    }
-                }
-                if (config.isConnected && !isLinking) {
-                    TextButton(
-                        onClick = {
-                            scope.launch {
-                                ClassroomLiveStore.saveConfig(schoolId, config.copy(refreshToken = "", channelId = "", channelTitle = "", isEnabled = false))
-                                Toast.makeText(context, "تم فصل قناة يوتيوب", Toast.LENGTH_SHORT).show()
-                                onDismiss()
-                            }
-                        },
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                    ) { Text("فصل القناة الحالية", color = Color(0xFFD32F2F)) }
+
+                    Text(
+                        "سيظهر البث حصرياً لأولياء أمور $selectedClass - شعبة $selectedSection فقط.",
+                        fontSize = 12.sp, color = Color(0xFF0F766E)
+                    )
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss, enabled = !isLinking) { Text("إغلاق") }
-        }
+            Button(
+                onClick = { onStart(selectedSubject.ifBlank { "حصة مباشرة" }, selectedClass, selectedSection) },
+                enabled = selectedClass.isNotBlank() && selectedSection.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
+            ) { Text("بدء البث الآن") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
     )
 }
 
 @Composable
-private fun TeacherPermissionsDialog(
-    schoolId: String,
+private fun TeacherPermissionsAndScheduleDialog(
     config: ClassroomYouTubeConfig,
     teachers: List<UserAccount>,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onSave: (ClassroomYouTubeConfig) -> Unit
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var restrict by remember(config.restrictToAllowedTeachers) { mutableStateOf(config.restrictToAllowedTeachers) }
-    var selectedIds by remember(config.allowedTeacherIds) { mutableStateOf(config.allowedTeacherIds.toSet()) }
+    var restrict by remember { mutableStateOf(config.restrictToAllowedTeachers) }
+    var selectedIds by remember { mutableStateOf(config.allowedTeacherIds.toSet()) }
+    var schedules by remember { mutableStateOf(config.teacherSchedules) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("صلاحيات الأساتذة للبث", fontWeight = FontWeight.Bold) },
+        title = { Text("صلاحيات وأوقات الأساتذة", fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("حصر البث بأساتذة محددين فقط", fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("حصر البث بأساتذة محددين فقط", modifier = Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Switch(checked = restrict, onCheckedChange = { restrict = it })
                 }
-                if (!restrict) {
-                    Text("جميع الأساتذة في المدرسة يمكنهم بدء بث الفصل عند تفعيل الميزة.", fontSize = 12.sp, color = Color(0xFF64748B))
-                } else if (teachers.isEmpty()) {
-                    Text("لا توجد حسابات أساتذة مسجلة حالياً.", fontSize = 12.sp, color = Color(0xFF64748B))
+                HorizontalDivider()
+                if (teachers.isEmpty()) {
+                    Text("لا يوجد أساتذة مسجلون في المدرسة حالياً.", fontSize = 13.sp, color = Color(0xFF64748B))
                 } else {
-                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp)) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         items(teachers, key = { it.id }) { t ->
-                            val checked = selectedIds.contains(t.id)
-                            Row(
-                                Modifier.fillMaxWidth().clickable {
-                                    selectedIds = if (checked) selectedIds - t.id else selectedIds + t.id
-                                }.padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            val isAllowed = !restrict || selectedIds.contains(t.id)
+                            val win = schedules[t.id] ?: TeacherBroadcastWindow()
+                            Card(
+                                shape = RoundedCornerShape(12.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC))
                             ) {
-                                Checkbox(checked = checked, onCheckedChange = {
-                                    selectedIds = if (it) selectedIds + t.id else selectedIds - t.id
-                                })
-                                Spacer(Modifier.width(6.dp))
-                                Column {
-                                    Text(t.fullName.ifBlank { t.username }, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                                    if (t.username.isNotBlank()) Text("@${t.username}", fontSize = 11.sp, color = Color(0xFF64748B))
+                                Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (restrict) {
+                                            Checkbox(
+                                                checked = selectedIds.contains(t.id),
+                                                onCheckedChange = { chk ->
+                                                    selectedIds = if (chk) selectedIds + t.id else selectedIds - t.id
+                                                }
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(t.fullName, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                            Text(
+                                                if (!isAllowed) "غير مخوّل بالبث"
+                                                else if (win.isTimeRestricted) "مقيّد يومياً: ${win.startTime} - ${win.endTime}"
+                                                else "الوقت مفتوح طوال اليوم",
+                                                fontSize = 11.sp,
+                                                color = if (!isAllowed) Color(0xFF94A3B8) else Color(0xFF0F766E)
+                                            )
+                                        }
+                                        if (isAllowed) {
+                                            TextButton(
+                                                onClick = {
+                                                    val next = win.copy(isTimeRestricted = !win.isTimeRestricted)
+                                                    schedules = schedules + (t.id to next)
+                                                }
+                                            ) { Text(if (win.isTimeRestricted) "فتح الوقت" else "تحديد وقت", fontSize = 12.sp) }
+                                        }
+                                    }
+                                    if (isAllowed && win.isTimeRestricted) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedTextField(
+                                                value = win.startTime,
+                                                onValueChange = { v -> schedules = schedules + (t.id to win.copy(startTime = v)) },
+                                                label = { Text("من (HH:mm)", fontSize = 11.sp) },
+                                                singleLine = true,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            OutlinedTextField(
+                                                value = win.endTime,
+                                                onValueChange = { v -> schedules = schedules + (t.id to win.copy(endTime = v)) },
+                                                label = { Text("إلى (HH:mm)", fontSize = 11.sp) },
+                                                singleLine = true,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -412,120 +452,12 @@ private fun TeacherPermissionsDialog(
         },
         confirmButton = {
             Button(onClick = {
-                scope.launch {
-                    val ok = ClassroomLiveStore.saveConfig(
-                        schoolId,
-                        config.copy(restrictToAllowedTeachers = restrict, allowedTeacherIds = selectedIds.toList())
-                    )
-                    Toast.makeText(context, if (ok) "تم حفظ صلاحيات الأساتذة" else "تعذر الحفظ", Toast.LENGTH_SHORT).show()
-                    onDismiss()
-                }
-            }) { Text("حفظ") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
-    )
-}
-
-
-@Composable
-private fun StartClassroomBroadcastDialog(
-    students: List<com.example.model.StudentRecord>,
-    onDismiss: () -> Unit,
-    onConfirm: (subject: String, gradeClass: String, sectionName: String) -> Unit
-) {
-    val grades = remember(students) {
-        students.map { it.gradeClass.trim() }.filter { it.isNotBlank() }.distinct().sorted()
-    }
-    var subject by remember { mutableStateOf("") }
-    var gradeClass by remember(grades) { mutableStateOf(grades.firstOrNull().orEmpty()) }
-    val sections = remember(students, gradeClass) {
-        students.filter { gradeClass.isBlank() || it.gradeClass.trim() == gradeClass.trim() }
-            .map { it.sectionName.trim() }
-            .filter { it.isNotBlank() }
-            .distinct()
-            .sorted()
-    }
-    var sectionName by remember(sections) { mutableStateOf(sections.firstOrNull().orEmpty()) }
-    var errorMsg by remember { mutableStateOf("") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("بدء بث فصل مباشر", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = subject,
-                    onValueChange = { subject = it; errorMsg = "" },
-                    label = { Text("المادة الدراسية (مثلاً: الرياضيات)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = gradeClass,
-                    onValueChange = { gradeClass = it; errorMsg = "" },
-                    label = { Text("الصف الدراسي") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (grades.isNotEmpty()) {
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        grades.forEach { g ->
-                            val sel = gradeClass.trim() == g
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = if (sel) Color(0xFF0F172A) else Color(0xFFE2E8F0),
-                                modifier = Modifier.clickable {
-                                    gradeClass = g
-                                    val secs = students.filter { it.gradeClass.trim() == g }
-                                        .map { it.sectionName.trim() }.filter { it.isNotBlank() }.distinct().sorted()
-                                    if (secs.isNotEmpty() && !secs.contains(sectionName.trim())) sectionName = secs.first()
-                                    errorMsg = ""
-                                }
-                            ) {
-                                Text(g, color = if (sel) Color.White else Color(0xFF1E293B), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
-                            }
-                        }
-                    }
-                }
-                OutlinedTextField(
-                    value = sectionName,
-                    onValueChange = { sectionName = it; errorMsg = "" },
-                    label = { Text("الشعبة (مثلاً: أ)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (sections.isNotEmpty()) {
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        sections.forEach { s ->
-                            val sel = sectionName.trim() == s
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = if (sel) Color(0xFF0F172A) else Color(0xFFE2E8F0),
-                                modifier = Modifier.clickable { sectionName = s; errorMsg = "" }
-                            ) {
-                                Text("شعبة $s", color = if (sel) Color.White else Color(0xFF1E293B), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
-                            }
-                        }
-                    }
-                }
-                if (errorMsg.isNotBlank()) {
-                    Text(errorMsg, color = Color(0xFFD32F2F), fontSize = 12.sp)
-                }
-                Text("سيظهر البث حصرياً لأولياء أمور هذا الصف وهذه الشعبة فقط.", fontSize = 11.sp, color = Color(0xFF64748B))
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val g = gradeClass.trim()
-                    if (g.isEmpty()) {
-                        errorMsg = "يرجى تحديد الصف الدراسي أولاً."
-                        return@Button
-                    }
-                    onConfirm(subject.trim().ifBlank { "حصة دراسية" }, g, sectionName.trim())
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))
-            ) { Text("بدء البث الآن") }
+                onSave(config.copy(
+                    restrictToAllowedTeachers = restrict,
+                    allowedTeacherIds = selectedIds.toList(),
+                    teacherSchedules = schedules
+                ))
+            }) { Text("حفظ الإعدادات") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
     )
