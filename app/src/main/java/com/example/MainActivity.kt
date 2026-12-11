@@ -2864,7 +2864,7 @@ fun AuthenticatedMainPlatform(
                 if (currentUser?.role == UserRole.TEACHER && currentUser?.isBusDriverAccount != true && activeSection != AppSection.SMART_CURRICULUM_PLAN) {
                     TeacherCurriculumProgressRibbon(
                         viewModel = viewModel,
-                        onOpenCurriculumPlan = { viewModel.selectSection(AppSection.SMART_CURRICULUM_PLAN) }
+                        onOpenCurriculumPlan = { viewModel.navigateToSection(AppSection.SMART_CURRICULUM_PLAN) }
                     )
                 }
 

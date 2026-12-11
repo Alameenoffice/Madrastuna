@@ -1665,6 +1665,18 @@ class SchoolRepository(context: Context) {
     // 5. schools/{schoolId}/grades & Exam Schedules
     // =========================================================================
 
+    fun loadSmartCurriculumPlans(schoolId: String = getActiveSchoolId()): List<com.example.model.SmartCurriculumPlan> {
+        if (schoolId.isBlank()) return emptyList()
+        val raw = prefs.getString(scopedKey(schoolId, "smart_curriculum_plans"), null)
+        return com.example.model.SmartCurriculumJsonCodec.listFromJson(raw)
+    }
+
+    fun saveSmartCurriculumPlans(plans: List<com.example.model.SmartCurriculumPlan>, schoolId: String = getActiveSchoolId()) {
+        if (schoolId.isBlank()) return
+        val json = com.example.model.SmartCurriculumJsonCodec.listToJson(plans)
+        prefs.edit().putString(scopedKey(schoolId, "smart_curriculum_plans"), json).apply()
+    }
+
     fun loadExamSchedules(schoolId: String = getActiveSchoolId()): List<ExamScheduleItem> {
         if (schoolId.isBlank()) return emptyList()
         val raw = prefs.getString(scopedKey(schoolId, FirebaseConfigConstants.COL_EXAMS), null)
@@ -4869,15 +4881,4 @@ fun parseDeveloperBroadcastsPayload(raw: String): List<DeveloperBroadcastItem> {
         emptyList()
     }
 
-    fun loadSmartCurriculumPlans(schoolId: String = getActiveSchoolId()): List<com.example.model.SmartCurriculumPlan> {
-        if (schoolId.isBlank()) return emptyList()
-        val raw = prefs.getString(scopedKey(schoolId, "smart_curriculum_plans"), null)
-        return com.example.model.SmartCurriculumJsonCodec.listFromJson(raw)
-    }
-
-    fun saveSmartCurriculumPlans(plans: List<com.example.model.SmartCurriculumPlan>, schoolId: String = getActiveSchoolId()) {
-        if (schoolId.isBlank()) return
-        val json = com.example.model.SmartCurriculumJsonCodec.listToJson(plans)
-        prefs.edit().putString(scopedKey(schoolId, "smart_curriculum_plans"), json).apply()
-    }
 }
