@@ -710,7 +710,7 @@ private fun CreateAndExtractCurriculumDialog(
                         )
                     }
                 }
-            ) { Icon(Icons.Filled.AutoAwesome, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("استخراج ومراجعة") }
+            ) { Icon(Icons.Filled.FindInPage, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("استخراج ومراجعة") }
         },
         dismissButton = { TextButton(enabled = !isExtracting, onClick = onDismiss) { Text("إلغاء") } }
     )

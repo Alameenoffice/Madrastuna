@@ -99,18 +99,40 @@ fun DrawerProMembershipCard(expiryDate: String, isDarkMode: Boolean, schoolName:
         val exp = gov.subscriptionExpiryDate.ifBlank { expiryDate }.trim()
         val trialGrad = if (isDarkMode) listOf(Color(0xFF1E293B), Color(0xFF0F172A)) else listOf(Color(0xFF334155), Color(0xFF1E293B))
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Brush.linearGradient(trialGrad)).border(1.dp, Color(0xFF94A3B8).copy(0.45f), RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF38BDF8).copy(0.16f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.HourglassTop, null, tint = Color(0xFF7DD3FC), modifier = Modifier.size(20.dp))
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(gov.appliedPlanName.ifBlank { "الباقة التجريبية" }, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 12.5.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        Surface(shape = RoundedCornerShape(50), color = Color(0xFFF59E0B).copy(0.26f)) {
-                            Text(if (gov.daysRemaining != null) "تجريبي • ${gov.daysRemaining} يوم" else "تجريبي", Modifier.padding(horizontal = 7.dp, vertical = 1.dp), color = Color(0xFFFEF3C7), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        }
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF38BDF8).copy(0.16f)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.HourglassTop, null, tint = Color(0xFF7DD3FC), modifier = Modifier.size(20.dp))
                     }
-                    Text(if (exp.isNotBlank()) "نسخة تجريبية مؤقتة • تنتهي في $exp" else "حساب تجريبي مؤقت (بانتظار التفعيل الرسمي)", color = Color(0xFFCBD5E1), fontSize = 11.sp)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(gov.appliedPlanName.ifBlank { "الباقة التجريبية" }, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Text("نسخة تجريبية مؤقتة", color = Color(0xFFCBD5E1), fontSize = 11.sp, maxLines = 1)
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(0.24f)).padding(horizontal = 10.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(shape = RoundedCornerShape(50), color = Color(0xFFF59E0B).copy(0.24f)) {
+                        Text(
+                            text = if (gov.daysRemaining != null) "تجريبي • ${gov.daysRemaining} يوم" else "تجريبي",
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            color = Color(0xFFFEF3C7),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    Text(
+                        text = if (exp.isNotBlank()) "تنتهي في $exp" else "بانتظار التفعيل الرسمي",
+                        color = Color(0xFFE2E8F0),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
         }

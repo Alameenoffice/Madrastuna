@@ -175,7 +175,7 @@ fun DeveloperGovernanceRootOverlay(content: @Composable () -> Unit) {
             val accent = if (isMaint) EmeraldPrimary else Color(0xFFC62828)
             val bubbleTexts = if (isMaint) listOf(
                 "نضبط الخوادم ونشدّ البراغي لأجلكم!",
-                "تحديثات سريعة لتعود المنصة أسرع وأجمل ✨",
+                "تحديثات سريعة لتعود المنصة أسرع وأفضل",
                 "اضغط عليّ أو أعد المحاولة بعد قليل!"
             ) else listOf(
                 "الحساب متوقف مؤقتاً لحين مراجعة الإدارة",

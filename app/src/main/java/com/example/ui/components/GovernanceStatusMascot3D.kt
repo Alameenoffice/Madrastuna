@@ -36,8 +36,7 @@ fun GovernanceStatusMascot3D(
     }
     val mood = when {
         isChecking -> LoginMascotMood.CHECKING
-        state == GovernanceMascotState.MAINTENANCE ->
-            if (reactionNonce > 0 && reactionNonce % 2 == 1) LoginMascotMood.SUCCESS else LoginMascotMood.IDLE
+        state == GovernanceMascotState.MAINTENANCE -> LoginMascotMood.IDLE
         else -> LoginMascotMood.ERROR_SAD
     }
 

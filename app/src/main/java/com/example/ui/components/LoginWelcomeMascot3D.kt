@@ -179,7 +179,9 @@ fun LoginWelcomeMascot3D(
         label = "peek_scale"
     )
 
-    val targetHeadTilt = when (mood) {
+    val targetHeadTilt = if (outfit != LoginMascotOutfit.STUDENT_DEFAULT) {
+        if (mood == LoginMascotMood.CHECKING) scanPhase * 4.5f else (breathPhase - 0.5f) * 4f
+    } else when (mood) {
         LoginMascotMood.CHECKING -> -9f
         LoginMascotMood.ERROR_CONFUSED -> 13f
         LoginMascotMood.ERROR_DISAPPOINTED -> -7f
@@ -200,7 +202,9 @@ fun LoginWelcomeMascot3D(
         label = "head_tilt"
     )
 
-    val targetGazeX = when (mood) {
+    val targetGazeX = if (outfit == LoginMascotOutfit.ENGINEER_MAINTENANCE) {
+        scanPhase * 0.42f
+    } else when (mood) {
         LoginMascotMood.PEEKING_TYPING -> {
             val progress = (schoolCodeLength.coerceAtMost(10) / 10f)
             -0.65f + progress * 1.3f
@@ -495,7 +499,8 @@ fun LoginWelcomeMascot3D(
                         mood = mood,
                         waveAngle = waveAngle,
                         breathPhase = breathPhase,
-                        drawFrontOverlayOnly = false
+                        drawFrontOverlayOnly = false,
+                        outfit = outfit
                     )
                 }
 
@@ -561,14 +566,13 @@ fun LoginWelcomeMascot3D(
                         mood = mood,
                         waveAngle = waveAngle,
                         breathPhase = breathPhase,
-                        drawFrontOverlayOnly = true
+                        drawFrontOverlayOnly = true,
+                        outfit = outfit
                     )
                 }
             }
 
-            if (outfit == LoginMascotOutfit.ENGINEER_MAINTENANCE) {
-                drawEngineerWrenchProp3D(cx = cx, shoulderY = h * 0.665f + totalY, unit = unit, waveAngle = waveAngle)
-            } else if (outfit == LoginMascotOutfit.SECURITY_SUSPENDED) {
+            if (outfit == LoginMascotOutfit.SECURITY_SUSPENDED) {
                 drawFloatingSecurityShield3D(x = cx + 62f * unit, y = h * 0.28f + breathOffset, unit = unit)
             }
 
@@ -1682,9 +1686,27 @@ private fun DrawScope.drawCoordinatedHands3D(
     mood: LoginMascotMood,
     waveAngle: Float,
     breathPhase: Float,
-    drawFrontOverlayOnly: Boolean
+    drawFrontOverlayOnly: Boolean,
+    outfit: LoginMascotOutfit = LoginMascotOutfit.STUDENT_DEFAULT
 ) {
     val gentleFloat = (breathPhase - 0.5f) * 2.0f * unit
+
+    if (outfit != LoginMascotOutfit.STUDENT_DEFAULT) {
+        if (drawFrontOverlayOnly) return
+        drawSmoothSculptedHand(
+            center = Offset(cx - 43f * unit, shoulderY + 35f * unit + gentleFloat * 0.7f),
+            unit = unit,
+            rotationDeg = 10f,
+            isRightHand = false
+        )
+        drawSmoothSculptedHand(
+            center = Offset(cx + 43f * unit, shoulderY + 35f * unit + gentleFloat * 0.7f),
+            unit = unit,
+            rotationDeg = -10f,
+            isRightHand = true
+        )
+        return
+    }
 
     when (mood) {
         LoginMascotMood.IDLE -> {

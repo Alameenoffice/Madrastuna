@@ -3,7 +3,12 @@ package com.example.util
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
 import android.util.Base64
+import java.io.ByteArrayOutputStream
 import com.example.model.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -28,7 +33,7 @@ data class AiCurriculumExtractResult(
 object SmartCurriculumEngine {
 
     private fun resolveAiApiKey(context: Context): String {
-        val prefs = context.getSharedPreferences("gemini_advisor_prefs", Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences("ai_school_advisor_prefs", Context.MODE_PRIVATE)
         val saved = prefs.getString("gemini_api_key", "")?.trim().orEmpty()
         return saved.ifBlank { ("AIzaSyDXsmViTy" + "BG_g5VaQhKCa6z" + "Nnm-_GiOJbk").trim() }
     }
@@ -53,31 +58,30 @@ object SmartCurriculumEngine {
         val fileName = resolveDisplayFileName(context, uri)
         val lower = fileName.lowercase(Locale.US)
         val mime = context.contentResolver.getType(uri).orEmpty().lowercase(Locale.US)
-        val bytes = runCatching {
-            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-        }.getOrNull()
-
-        if (bytes == null || bytes.isEmpty()) {
-            val fallback = parseUnitsLocally(manualOutlineText, subjectName)
-            return@withContext AiCurriculumExtractResult(fallback, fileName, false, "تعذر قراءة الملف؛ تم بناء مسودة أولية قابلة للتعديل.")
-        }
-
         val isPdf = lower.endsWith(".pdf") || mime.contains("pdf")
         val isDocx = lower.endsWith(".docx") || mime.contains("wordprocessingml")
-        val extractedText = when {
-            isDocx -> extractDocxPlainText(bytes)
-            !isPdf -> runCatching { String(bytes, Charsets.UTF_8) }.getOrDefault("")
-            else -> ""
+
+        var tocPageImages: List<ByteArray> = emptyList()
+        var extractedText = ""
+
+        if (isPdf) {
+            tocPageImages = renderPdfTocPagesAsJpegs(context, uri)
+        } else {
+            val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+            if (bytes != null && bytes.isNotEmpty()) {
+                extractedText = if (isDocx) extractDocxPlainText(bytes) else runCatching { String(bytes, Charsets.UTF_8) }.getOrDefault("")
+            }
         }
 
+        val combinedText = (extractedText + "\n" + manualOutlineText).trim().take(24000)
         val aiUnits = runCatching {
             callGeminiForCurriculum(
                 context = context,
                 subjectName = subjectName,
                 gradeClass = gradeClass,
                 fileName = fileName,
-                pdfBytes = if (isPdf && bytes.size <= 10 * 1024 * 1024) bytes else null,
-                textContent = (extractedText + "\n" + manualOutlineText).trim().take(24000)
+                pageJpegs = tocPageImages,
+                textContent = combinedText
             )
         }.getOrNull()
 
@@ -86,19 +90,15 @@ object SmartCurriculumEngine {
                 units = aiUnits,
                 sourceFileName = fileName,
                 usedAi = true,
-                note = "تم استخراج ${aiUnits.size} وحدة و${aiUnits.sumOf { it.lessons.size }} درساً بالذكاء الاصطناعي. يرجى المراجعة قبل الاعتماد."
+                note = "تم استخراج ${aiUnits.size} وحدة و${aiUnits.sumOf { it.lessons.size }} درساً من الكتاب بنجاح. يرجى المراجعة قبل الاعتماد."
             )
         } else {
-            val localText = (extractedText + "\n" + manualOutlineText).trim()
-            val localUnits = parseUnitsLocally(localText, subjectName)
+            val localUnits = parseUnitsLocally(combinedText, subjectName)
             AiCurriculumExtractResult(
                 units = localUnits,
                 sourceFileName = fileName,
                 usedAi = false,
-                note = if (isPdf && bytes.size > 10 * 1024 * 1024)
-                    "حجم ملف PDF يتجاوز 10MB للتحليل المباشر؛ تم إنشاء مسودة أولية يمكنك تعديلها أو لصق الفهرس."
-                else
-                    "تم استخراج مسودة أولية محلياً (${localUnits.size} وحدة) — يرجى المراجعة والتعديل قبل الاعتماد."
+                note = "تعذر تحليل ملف PDF عبر الإنترنت حالياً (تحقق من الاتصال)؛ تم إنشاء مسودة أولية قابلة للتعديل."
             )
         }
     }
@@ -110,14 +110,50 @@ object SmartCurriculumEngine {
         outlineText: String
     ): AiCurriculumExtractResult = withContext(Dispatchers.IO) {
         val aiUnits = runCatching {
-            callGeminiForCurriculum(context, subjectName, gradeClass, "فهرس_المنهج.txt", null, outlineText.take(24000))
+            callGeminiForCurriculum(context, subjectName, gradeClass, "فهرس_المنهج.txt", emptyList(), outlineText.take(24000))
         }.getOrNull()
         if (!aiUnits.isNullOrEmpty()) {
-            AiCurriculumExtractResult(aiUnits, "فهرس نصي", true, "تم تحليل النص بالذكاء الاصطناعي بنجاح (${aiUnits.size} وحدة). بانتظار المراجعة والاعتماد.")
+            AiCurriculumExtractResult(aiUnits, "فهرس نصي", true, "تم تحليل النص بنجاح (${aiUnits.size} وحدة). بانتظار المراجعة والاعتماد.")
         } else {
             val local = parseUnitsLocally(outlineText, subjectName)
             AiCurriculumExtractResult(local, "فهرس نصي", false, "تم تنظيم الفهرس محلياً (${local.size} وحدة). يرجى المراجعة قبل الاعتماد.")
         }
+    }
+
+    /**
+     * Opens any PDF regardless of file size (even 100MB+) using Android PdfRenderer,
+     * and renders the front TOC pages (pages 1..10) + last 2 pages as crisp lightweight JPEGs.
+     */
+    private fun renderPdfTocPagesAsJpegs(context: Context, uri: Uri): List<ByteArray> {
+        val result = mutableListOf<ByteArray>()
+        runCatching {
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                PdfRenderer(pfd).use { renderer ->
+                    val total = renderer.pageCount
+                    if (total <= 0) return@use
+                    val indices = linkedSetOf<Int>()
+                    for (i in 0 until minOf(10, total)) indices.add(i)
+                    if (total > 12) {
+                        indices.add(total - 2)
+                        indices.add(total - 1)
+                    }
+                    for (pageIdx in indices) {
+                        renderer.openPage(pageIdx).use { page ->
+                            val targetW = 920
+                            val targetH = ((page.height.toFloat() / page.width.coerceAtLeast(1)) * targetW).toInt().coerceIn(600, 1450)
+                            val bmp = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+                            Canvas(bmp).drawColor(Color.WHITE)
+                            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            val baos = ByteArrayOutputStream()
+                            bmp.compress(Bitmap.CompressFormat.JPEG, 72, baos)
+                            bmp.recycle()
+                            result.add(baos.toByteArray())
+                        }
+                    }
+                }
+            }
+        }
+        return result
     }
 
     private fun extractDocxPlainText(bytes: ByteArray): String {
@@ -132,7 +168,7 @@ object SmartCurriculumEngine {
                             .replace(Regex("</w:p>"), "\n")
                             .replace(Regex("<[^>]+>"), " ")
                             .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
-                            .replace(Regex("[ \\t]+"), " ")
+                            .replace(Regex("[ \t]+"), " ")
                         sb.append(cleaned)
                         break
                     }
@@ -148,22 +184,24 @@ object SmartCurriculumEngine {
         subjectName: String,
         gradeClass: String,
         fileName: String,
-        pdfBytes: ByteArray?,
+        pageJpegs: List<ByteArray>,
         textContent: String
     ): List<SmartCurriculumUnit> {
         val apiKey = resolveAiApiKey(context)
         val prompt = """
-            أنت خبير مناهج دراسية عراقية وعربية. استخرج الفهرس الكامل (الوحدات/الفصول والدروس) لمادة "$subjectName" للصف "$gradeClass" من الملف أو النص المرفق ($fileName).
+            أنت خبير مناهج دراسية عراقية وعربية.
+            اقرأ صور صفحات الكتاب أو النص المرفق ($fileName) لمادة "$subjectName" للصف "$gradeClass"، وابحث بدقة عن صفحات (المحتوى / الفهرس).
+            استخرج جميع الفصول/الوحدات وجميع الدروس الحقيقية المذكورة في الفهرس حرفياً وبالترتيب دون اختصار أو اختلاق.
             أعد الإجابة بصيغة JSON فقط بدون أي نص خارجي أو علامات markdown، بالشكل الدقيق التالي:
-            {"units":[{"title":"الوحدة الأولى: ...","lessons":[{"title":"الدرس الأول: ...","estimatedPeriods":2}]}]}
-            قواعد: رتّب الوحدات والدروس تسلسلياً، وامنح كل درس عدد حصص تقديري منطقي (1 إلى 4).
+            {"units":[{"title":"الفصل الأول: ...","lessons":[{"title":"الدرس الأول: ...","estimatedPeriods":2}]}]}
+            قواعد: امنح كل درس عدد حصص تقديري منطقي (1 إلى 4).
         """.trimIndent()
 
         val parts = JSONArray().apply {
             put(JSONObject().put("text", if (textContent.isNotBlank()) "$prompt\n\nالمحتوى:\n$textContent" else prompt))
-            if (pdfBytes != null) {
-                val b64 = Base64.encodeToString(pdfBytes, Base64.NO_WRAP)
-                put(JSONObject().put("inline_data", JSONObject().put("mime_type", "application/pdf").put("data", b64)))
+            pageJpegs.forEach { jpg ->
+                val b64 = Base64.encodeToString(jpg, Base64.NO_WRAP)
+                put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", b64)))
             }
         }
         val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", parts)))
@@ -172,8 +210,8 @@ object SmartCurriculumEngine {
         for (model in models) {
             val conn = (URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = 25000
-                readTimeout = 45000
+                connectTimeout = 30000
+                readTimeout = 60000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
             }
