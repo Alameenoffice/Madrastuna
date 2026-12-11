@@ -90,19 +90,19 @@ private fun PrivateClassroomSecurityMockup(progress: Float, ambient: Float) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
             .background(Color(0xFF0A1929)).border(1.2.dp, Color(0xFF10B981).copy(0.35f + 0.35f * glow), RoundedCornerShape(18.dp))
-            .padding(11.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().padding(end = 36.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.size(28.dp).clip(CircleShape).background(Color(0xFF10B981).copy(0.18f)), contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.VerifiedUser, null, tint = Color(0xFF34D399), modifier = Modifier.size(16.dp))
                 }
-                Text("حماية الصف الخامس • شعبة أ", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
+                Text("حماية الصف الخامس • أ", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF065F46)).padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Icon(Icons.Filled.Lock, null, tint = Color(0xFF6EE7B7), modifier = Modifier.size(11.dp))
-                Text("مشفّر", color = Color(0xFFD1FAE5), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("مشفّر", color = Color(0xFFD1FAE5), fontSize = 9.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
             }
         }
         rows.forEachIndexed { i, (label, tag, allowed) ->
@@ -112,7 +112,7 @@ private fun PrivateClassroomSecurityMockup(progress: Float, ambient: Float) {
                 Modifier.fillMaxWidth().alpha(alpha).clip(RoundedCornerShape(11.dp))
                     .background(if (allowed) Color(0xFF10B981).copy(0.10f) else Color(0xFFEF4444).copy(0.10f))
                     .border(0.8.dp, tint.copy(0.35f), RoundedCornerShape(11.dp))
-                    .padding(horizontal = 9.dp, vertical = 7.dp),
+                    .padding(horizontal = 9.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -116,6 +116,30 @@ fun OnboardingScreen(
     val slides = remember {
         listOf(
             OnboardingSlideData(
+                badge = "بث صفي حي ومشفّر",
+                badgeIcon = Icons.Filled.Videocam,
+                title = "البث المباشر للحصص الدراسية",
+                description = "انقل الشرح والسبورة بالصوت والصورة الحية " +
+                    "لطلبتك وأولياء الأمور بخصوصية وأمان تام.",
+                highlights = listOf(
+                    "بث فائق الوضوح ينقل الدرس مباشرة من داخل الصف",
+                    "خصوصية محصورة بطلبة وأولياء أمور الشعبة فقط",
+                    "تنبيه فوري للانضمام بلمسة واحدة لحظة بدء الحصة"
+                )
+            ),
+            OnboardingSlideData(
+                badge = "تطبيق بوابة مدرستي",
+                badgeIcon = Icons.Filled.Fingerprint,
+                title = "الحضور والانصراف ببصمة الوجه والإصبع",
+                description = "تطبيق مخصص لبوابة المدرسة يسجل حضور " +
+                    "وانصراف الطلبة والكادر ببصمة الوجه والإصبع.",
+                highlights = listOf(
+                    "تسجيل فوري ودقيق للحضور والانصراف بالوجه أو الإصبع",
+                    "إشعار لحظي لولي الأمر عند دخول الطالب أو مغادرته",
+                    "مزامنة تلقائية مع سجلات الدوام اليومي للإدارة"
+                )
+            ),
+            OnboardingSlideData(
                 badge = "ميزة تعليمية حصرية",
                 badgeIcon = Icons.Filled.MenuBook,
                 title = "واحة القراءة الذكية",
@@ -412,27 +436,29 @@ fun OnboardingScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             when (pageIndex) {
-                                0 -> OnboardingReadingOasisStage(
+                                0 -> OnboardingLiveBroadcastStage(stageDiameter, isDarkMode)
+                                1 -> OnboardingGateBiometricStage(stageDiameter, isDarkMode)
+                                2 -> OnboardingReadingOasisStage(
                                     size = stageDiameter,
                                     isDarkMode = isDarkMode
                                 )
-                                1 -> OnboardingMathOasisStage(
+                                3 -> OnboardingMathOasisStage(
                                     size = stageDiameter,
                                     isDarkMode = isDarkMode
                                 )
-                                2 -> OnboardingQuranOasisStage(
+                                4 -> OnboardingQuranOasisStage(
                                     size = stageDiameter,
                                     isDarkMode = isDarkMode
                                 )
-                                3 -> OnboardingEnglishOasisStage(
+                                5 -> OnboardingEnglishOasisStage(
                                     size = stageDiameter,
                                     isDarkMode = isDarkMode
                                 )
-                                4 -> OnboardingUnifiedEcosystemStage(
+                                6 -> OnboardingUnifiedEcosystemStage(
                                     size = stageDiameter,
                                     isDarkMode = isDarkMode
                                 )
-                                5 -> OnboardingSmartTrackingStage(
+                                7 -> OnboardingSmartTrackingStage(
                                     size = stageDiameter,
                                     isDarkMode = isDarkMode
                                 )
