@@ -470,8 +470,8 @@ fun CalmAcousticEmptyStateCard(
             Text(
                 text = "لا يوجد بث صوتي مباشر حالياً • ستظهر الجلسات هنا فور إطلاقها من الإدارة",
                 style = MaterialTheme.typography.bodyMedium,
-                color = colorScheme.onSurfaceVariant,
-                fontWeight = FontWeight.Medium,
+                color = if (isDark) Color(0xFFEAFBF4) else Color(0xFF0F3D30),
+                fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
                 lineHeight = 22.sp
             )

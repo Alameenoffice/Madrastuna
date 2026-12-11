@@ -37,6 +37,7 @@ import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.rememberLottieComposition
 import com.example.BuildConfig
 import com.example.data.DeveloperPortalBridge
+import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -161,19 +162,93 @@ fun DeveloperGovernanceRootOverlay(content: @Composable () -> Unit) {
         content()
         if (gov.maintenanceMode || (gov.schoolId.isNotBlank() && gov.isSchoolBlocked())) {
             val isMaint = gov.maintenanceMode
+            var mascotTapNonce by remember { mutableIntStateOf(0) }
+            var checkTrigger by remember { mutableIntStateOf(0) }
+            var isCheckingGov by remember { mutableStateOf(false) }
+            LaunchedEffect(checkTrigger) {
+                if (checkTrigger > 0) {
+                    isCheckingGov = true
+                    delay(1500L)
+                    isCheckingGov = false
+                }
+            }
+            val accent = if (isMaint) EmeraldPrimary else Color(0xFFC62828)
+            val bubbleTexts = if (isMaint) listOf(
+                "نضبط الخوادم ونشدّ البراغي لأجلكم!",
+                "تحديثات سريعة لتعود المنصة أسرع وأجمل ✨",
+                "اضغط عليّ أو أعد المحاولة بعد قليل!"
+            ) else listOf(
+                "الحساب متوقف مؤقتاً لحين مراجعة الإدارة",
+                "اضغط إعادة التحقق فور تجديد التفعيل"
+            )
+            val speechText = if (isCheckingGov) "جاري الفحص والاتصال بالخادم الآن..." else bubbleTexts[mascotTapNonce % bubbleTexts.size]
+
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 0.97f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}, contentAlignment = Alignment.Center) {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(24.dp), elevation = CardDefaults.cardElevation(defaultElevation = 6.dp), modifier = Modifier.fillMaxWidth().padding(24.dp)) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(28.dp)) {
-                            Surface(color = if (isMaint) EmeraldSoftBg else Color(0xFFFFEBEE), shape = RoundedCornerShape(50)) {
-                                Icon(if (isMaint) Icons.Filled.Build else Icons.Filled.Lock, null, tint = if (isMaint) EmeraldPrimary else Color(0xFFC62828), modifier = Modifier.padding(16.dp).size(36.dp))
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background.copy(alpha = 0.96f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}, contentAlignment = Alignment.Center) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        shape = RoundedCornerShape(28.dp),
+                        border = BorderStroke(1.2.dp, accent.copy(alpha = 0.22f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(22.dp)
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 26.dp)) {
+                            Surface(color = accent.copy(alpha = 0.11f), shape = RoundedCornerShape(50)) {
+                                Text(
+                                    text = if (isMaint) "⚙️ تحديث وصيانة مجدولة" else "🛡️ مراجعة حالة الحساب",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accent,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                )
                             }
-                            Spacer(Modifier.height(16.dp))
-                            Text(if (isMaint) "المنصة في وضع الصيانة" else "تم إيقاف حساب المدرسة مؤقتاً", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = if (isMaint) EmeraldDark else Color(0xFFB71C1C), textAlign = TextAlign.Center)
-                            Spacer(Modifier.height(10.dp))
-                            Text(if (isMaint) gov.maintenanceMessage.ifBlank { "نعمل حالياً على تحديث المنصة لتقديم تجربة أفضل." } else gov.suspendReason.ifBlank { "انتهت مدة الاشتراك أو تم إيقاف الحساب من الإدارة المركزية." }, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.height(6.dp))
+                            GovernanceStatusMascot3D(
+                                state = if (isMaint) GovernanceMascotState.MAINTENANCE else GovernanceMascotState.SUSPENDED,
+                                isChecking = isCheckingGov,
+                                reactionNonce = mascotTapNonce,
+                                onTap = { mascotTapNonce++ },
+                                size = 186.dp
+                            )
+                            Surface(
+                                color = if (isMaint) Color(0xFFECFDF5) else Color(0xFFFEF2F2),
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, accent.copy(alpha = 0.25f))
+                            ) {
+                                Text(
+                                    text = speechText,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isMaint) EmeraldDark else Color(0xFF991B1B),
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                )
+                            }
+                            Spacer(Modifier.height(14.dp))
+                            Text(if (isMaint) "المنصة في وضع الصيانة" else "تم إيقاف حساب المدرسة مؤقتاً", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = if (isMaint) EmeraldDark else Color(0xFFB71C1C), textAlign = TextAlign.Center)
+                            Spacer(Modifier.height(8.dp))
+                            Text(if (isMaint) gov.maintenanceMessage.ifBlank { "نعمل حالياً على تحديث المنصة لتقديم تجربة أفضل." } else gov.suspendReason.ifBlank { "انتهت مدة الاشتراك أو تم إيقاف الحساب من الإدارة المركزية." }, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 22.sp)
                             Spacer(Modifier.height(22.dp))
-                            Button(onClick = { DeveloperPortalBridge.syncInBackground(gov.schoolId) }, colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary), shape = RoundedCornerShape(14.dp)) { Text(if (isMaint) "إعادة المحاولة" else "إعادة التحقق", style = MaterialTheme.typography.labelLarge, color = Color.White) }
+                            Button(
+                                onClick = {
+                                    mascotTapNonce++
+                                    checkTrigger++
+                                    DeveloperPortalBridge.syncInBackground(gov.schoolId)
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = accent),
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth().height(50.dp)
+                            ) {
+                                if (isCheckingGov) {
+                                    CircularProgressIndicator(color = Color.White, strokeWidth = 2.2.dp, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(10.dp))
+                                    Text("جاري الفحص...", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color.White)
+                                } else {
+                                    Icon(if (isMaint) Icons.Filled.Build else Icons.Filled.Lock, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(if (isMaint) "إعادة المحاولة" else "إعادة التحقق", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color.White)
+                                }
+                            }
                         }
                     }
                 }
