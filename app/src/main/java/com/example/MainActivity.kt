@@ -363,7 +363,7 @@ fun MadrasatiRootApp(
         val hasValidCfgName = cleanCfgName.isNotBlank() && cleanCfgName != "مدرستي الذكية" &&
             (schoolConfig.isSetupCompleted || schoolConfig.schoolId.isNotBlank())
         when {
-            !discoveredSchoolName.isNullOrBlank() && discoveredSchoolName.trim() != "مدرستي الذكية" -> discoveredSchoolName.trim()
+            discoveredSchoolName?.trim()?.takeIf { it.isNotBlank() && it != "مدرستي الذكية" } != null -> discoveredSchoolName?.trim()
             hasValidCfgName -> cleanCfgName
             !biometricCredentials?.schoolName.isNullOrBlank() -> biometricCredentials?.schoolName?.trim()
             else -> null

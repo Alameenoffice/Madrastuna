@@ -1992,7 +1992,7 @@ fun MinistryExecutiveSuiteScreen(
 
     val isAdmin = currentUser?.role == UserRole.ADMIN
     val schoolId = schoolConfig.schoolId.ifBlank { "default_school" }
-    val principalName = viewModel.resolvePrincipalDisplayName()
+    val principalName = viewModel.resolvePrincipalDisplayName().ifBlank { "........................" }
 
     val activeStudents = remember(allStudents, schoolId) {
         allStudents.filter { (it.schoolId.isEmpty() || it.schoolId == schoolId) && it.isActive }
