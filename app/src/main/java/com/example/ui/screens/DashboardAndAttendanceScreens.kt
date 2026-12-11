@@ -1576,6 +1576,7 @@ fun DashboardScreen(
                     add(Triple(AppSection.ATTENDANCE, Icons.Filled.HowToReg, if (isParentOrStudent) "حالة الحضور وعداد الغياب الخاص" else "رصد الحضور والغياب وتبليغ واتساب"))
                     add(Triple(AppSection.SCHEDULE_HOMEWORK, Icons.Filled.CalendarMonth, "جدول الحصص والتحضير اليومي"))
                     add(Triple(AppSection.CURRICULUM_BOOKS, Icons.Filled.AutoStories, "المناهج العراقية الرسمية وقارئ الكتب الفائق"))
+                    add(Triple(AppSection.SMART_CURRICULUM_PLAN, Icons.Filled.Timeline, "الخطة الدراسية السنوية والمنهج الذكي بالذكاء الاصطناعي"))
                     add(Triple(AppSection.EXAMS_GRADES, Icons.Filled.Assessment, if (isParentOrStudent) "جدول كشف درجات الطالب التفصيلي" else "الامتحانات ورصد الدرجات حسب المادة"))
                     if (featureSettings.honorRollEnabled) {
                         add(Triple(AppSection.HONOR_ROLL, Icons.Filled.WorkspacePremium, "لوحة الشرف للمتفوقين (عام)"))

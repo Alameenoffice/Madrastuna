@@ -56,6 +56,7 @@ val HOME_SECTIONS_CATALOG: List<Pair<String, String>> = listOf(
     "ATTENDANCE" to "الحضور والغياب",
     "SCHEDULE_HOMEWORK" to "الجدول والواجبات",
     "CURRICULUM_BOOKS" to "المناهج الدراسية",
+    "SMART_CURRICULUM_PLAN" to "الخطة الدراسية والمنهج الذكي",
     "EXAMS_GRADES" to "الامتحانات والدرجات",
     "HONOR_ROLL" to "لوحة الشرف",
     "TEACHER_EVALUATION" to "تقييم الكادر التدريسي",

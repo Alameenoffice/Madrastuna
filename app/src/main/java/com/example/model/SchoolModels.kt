@@ -290,6 +290,7 @@ enum class AppSection(private val rawArabicTitle: String) {
     SCHOOL_TRANSPORT("النقل والخطوط المدرسية"),
     SCHEDULE_HOMEWORK("الجدول والواجبات"),
     CURRICULUM_BOOKS("المناهج الدراسية"),
+    SMART_CURRICULUM_PLAN("الخطة الدراسية والمنهج الذكي"),
     EXAMS_GRADES("الامتحانات والدرجات"),
     EXAM_QUESTIONS_GENERATOR("توليد الأسئلة الامتحانية"),
     RESULTS_ISSUANCE("إصدار النتائج"),

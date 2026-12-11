@@ -1354,6 +1354,7 @@ fun AuthenticatedMainPlatform(
             add(AppSection.STUDENT_COMPREHENSIVE_ARCHIVE to Icons.Filled.FolderShared)
             add(AppSection.SCHEDULE_HOMEWORK to Icons.Filled.CalendarMonth)
             add(AppSection.CURRICULUM_BOOKS to Icons.Filled.AutoStories)
+            add(AppSection.SMART_CURRICULUM_PLAN to Icons.Filled.Timeline)
             add(AppSection.EXAMS_GRADES to Icons.Filled.Assessment)
             if (currentUser?.role == UserRole.TEACHER || currentUser?.role == UserRole.ADMIN) {
                 add(AppSection.EXAM_QUESTIONS_GENERATOR to Icons.Filled.Description)
@@ -1683,6 +1684,7 @@ fun AuthenticatedMainPlatform(
                         add(AppSection.STUDENT_COMPREHENSIVE_ARCHIVE to Icons.Filled.FolderShared)
                         add(AppSection.SCHEDULE_HOMEWORK to Icons.Filled.CalendarMonth)
                         add(AppSection.CURRICULUM_BOOKS to Icons.Filled.AutoStories)
+                        add(AppSection.SMART_CURRICULUM_PLAN to Icons.Filled.Timeline)
                         add(AppSection.EXAMS_GRADES to Icons.Filled.Assessment)
                         if (currentUser?.role == UserRole.TEACHER || currentUser?.role == UserRole.ADMIN) {
                             add(AppSection.EXAM_QUESTIONS_GENERATOR to Icons.Filled.Description)
@@ -1897,6 +1899,8 @@ fun AuthenticatedMainPlatform(
                                                         "تقارير الأداء، المواظبة، والنتائج الشهرية والسنوية"
                                                     AppSection.CURRICULUM_BOOKS ->
                                                         "المناهج العراقية الرسمية وقارئ الكتب المدمج"
+                                                    AppSection.SMART_CURRICULUM_PLAN ->
+                                                        "الخطة الدراسية السنوية والمنهج الذكي ومتابعة الإنجاز"
                                                     AppSection.EXAM_QUESTIONS_GENERATOR ->
                                                         "إعداد وتنسيق وتصدير ورقة الأسئلة الامتحانية (PDF)"
                                                     else -> null
@@ -2856,6 +2860,14 @@ fun AuthenticatedMainPlatform(
                     }
                 }
 
+                // Sleek artistic Teacher Study Plan progress ribbon (navigates to Smart Curriculum Plan on tap)
+                if (currentUser?.role == UserRole.TEACHER && currentUser?.isBusDriverAccount != true && activeSection != AppSection.SMART_CURRICULUM_PLAN) {
+                    TeacherCurriculumProgressRibbon(
+                        viewModel = viewModel,
+                        onOpenCurriculumPlan = { viewModel.selectSection(AppSection.SMART_CURRICULUM_PLAN) }
+                    )
+                }
+
                 // Active Section Screen Content with smooth Lottie-style fade + vertical slide transition
                 Box(modifier = Modifier.weight(1f)) {
                     AnimatedContent(
@@ -2918,6 +2930,7 @@ fun AuthenticatedMainPlatform(
                             AppSection.STUDENT_COMPREHENSIVE_ARCHIVE -> StudentComprehensiveArchiveScreen(viewModel = viewModel)
                             AppSection.SCHEDULE_HOMEWORK -> ScheduleAndHomeworkScreen(viewModel = viewModel)
                             AppSection.CURRICULUM_BOOKS -> CurriculumBooksScreen(viewModel = viewModel)
+                            AppSection.SMART_CURRICULUM_PLAN -> SmartCurriculumHubScreen(viewModel = viewModel)
                             AppSection.EXAMS_GRADES -> ExamsAndGradesScreen(viewModel = viewModel)
                             AppSection.EXAM_QUESTIONS_GENERATOR -> TeacherExamQuestionsGeneratorScreen(viewModel = viewModel)
                             AppSection.RESULTS_ISSUANCE -> ResultsIssuanceScreen(viewModel = viewModel)

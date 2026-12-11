@@ -55,6 +55,8 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _examSchedules = MutableStateFlow(repo.loadExamSchedules())
     val examSchedules: StateFlow<List<ExamScheduleItem>> = _examSchedules.asStateFlow()
+    private val _smartCurriculumPlans = MutableStateFlow(repo.loadSmartCurriculumPlans())
+    val smartCurriculumPlans: StateFlow<List<SmartCurriculumPlan>> = _smartCurriculumPlans.asStateFlow()
 
     private val _grades = MutableStateFlow(repo.loadGrades())
     val grades: StateFlow<List<SubjectGrade>> = _grades.asStateFlow()
@@ -1117,6 +1119,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         _schedules.value = repo.loadSchedules(schoolId)
         _homeworks.value = repo.loadHomeworks(schoolId)
         _examSchedules.value = repo.loadExamSchedules(schoolId)
+        _smartCurriculumPlans.value = repo.loadSmartCurriculumPlans(schoolId)
         _grades.value = repo.loadGrades(schoolId)
         _tuitions.value = repo.loadTuitions(schoolId)
         _reports.value = repo.loadReports(schoolId)
@@ -9185,6 +9188,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
             _schedules.value = repo.loadSchedules(sid)
             _homeworks.value = repo.loadHomeworks(sid)
             _examSchedules.value = repo.loadExamSchedules(sid)
+            _smartCurriculumPlans.value = repo.loadSmartCurriculumPlans(sid)
             _grades.value = repo.loadGrades(sid)
             _tuitions.value = repo.loadTuitions(sid)
             _reports.value = repo.loadReports(sid)
@@ -12357,7 +12361,295 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         onAppStopped()
         super.onCleared()
     }
+
+    // =========================================================================
+    // SMART CURRICULUM & STUDY PLAN ENGINE (ROLE-BASED + NOTIFICATIONS + AUDIT)
+    // =========================================================================
+
+    private fun persistSmartCurriculumPlans(updated: List<SmartCurriculumPlan>) {
+        val sid = _schoolConfig.value.schoolId.ifBlank { repo.getActiveSchoolId() }
+        _smartCurriculumPlans.value = updated
+        if (sid.isNotBlank()) repo.saveSmartCurriculumPlans(updated, sid)
+    }
+
+    private fun makeCurriculumAudit(summary: String): CurriculumAuditEntry {
+        val user = _currentUser.value
+        val roleLabel = when {
+            isDeveloperAuthenticated.value -> "مدير النظام"
+            user?.role == UserRole.ADMIN -> "مدير المدرسة"
+            user?.role == UserRole.TEACHER -> "معلم المادة"
+            else -> "مستخدم"
+        }
+        return CurriculumAuditEntry(
+            id = "au_${System.currentTimeMillis()}",
+            actorName = user?.fullName?.ifBlank { roleLabel } ?: roleLabel,
+            actorRole = roleLabel,
+            actionSummary = summary,
+            timestamp = com.example.util.SmartCurriculumEngine.nowTimestamp()
+        )
+    }
+
+    fun canCurrentUserManageCurriculum(): Boolean {
+        val role = _currentUser.value?.role
+        return isDeveloperAuthenticated.value || role == UserRole.ADMIN
+    }
+
+    fun canCurrentUserEditPlanExecution(plan: SmartCurriculumPlan): Boolean {
+        if (canCurrentUserManageCurriculum()) return true
+        val user = _currentUser.value ?: return false
+        if (user.role != UserRole.TEACHER) return false
+        // Strict isolation: Teacher cannot edit another teacher's plan
+        if (plan.assignedTeacherId.isNotBlank()) {
+            return plan.assignedTeacherId == user.id || plan.assignedTeacherId == user.username
+        }
+        return plan.assignedTeacherName.isNotBlank() && plan.assignedTeacherName.equals(user.fullName, ignoreCase = true)
+    }
+
+    fun upsertSmartCurriculumDraft(plan: SmartCurriculumPlan, actionNote: String = "حفظ مسودة المنهج") {
+        if (!canCurrentUserManageCurriculum()) {
+            showToastAlert("الصلاحية مقتصرة على الإدارة لإدارة المناهج", isSuccess = false)
+            return
+        }
+        val sid = _schoolConfig.value.schoolId.ifBlank { repo.getActiveSchoolId() }
+        val normalized = plan.copy(
+            schoolId = sid,
+            lastUpdatedAt = com.example.util.SmartCurriculumEngine.nowTimestamp(),
+            auditLog = (listOf(makeCurriculumAudit(actionNote)) + plan.auditLog).take(60)
+        )
+        val current = _smartCurriculumPlans.value.toMutableList()
+        val existingIdx = current.indexOfFirst { it.id == normalized.id }
+        if (existingIdx >= 0) current[existingIdx] = normalized else current.add(0, normalized)
+        persistSmartCurriculumPlans(current)
+        showToastAlert("تم حفظ المنهج بنجاح (${normalized.subjectName})", isSuccess = true)
+    }
+
+    fun deleteSmartCurriculumPlan(planId: String) {
+        if (!canCurrentUserManageCurriculum()) return
+        persistSmartCurriculumPlans(_smartCurriculumPlans.value.filterNot { it.id == planId })
+        showToastAlert("تم حذف المنهج من السجل", isSuccess = true)
+    }
+
+    fun approveAndScheduleCurriculum(planId: String, extraHolidayDates: Set<String> = emptySet()) {
+        if (!canCurrentUserManageCurriculum()) {
+            showToastAlert("الاعتماد متاح للمسؤول المختص فقط", isSuccess = false)
+            return
+        }
+        val target = _smartCurriculumPlans.value.firstOrNull { it.id == planId } ?: return
+        if (target.allLessons.isEmpty()) {
+            showToastAlert("لا يمكن اعتماد منهج فارغ؛ أضف وحدة ودرساً واحداً على الأقل", isSuccess = false)
+            return
+        }
+        val approver = _currentUser.value?.fullName?.ifBlank { "إدارة المدرسة" } ?: "إدارة المدرسة"
+        val scheduled = com.example.util.SmartCurriculumEngine.generateAnnualSchedule(
+            plan = target.copy(
+                approvalStatus = CurriculumApprovalStatus.APPROVED,
+                approvedBy = approver,
+                approvedAt = com.example.util.SmartCurriculumEngine.nowTimestamp()
+            ),
+            holidaysConfig = _holidaysConfig.value,
+            examSchedules = _examSchedules.value,
+            extraSchoolHolidayDates = extraHolidayDates
+        ).let {
+            it.copy(auditLog = (listOf(makeCurriculumAudit("اعتماد المنهج وتوليد الخطة السنوية تلقائياً (${it.totalLessonsCount} درس)")) + it.auditLog).take(60))
+        }
+        persistSmartCurriculumPlans(_smartCurriculumPlans.value.map { if (it.id == planId) scheduled else it })
+
+        // Targeted notifications for approval
+        pushNotification(
+            title = "اعتماد منهج وخطة دراسية جديدة",
+            body = "تم اعتماد منهج مادة ${scheduled.subjectName} للصف ${scheduled.gradeClass} (${scheduled.sectionName}) وتوزيع ${scheduled.totalLessonsCount} درساً على العام الدراسي.",
+            type = NotificationType.GENERAL,
+            targetGradeClass = scheduled.gradeClass,
+            targetSectionName = if (scheduled.sectionName == "الكل") "" else scheduled.sectionName,
+            targetSection = AppSection.SMART_CURRICULUM_PLAN.name
+        )
+        if (scheduled.assignedTeacherId.isNotBlank()) {
+            pushNotification(
+                title = "تم إسناد واعتماد خطتك الدراسية",
+                body = "أصبحت خطة مادة ${scheduled.subjectName} (${scheduled.gradeClass}) معتمدة وجاهزة للتنفيذ والمتابعة.",
+                type = NotificationType.REPORT,
+                targetUserId = scheduled.assignedTeacherId,
+                targetSection = AppSection.SMART_CURRICULUM_PLAN.name
+            )
+        }
+        showToastAlert("تم اعتماد المنهج وتوليد الخطة السنوية وإرسال الإشعارات", isSuccess = true)
+    }
+
+    fun regeneratePlanSchedule(planId: String, weeklyPeriods: Int, startDate: String, endDate: String, extraHolidayDates: Set<String> = emptySet()) {
+        val target = _smartCurriculumPlans.value.firstOrNull { it.id == planId } ?: return
+        if (!canCurrentUserEditPlanExecution(target)) {
+            showToastAlert("لا تملك صلاحية تعديل هذه الخطة", isSuccess = false)
+            return
+        }
+        val updated = com.example.util.SmartCurriculumEngine.generateAnnualSchedule(
+            plan = target.copy(weeklyPeriods = weeklyPeriods.coerceIn(1, 12), termStartDate = startDate, termEndDate = endDate),
+            holidaysConfig = _holidaysConfig.value,
+            examSchedules = _examSchedules.value,
+            extraSchoolHolidayDates = extraHolidayDates
+        ).let {
+            it.copy(auditLog = (listOf(makeCurriculumAudit("إعادة توزيع الخطة الدراسية ($weeklyPeriods حصص/أسبوع، $startDate ← $endDate)")) + it.auditLog).take(60))
+        }
+        persistSmartCurriculumPlans(_smartCurriculumPlans.value.map { if (it.id == planId) updated else it })
+        pushNotification(
+            title = "تحديث الخطة الدراسية",
+            body = "تم تحديث الجدول الزمني لخطة مادة ${updated.subjectName} للصف ${updated.gradeClass}.",
+            type = NotificationType.HOMEWORK,
+            targetGradeClass = updated.gradeClass,
+            targetSectionName = if (updated.sectionName == "الكل") "" else updated.sectionName,
+            targetSection = AppSection.SMART_CURRICULUM_PLAN.name
+        )
+        showToastAlert("تم إعادة توزيع الخطة الدراسية مع مراعاة العطل والامتحانات", isSuccess = true)
+    }
+
+    fun archiveAndCreateNewCurriculumEdition(planId: String, newAcademicYear: String, newEditionLabel: String) {
+        if (!canCurrentUserManageCurriculum()) return
+        val target = _smartCurriculumPlans.value.firstOrNull { it.id == planId } ?: return
+        val archived = target.copy(
+            approvalStatus = CurriculumApprovalStatus.ARCHIVED,
+            auditLog = (listOf(makeCurriculumAudit("أرشفة نسخة العام الدراسي ${target.academicYear}")) + target.auditLog).take(60)
+        )
+        val clonedUnits = target.units.map { u ->
+            u.copy(lessons = u.lessons.map { l ->
+                l.copy(status = LessonExecutionStatus.UPCOMING, actualDate = "", postponeReason = "", teacherNotes = "", includedInExam = false, examTitle = "")
+            })
+        }
+        val newDraft = target.copy(
+            id = "plan_${System.currentTimeMillis()}",
+            academicYear = newAcademicYear.ifBlank { _schoolConfig.value.academicYear },
+            editionLabel = newEditionLabel.ifBlank { "طبعة محدثة" },
+            approvalStatus = CurriculumApprovalStatus.DRAFT_PENDING_REVIEW,
+            approvedBy = "",
+            approvedAt = "",
+            units = clonedUnits,
+            auditLog = listOf(makeCurriculumAudit("إنشاء طبعة جديدة منسوخة من عام ${target.academicYear} (بانتظار الاعتماد)")),
+            lastUpdatedAt = com.example.util.SmartCurriculumEngine.nowTimestamp()
+        )
+        val nextList = _smartCurriculumPlans.value.map { if (it.id == planId) archived else it }.toMutableList()
+        nextList.add(0, newDraft)
+        persistSmartCurriculumPlans(nextList)
+        showToastAlert("تمت أرشفة النسخة السابقة وإنشاء طبعة جديدة للمراجعة والاعتماد", isSuccess = true)
+    }
+
+    fun updateLessonExecution(
+        planId: String,
+        unitId: String,
+        lessonId: String,
+        newStatus: LessonExecutionStatus,
+        postponeReason: String = "",
+        actualDate: String = "",
+        plannedStartDate: String = "",
+        teacherNotes: String = "",
+        includedInExam: Boolean? = null,
+        examTitle: String = ""
+    ) {
+        val plan = _smartCurriculumPlans.value.firstOrNull { it.id == planId } ?: return
+        if (!canCurrentUserEditPlanExecution(plan)) {
+            showToastAlert("لا يمكنك تعديل خطة معلم آخر أو خطة غير مسندة إليك", isSuccess = false)
+            return
+        }
+        if (plan.approvalStatus != CurriculumApprovalStatus.APPROVED && !canCurrentUserManageCurriculum()) {
+            showToastAlert("يجب اعتماد المنهج من الإدارة قبل تسجيل التنفيذ", isSuccess = false)
+            return
+        }
+        if (newStatus == LessonExecutionStatus.POSTPONED && postponeReason.trim().isBlank()) {
+            showToastAlert("يرجى كتابة سبب تأجيل الدرس", isSuccess = false)
+            return
+        }
+
+        val actor = _currentUser.value?.fullName?.ifBlank { "المعلم" } ?: "المعلم"
+        val nowTs = com.example.util.SmartCurriculumEngine.nowTimestamp()
+        val today = com.example.util.SmartCurriculumEngine.todayIso()
+        var targetLessonTitle = ""
+        var dateChanged = false
+        var unitNearDoneTitle = ""
+
+        val updatedUnits = plan.units.map { u ->
+            if (u.id != unitId) u else {
+                val newLessons = u.lessons.map { l ->
+                    if (l.id != lessonId) l else {
+                        targetLessonTitle = l.title
+                        val resolvedStart = plannedStartDate.trim().ifBlank { l.plannedStartDate }
+                        if (plannedStartDate.isNotBlank() && plannedStartDate != l.plannedStartDate) dateChanged = true
+                        val resolvedActual = when {
+                            actualDate.isNotBlank() -> actualDate.trim()
+                            newStatus == LessonExecutionStatus.COMPLETED && l.actualDate.isBlank() -> today
+                            else -> l.actualDate
+                        }
+                        l.copy(
+                            status = newStatus,
+                            postponeReason = if (newStatus == LessonExecutionStatus.POSTPONED) postponeReason.trim() else "",
+                            actualDate = resolvedActual,
+                            plannedStartDate = resolvedStart,
+                            teacherNotes = teacherNotes.trim(),
+                            includedInExam = includedInExam ?: l.includedInExam,
+                            examTitle = if ((includedInExam ?: l.includedInExam)) examTitle.trim().ifBlank { l.examTitle.ifBlank { "الامتحان القادم" } } else "",
+                            updatedBy = actor,
+                            updatedAt = nowTs
+                        )
+                    }
+                }
+                val remaining = newLessons.count { it.status != LessonExecutionStatus.COMPLETED }
+                if (newStatus == LessonExecutionStatus.COMPLETED && remaining == 1 && newLessons.size >= 2) {
+                    unitNearDoneTitle = u.title
+                }
+                u.copy(lessons = newLessons)
+            }
+        }
+
+        val actionSummary = buildString {
+            append("تحديث درس ($targetLessonTitle) إلى [${newStatus.arabicLabel}]")
+            if (newStatus == LessonExecutionStatus.POSTPONED) append(" — السبب: ${postponeReason.trim()}")
+            if (dateChanged) append(" — تعديل الموعد إلى $plannedStartDate")
+        }
+        val updatedPlan = plan.copy(
+            units = updatedUnits,
+            lastUpdatedAt = nowTs,
+            auditLog = (listOf(makeCurriculumAudit(actionSummary)) + plan.auditLog).take(60)
+        )
+        persistSmartCurriculumPlans(_smartCurriculumPlans.value.map { if (it.id == planId) updatedPlan else it })
+
+        val targetSec = if (updatedPlan.sectionName == "الكل") "" else updatedPlan.sectionName
+        if (newStatus == LessonExecutionStatus.POSTPONED) {
+            pushNotification(
+                title = "تأجيل درس في ${updatedPlan.subjectName}",
+                body = "تم تأجيل درس ($targetLessonTitle) للصف ${updatedPlan.gradeClass}. السبب: ${postponeReason.trim()}",
+                type = NotificationType.HOMEWORK,
+                targetGradeClass = updatedPlan.gradeClass,
+                targetSectionName = targetSec,
+                targetSection = AppSection.SMART_CURRICULUM_PLAN.name
+            )
+        } else if (dateChanged) {
+            pushNotification(
+                title = "تغيير موعد درس (${updatedPlan.subjectName})",
+                body = "تم تعديل موعد درس ($targetLessonTitle) إلى تاريخ $plannedStartDate.",
+                type = NotificationType.HOMEWORK,
+                targetGradeClass = updatedPlan.gradeClass,
+                targetSectionName = targetSec,
+                targetSection = AppSection.SMART_CURRICULUM_PLAN.name
+            )
+        }
+        if (unitNearDoneTitle.isNotBlank()) {
+            pushNotification(
+                title = "اقتراب إنهاء وحدة دراسية",
+                body = "تبقّى درس واحد فقط لإنهاء ($unitNearDoneTitle) في مادة ${updatedPlan.subjectName} للصف ${updatedPlan.gradeClass}.",
+                type = NotificationType.GENERAL,
+                targetGradeClass = updatedPlan.gradeClass,
+                targetSectionName = targetSec,
+                targetSection = AppSection.SMART_CURRICULUM_PLAN.name
+            )
+        }
+        if (updatedPlan.isDelayedAsOf(today, thresholdPercent = 15)) {
+            val delta = kotlin.math.abs(updatedPlan.progressDeltaAsOf(today))
+            pushNotification(
+                title = "تنبيه تأخر في إنجاز المنهج",
+                body = "مادة ${updatedPlan.subjectName} (${updatedPlan.gradeClass}) متأخرة عن الخطة بمقدار $delta% (الإنجاز الفعلي ${updatedPlan.completionPercent}%).",
+                type = NotificationType.REPORT,
+                targetRole = UserRole.ADMIN.name,
+                targetSection = AppSection.SMART_CURRICULUM_PLAN.name,
+                isUrgent = true,
+                priority = "high"
+            )
+        }
+        showToastAlert("تم تحديث حالة الدرس بنجاح", isSuccess = true)
+    }
 }
-
-
-
