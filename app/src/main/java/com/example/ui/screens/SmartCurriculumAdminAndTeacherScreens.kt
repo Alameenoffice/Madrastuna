@@ -725,7 +725,7 @@ private fun CurriculumReviewEditorDialog(
     var assignedId by remember(plan.id) { mutableStateOf(plan.assignedTeacherId) }
     var assignedName by remember(plan.id) { mutableStateOf(plan.assignedTeacherName) }
     var newUnitTitle by remember { mutableStateOf("") }
-    var lessonDraftByUnit by remember { mutableStateOf>(emptyMap()) }
+    var lessonDraftByUnit by remember { mutableStateOf(emptyMap<String, String>()) }
 
     fun buildPlan() = plan.copy(
         assignedTeacherId = assignedId, assignedTeacherName = assignedName,
