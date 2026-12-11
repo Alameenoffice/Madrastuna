@@ -62,6 +62,12 @@ enum class LoginMascotMood {
     SUCCESS
 }
 
+enum class LoginMascotOutfit {
+    STUDENT_DEFAULT,
+    ENGINEER_MAINTENANCE,
+    SECURITY_SUSPENDED
+}
+
 @Composable
 fun LoginWelcomeMascot3D(
     mood: LoginMascotMood,
@@ -69,7 +75,8 @@ fun LoginWelcomeMascot3D(
     reactionNonce: Int,
     isDarkTheme: Boolean,
     modifier: Modifier = Modifier,
-    size: Dp = 196.dp
+    size: Dp = 196.dp,
+    outfit: LoginMascotOutfit = LoginMascotOutfit.STUDENT_DEFAULT
 ) {
     val infinite = rememberInfiniteTransition(label = "youth_mascot_infinite")
 
@@ -101,6 +108,16 @@ fun LoginWelcomeMascot3D(
             repeatMode = RepeatMode.Reverse
         ),
         label = "checking_scan"
+    )
+
+    val gearSpin by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 9000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "gear_spin"
     )
 
     val auraPulse by infinite.animateFloat(
@@ -426,6 +443,10 @@ fun LoginWelcomeMascot3D(
                 isDarkTheme = isDarkTheme
             )
 
+            if (outfit == LoginMascotOutfit.ENGINEER_MAINTENANCE) {
+                drawSoftMaintenanceGears3D(cx = cx, cy = h * 0.34f, unit = unit, spinDeg = gearSpin, isDarkTheme = isDarkTheme)
+            }
+
             // 2. Dynamic Ground Shadow responding to jumping & leaning closer
             val jumpLiftRatio = (-jumpOffsetY.value / 24f).coerceIn(0f, 1f)
             val shadowScale = (1f - jumpLiftRatio * 0.34f) * (if (mood == LoginMascotMood.PEEKING_TYPING) 1.08f else 1f)
@@ -461,7 +482,8 @@ fun LoginWelcomeMascot3D(
                     cx = cx,
                     shoulderY = h * 0.655f + shoulderDroop,
                     unit = unit,
-                    isDarkTheme = isDarkTheme
+                    isDarkTheme = isDarkTheme,
+                    outfit = outfit
                 )
 
                 // Back/Resting Hands (drawn before or after depending on pose)
@@ -482,7 +504,7 @@ fun LoginWelcomeMascot3D(
                     degrees = headTiltDeg,
                     pivot = Offset(cx, h * 0.57f + shoulderDroop * 0.4f)
                 ) {
-                    val headCy = h * 0.435f + shoulderDroop * 0.45f
+                    val headCy = h * 0.435f + shoulderDroop * 0.45f + (if (outfit == LoginMascotOutfit.ENGINEER_MAINTENANCE) 5f * unit else 0f)
 
                     drawYouthEars3D(cx = cx, cy = headCy, unit = unit)
                     drawYouthFace3D(
@@ -522,6 +544,9 @@ fun LoginWelcomeMascot3D(
                         tuftPop = tuftPop.value,
                         breathPhase = breathPhase
                     )
+                    if (outfit == LoginMascotOutfit.ENGINEER_MAINTENANCE) {
+                        drawEngineerHardHat3D(cx = cx, cy = headCy, unit = unit)
+                    }
                 }
 
                 // Foreground hand overlay when hand rises to forehead/cheek or peeks forward
@@ -539,6 +564,12 @@ fun LoginWelcomeMascot3D(
                         drawFrontOverlayOnly = true
                     )
                 }
+            }
+
+            if (outfit == LoginMascotOutfit.ENGINEER_MAINTENANCE) {
+                drawEngineerWrenchProp3D(cx = cx, shoulderY = h * 0.665f + totalY, unit = unit, waveAngle = waveAngle)
+            } else if (outfit == LoginMascotOutfit.SECURITY_SUSPENDED) {
+                drawFloatingSecurityShield3D(x = cx + 62f * unit, y = h * 0.28f + breathOffset, unit = unit)
             }
 
             // 4. Floating Canvas-drawn Arabic Question Mark "؟" in ERROR_CONFUSED
@@ -619,7 +650,8 @@ private fun DrawScope.drawYouthTorsoAndAttire3D(
     cx: Float,
     shoulderY: Float,
     unit: Float,
-    isDarkTheme: Boolean
+    isDarkTheme: Boolean,
+    outfit: LoginMascotOutfit = LoginMascotOutfit.STUDENT_DEFAULT
 ) {
     // 3D Sculpted Neck with warm under-chin shadow
     drawRoundRect(
@@ -662,12 +694,26 @@ private fun DrawScope.drawYouthTorsoAndAttire3D(
     drawPath(
         path = sweaterPath,
         brush = Brush.radialGradient(
-            colors = listOf(
-                Color(0xFF1CC978),
-                Color(0xFF0F9D58),
-                Color(0xFF087443),
-                Color(0xFF065F46)
-            ),
+            colors = when (outfit) {
+                LoginMascotOutfit.SECURITY_SUSPENDED -> listOf(
+                    Color(0xFF475569),
+                    Color(0xFF334155),
+                    Color(0xFF1E293B),
+                    Color(0xFF0F172A)
+                )
+                LoginMascotOutfit.ENGINEER_MAINTENANCE -> listOf(
+                    Color(0xFF14B8A6),
+                    Color(0xFF0D9488),
+                    Color(0xFF0F766E),
+                    Color(0xFF115E59)
+                )
+                LoginMascotOutfit.STUDENT_DEFAULT -> listOf(
+                    Color(0xFF1CC978),
+                    Color(0xFF0F9D58),
+                    Color(0xFF087443),
+                    Color(0xFF065F46)
+                )
+            },
             center = Offset(cx - 16f * unit, shoulderY + 8f * unit),
             radius = 68f * unit
         )
@@ -767,6 +813,35 @@ private fun DrawScope.drawYouthTorsoAndAttire3D(
         radius = 0.85f * unit,
         center = Offset(pinCx - 0.5f * unit, pinCy - 0.5f * unit)
     )
+
+    if (outfit == LoginMascotOutfit.ENGINEER_MAINTENANCE) {
+        // High-visibility 3D safety vest reflective straps & chest band
+        val stripeBrush = Brush.horizontalGradient(listOf(Color(0xFFFEF08A), Color(0xFFFACC15), Color(0xFFFDE047)))
+        drawRoundRect(
+            brush = stripeBrush,
+            topLeft = Offset(cx - 34f * unit, shoulderY + 32f * unit),
+            size = Size(68f * unit, 6.2f * unit),
+            cornerRadius = CornerRadius(3f * unit, 3f * unit)
+        )
+        drawRoundRect(
+            color = Color(0xFFFFFFFF).copy(alpha = 0.55f),
+            topLeft = Offset(cx - 33f * unit, shoulderY + 33.4f * unit),
+            size = Size(66f * unit, 1.8f * unit),
+            cornerRadius = CornerRadius(2f * unit, 2f * unit)
+        )
+        drawRoundRect(
+            brush = Brush.verticalGradient(listOf(Color(0xFFFDE047), Color(0xFFEAB308))),
+            topLeft = Offset(cx - 27f * unit, shoulderY + 4f * unit),
+            size = Size(6.5f * unit, 29f * unit),
+            cornerRadius = CornerRadius(3f * unit, 3f * unit)
+        )
+        drawRoundRect(
+            brush = Brush.verticalGradient(listOf(Color(0xFFFDE047), Color(0xFFEAB308))),
+            topLeft = Offset(cx + 20.5f * unit, shoulderY + 4f * unit),
+            size = Size(6.5f * unit, 29f * unit),
+            cornerRadius = CornerRadius(3f * unit, 3f * unit)
+        )
+    }
 }
 
 private fun DrawScope.drawBackHair3D(
@@ -2016,3 +2091,142 @@ private fun DrawScope.drawFourPointStar(
         drawPath(path = path, color = color)
     }
 }
+
+private fun DrawScope.drawSoftMaintenanceGears3D(cx: Float, cy: Float, unit: Float, spinDeg: Float, isDarkTheme: Boolean) {
+    fun drawGear(gx: Float, gy: Float, r: Float, teeth: Int, deg: Float, col: Color) {
+        rotate(degrees = deg, pivot = Offset(gx, gy)) {
+            for (i in 0 until teeth) {
+                val ang = (i * 360f / teeth) * (PI / 180.0)
+                val tx = gx + cos(ang).toFloat() * (r + 2.5f * unit)
+                val ty = gy + sin(ang).toFloat() * (r + 2.5f * unit)
+                drawCircle(color = col, radius = 3.2f * unit, center = Offset(tx, ty))
+            }
+            drawCircle(color = col, radius = r, center = Offset(gx, gy))
+            drawCircle(color = if (isDarkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC), radius = r * 0.42f, center = Offset(gx, gy))
+        }
+    }
+    drawGear(cx - 64f * unit, cy - 10f * unit, 13.5f * unit, 8, spinDeg, Color(0xFF10B981).copy(alpha = 0.20f))
+    drawGear(cx + 66f * unit, cy - 16f * unit, 11.5f * unit, 8, -spinDeg * 1.25f, Color(0xFFF59E0B).copy(alpha = 0.24f))
+    drawGear(cx + 52f * unit, cy - 36f * unit, 7.2f * unit, 6, spinDeg * 1.6f, Color(0xFF10B981).copy(alpha = 0.18f))
+}
+
+private fun DrawScope.drawEngineerHardHat3D(cx: Float, cy: Float, unit: Float) {
+    // Soft cast shadow on top of hair (stays well above forehead bangs & eyes!)
+    drawOval(
+        color = Color(0xFF3E1F0D).copy(alpha = 0.22f),
+        topLeft = Offset(cx - 47f * unit, cy - 35f * unit),
+        size = Size(94f * unit, 12f * unit)
+    )
+    // Sculpted 3D Golden-Amber Hard Hat Dome
+    val domePath = Path().apply {
+        moveTo(cx - 45f * unit, cy - 30f * unit)
+        cubicTo(
+            cx - 46f * unit, cy - 60f * unit,
+            cx - 24f * unit, cy - 72f * unit,
+            cx, cy - 72f * unit
+        )
+        cubicTo(
+            cx + 24f * unit, cy - 72f * unit,
+            cx + 46f * unit, cy - 60f * unit,
+            cx + 45f * unit, cy - 30f * unit
+        )
+        close()
+    }
+    drawPath(
+        path = domePath,
+        brush = Brush.radialGradient(
+            colors = listOf(Color(0xFFFEF08A), Color(0xFFFBBF24), Color(0xFFF59E0B), Color(0xFFD97706), Color(0xFFB45309)),
+            center = Offset(cx - 12f * unit, cy - 58f * unit),
+            radius = 58f * unit
+        )
+    )
+    // Central raised protective crest ridge
+    drawRoundRect(
+        brush = Brush.verticalGradient(listOf(Color(0xFFFEF9C3), Color(0xFFF59E0B), Color(0xFFB45309))),
+        topLeft = Offset(cx - 8.5f * unit, cy - 74f * unit),
+        size = Size(17f * unit, 38f * unit),
+        cornerRadius = CornerRadius(8.5f * unit, 8.5f * unit)
+    )
+    // Crisp curved 3D visor brim
+    drawRoundRect(
+        brush = Brush.verticalGradient(listOf(Color(0xFFFDE047), Color(0xFFD97706))),
+        topLeft = Offset(cx - 52f * unit, cy - 34f * unit),
+        size = Size(104f * unit, 8.5f * unit),
+        cornerRadius = CornerRadius(5f * unit, 5f * unit)
+    )
+    // Glossy specular reflection arc
+    drawArc(
+        color = Color.White.copy(alpha = 0.45f),
+        startAngle = 205f,
+        sweepAngle = 55f,
+        useCenter = false,
+        topLeft = Offset(cx - 35f * unit, cy - 65f * unit),
+        size = Size(70f * unit, 44f * unit),
+        style = Stroke(width = 2.8f * unit, cap = StrokeCap.Round)
+    )
+    // Clean emerald school emblem badge on front of helmet
+    drawCircle(color = Color(0xFF065F46), radius = 7.2f * unit, center = Offset(cx, cy - 45f * unit))
+    drawCircle(color = Color(0xFF34D399), radius = 7.2f * unit, center = Offset(cx, cy - 45f * unit), style = Stroke(width = 1.4f * unit))
+    drawCircle(color = Color.White, radius = 2.7f * unit, center = Offset(cx, cy - 45f * unit))
+}
+
+private fun DrawScope.drawEngineerWrenchProp3D(cx: Float, shoulderY: Float, unit: Float, waveAngle: Float) {
+    val pivot = Offset(cx + 58f * unit, shoulderY - 12f * unit)
+    rotate(degrees = waveAngle * 0.85f - 22f, pivot = pivot) {
+        // Metallic silver handle
+        drawRoundRect(
+            brush = Brush.horizontalGradient(listOf(Color(0xFF64748B), Color(0xFFE2E8F0), Color(0xFF94A3B8))),
+            topLeft = Offset(pivot.x - 4.2f * unit, pivot.y - 26f * unit),
+            size = Size(8.4f * unit, 32f * unit),
+            cornerRadius = CornerRadius(4f * unit, 4f * unit)
+        )
+        // Wrench U-head
+        val headCenter = Offset(pivot.x, pivot.y - 30f * unit)
+        drawCircle(
+            brush = Brush.radialGradient(listOf(Color(0xFFF8FAFC), Color(0xFFCBD5E1), Color(0xFF64748B)), center = headCenter, radius = 12f * unit),
+            radius = 10.5f * unit,
+            center = headCenter
+        )
+        // Open jaw cutout
+        drawRoundRect(
+            color = Color(0xFF0E6B4E).copy(alpha = 0.22f),
+            topLeft = Offset(headCenter.x - 4.2f * unit, headCenter.y - 12f * unit),
+            size = Size(8.4f * unit, 10.5f * unit),
+            cornerRadius = CornerRadius(3f * unit, 3f * unit)
+        )
+    }
+}
+
+private fun DrawScope.drawFloatingSecurityShield3D(x: Float, y: Float, unit: Float) {
+    val shield = Path().apply {
+        moveTo(x, y - 16f * unit)
+        lineTo(x + 13.5f * unit, y - 10.5f * unit)
+        lineTo(x + 12f * unit, y + 4f * unit)
+        quadraticTo(x, y + 16f * unit, x, y + 16f * unit)
+        quadraticTo(x, y + 16f * unit, x - 12f * unit, y + 4f * unit)
+        lineTo(x - 13.5f * unit, y - 10.5f * unit)
+        close()
+    }
+    drawPath(
+        path = shield,
+        brush = Brush.radialGradient(listOf(Color(0xFFFCA5A5), Color(0xFFDC2626), Color(0xFF991B1B)), center = Offset(x - 3f * unit, y - 4f * unit), radius = 22f * unit)
+    )
+    drawPath(path = shield, color = Color(0xFFFEE2E2).copy(alpha = 0.7f), style = Stroke(width = 1.6f * unit))
+    // Crisp white lock icon inside shield
+    drawArc(
+        color = Color.White,
+        startAngle = 180f,
+        sweepAngle = 180f,
+        useCenter = false,
+        topLeft = Offset(x - 4f * unit, y - 7f * unit),
+        size = Size(8f * unit, 8f * unit),
+        style = Stroke(width = 2.1f * unit, cap = StrokeCap.Round)
+    )
+    drawRoundRect(
+        color = Color.White,
+        topLeft = Offset(x - 5.5f * unit, y - 2.5f * unit),
+        size = Size(11f * unit, 8.5f * unit),
+        cornerRadius = CornerRadius(2.4f * unit, 2.4f * unit)
+    )
+}
+

@@ -40,6 +40,8 @@ data class DeveloperGovernanceState(
     val accountTier: String = "TRIAL",
     val isOfficiallyActivated: Boolean = false,
     val isRegistrySynced: Boolean = false,
+    val appliedPlanId: String = "",
+    val appliedPlanName: String = "",
     val subscriptionExpiryDate: String = "",
     val daysRemaining: Int? = null,
     val graceDays: Int = 0,
@@ -155,50 +157,85 @@ object DeveloperPortalBridge {
                 ?.let { runCatching { JSONObject(it) }.getOrNull() }
                 ?: findSchoolInRegistryPayload(cleanSid)
 
+            var entPlanId = ""
+            var entPlanName = ""
+            var entServicesMap = current.serviceStatuses
+            httpGet("$DATABASE_URL/schools/$cleanSid/developer_entitlements.json")?.let { raw ->
+                runCatching { JSONObject(raw) }.getOrNull()?.let { entObj ->
+                    entPlanId = entObj.optString("appliedPlanId", "").trim()
+                    entPlanName = entObj.optString("appliedPlanName", "").trim()
+                    entObj.optJSONObject("services")?.let { servicesObj ->
+                        val map = mutableMapOf<String, ServiceGateStatus>()
+                        val keys = servicesObj.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next()
+                            servicesObj.optJSONObject(k)?.let {
+                                map[k] = ServiceGateStatus(
+                                    status = it.optString("status", "ENABLED_FREE"),
+                                    trialExpiryDate = it.optString("trialExpiryDate", "")
+                                )
+                            }
+                        }
+                        entServicesMap = map
+                    }
+                }
+            }
+
+            val officialTiers = setOf("OFFICIAL", "PRO", "LIFETIME", "PERMANENT", "UNLIMITED", "ENTERPRISE", "GOLD", "PREMIUM")
+            val trialTiers = setOf("TRIAL", "GRACE", "GRACE_PERIOD", "TEMP", "TEMPORARY", "DEMO")
+            val planTextLower = (entPlanId + " " + entPlanName).lowercase()
+            val isEntitlementTrial = planTextLower.contains("trial") || planTextLower.contains("تجريب") ||
+                planTextLower.contains("demo") || planTextLower.contains("temp") ||
+                (entServicesMap.isNotEmpty() && entServicesMap.values.count { it.status.equals("TRIAL", ignoreCase = true) } >= (entServicesMap.size / 2).coerceAtLeast(1))
+            val isEntitlementOfficial = entPlanId.isNotBlank() && !isEntitlementTrial &&
+                (planTextLower.contains("official") || planTextLower.contains("pro") || planTextLower.contains("gold") ||
+                    planTextLower.contains("lifetime") || planTextLower.contains("annual") || planTextLower.contains("رسمي") ||
+                    planTextLower.contains("برو") || planTextLower.contains("ذهبي") || planTextLower.contains("دائم"))
+
             if (schoolObj != null) {
-                val expiry = schoolObj.optString("subscriptionExpiryDate", "")
+                val expiry = schoolObj.optString("subscriptionExpiryDate", "").ifBlank {
+                    entServicesMap.values.firstOrNull { it.trialExpiryDate.isNotBlank() }?.trialExpiryDate.orEmpty()
+                }
                 val daysLeft = daysUntilIso(expiry)
-                val officiallyActivated = schoolObj.optBoolean("isSchoolOfficiallyActivated", false)
-                val rawTier = schoolObj.optString("accountTier", "").trim().uppercase().ifBlank { if (officiallyActivated) "OFFICIAL" else "TRIAL" }
+                val explicitTier = schoolObj.optString("accountTier", "").trim().uppercase()
                 val grace = schoolObj.optInt("graceDays", 0)
                 val effectiveTier = when {
                     schoolObj.optBoolean("isSuspended", false) || !schoolObj.optBoolean("isActive", true) -> "SUSPENDED"
-                    rawTier == "FREE" -> "FREE"
+                    explicitTier == "FREE" -> "FREE"
                     daysLeft != null && daysLeft < 0 -> if (grace > 0 && (-daysLeft) <= grace) "GRACE" else "EXPIRED"
-                    !officiallyActivated && rawTier == "OFFICIAL" -> "TRIAL"
-                    else -> rawTier
+                    explicitTier in trialTiers || isEntitlementTrial -> "TRIAL"
+                    explicitTier in officialTiers -> explicitTier
+                    isEntitlementOfficial -> "OFFICIAL"
+                    else -> "TRIAL"
                 }
+                val isOfficialPro = effectiveTier in officialTiers
                 current = current.copy(
                     schoolId = cleanSid,
                     schoolName = schoolObj.optString("schoolName", current.schoolName).ifBlank { current.schoolName },
                     accountTier = effectiveTier,
-                    isOfficiallyActivated = officiallyActivated,
+                    isOfficiallyActivated = isOfficialPro,
                     isRegistrySynced = true,
+                    appliedPlanId = entPlanId,
+                    appliedPlanName = entPlanName,
                     subscriptionExpiryDate = expiry,
                     daysRemaining = daysLeft,
                     graceDays = grace,
                     isActive = schoolObj.optBoolean("isActive", true),
                     isSuspended = schoolObj.optBoolean("isSuspended", false),
                     suspendReason = schoolObj.optString("suspendReason", ""),
-                    maxStudentsLimit = schoolObj.optInt("maxStudentsLimit", 500)
+                    maxStudentsLimit = schoolObj.optInt("maxStudentsLimit", 500),
+                    serviceStatuses = entServicesMap
                 )
-            }
-
-            httpGet("$DATABASE_URL/schools/$cleanSid/developer_entitlements.json")?.let { raw ->
-                runCatching { JSONObject(raw) }.getOrNull()?.optJSONObject("services")?.let { servicesObj ->
-                    val map = mutableMapOf<String, ServiceGateStatus>()
-                    val keys = servicesObj.keys()
-                    while (keys.hasNext()) {
-                        val k = keys.next()
-                        servicesObj.optJSONObject(k)?.let {
-                            map[k] = ServiceGateStatus(
-                                status = it.optString("status", "ENABLED_FREE"),
-                                trialExpiryDate = it.optString("trialExpiryDate", "")
-                            )
-                        }
-                    }
-                    current = current.copy(serviceStatuses = map)
-                }
+            } else if (entPlanId.isNotBlank() || entServicesMap.isNotEmpty()) {
+                val fallbackTier = if (isEntitlementOfficial) "OFFICIAL" else "TRIAL"
+                current = current.copy(
+                    appliedPlanId = entPlanId,
+                    appliedPlanName = entPlanName,
+                    accountTier = fallbackTier,
+                    isOfficiallyActivated = fallbackTier in officialTiers,
+                    isRegistrySynced = true,
+                    serviceStatuses = entServicesMap
+                )
             }
         }
 

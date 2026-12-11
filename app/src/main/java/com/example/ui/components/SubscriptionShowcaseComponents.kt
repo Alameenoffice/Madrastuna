@@ -88,11 +88,12 @@ fun DrawerProMembershipCard(expiryDate: String, isDarkMode: Boolean, schoolName:
     val tier = gov.accountTier.trim().uppercase()
     val officialTiers = setOf("OFFICIAL", "PRO", "LIFETIME", "PERMANENT", "UNLIMITED", "ENTERPRISE", "GOLD", "PREMIUM")
     val trialTiers = setOf("TRIAL", "GRACE", "GRACE_PERIOD", "TEMP", "TEMPORARY", "DEMO")
-    val isConfirmedPro = when {
-        tier in trialTiers || tier in setOf("FREE", "SUSPENDED", "EXPIRED") -> false
-        gov.isRegistrySynced -> gov.isOfficiallyActivated && tier in officialTiers
-        else -> isOfficiallyActivated
-    }
+    val isConfirmedPro = gov.isRegistrySynced &&
+        gov.isOfficiallyActivated &&
+        tier in officialTiers &&
+        tier !in trialTiers &&
+        !gov.appliedPlanId.contains("trial", ignoreCase = true) &&
+        !gov.appliedPlanName.contains("تجريب")
     if (!isConfirmedPro) {
         if (tier in setOf("FREE", "SUSPENDED", "EXPIRED") || !isAdmin) return
         val exp = gov.subscriptionExpiryDate.ifBlank { expiryDate }.trim()
@@ -104,12 +105,12 @@ fun DrawerProMembershipCard(expiryDate: String, isDarkMode: Boolean, schoolName:
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("الباقة التجريبية", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
-                        Surface(shape = RoundedCornerShape(50), color = Color(0xFF38BDF8).copy(0.24f)) {
-                            Text("تجريبي", Modifier.padding(horizontal = 7.dp, vertical = 1.dp), color = Color(0xFFE0F2FE), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(gov.appliedPlanName.ifBlank { "الباقة التجريبية" }, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 12.5.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Surface(shape = RoundedCornerShape(50), color = Color(0xFFF59E0B).copy(0.26f)) {
+                            Text(if (gov.daysRemaining != null) "تجريبي • ${gov.daysRemaining} يوم" else "تجريبي", Modifier.padding(horizontal = 7.dp, vertical = 1.dp), color = Color(0xFFFEF3C7), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    Text(if (exp.isNotBlank()) "فترة تجربة مؤقتة • تنتهي في $exp" else "حساب تجريبي غير مفعّل بباقة برو", color = Color(0xFFCBD5E1), fontSize = 11.sp)
+                    Text(if (exp.isNotBlank()) "نسخة تجريبية مؤقتة • تنتهي في $exp" else "حساب تجريبي مؤقت (بانتظار التفعيل الرسمي)", color = Color(0xFFCBD5E1), fontSize = 11.sp)
                 }
             }
         }
