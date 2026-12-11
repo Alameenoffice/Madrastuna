@@ -48,263 +48,38 @@ object SmartCurriculumEngine {
         return name
     }
 
-    suspend fun extractCurriculumFromUri(
-        context: Context,
-        uri: Uri,
-        subjectName: String,
-        gradeClass: String,
-        manualOutlineText: String = ""
-    ): AiCurriculumExtractResult = withContext(Dispatchers.IO) {
-        val fileName = resolveDisplayFileName(context, uri)
-        val lower = fileName.lowercase(Locale.US)
-        val mime = context.contentResolver.getType(uri).orEmpty().lowercase(Locale.US)
-        val isPdf = lower.endsWith(".pdf") || mime.contains("pdf")
-        val isDocx = lower.endsWith(".docx") || mime.contains("wordprocessingml")
-
-        var tocPageImages: List<ByteArray> = emptyList()
-        var extractedText = ""
-
-        if (isPdf) {
-            tocPageImages = renderPdfTocPagesAsJpegs(context, uri)
-        } else {
-            val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
-            if (bytes != null && bytes.isNotEmpty()) {
-                extractedText = if (isDocx) extractDocxPlainText(bytes) else runCatching { String(bytes, Charsets.UTF_8) }.getOrDefault("")
-            }
-        }
-
-        val combinedText = (extractedText + "\n" + manualOutlineText).trim().take(24000)
-        val aiUnits = runCatching {
-            callGeminiForCurriculum(
-                context = context,
-                subjectName = subjectName,
-                gradeClass = gradeClass,
-                fileName = fileName,
-                pageJpegs = tocPageImages,
-                textContent = combinedText
-            )
-        }.getOrNull()
-
-        if (!aiUnits.isNullOrEmpty()) {
-            AiCurriculumExtractResult(
-                units = aiUnits,
-                sourceFileName = fileName,
-                usedAi = true,
-                note = "تم استخراج ${aiUnits.size} وحدة و${aiUnits.sumOf { it.lessons.size }} درساً من الكتاب بنجاح. يرجى المراجعة قبل الاعتماد."
-            )
-        } else {
-            val localUnits = parseUnitsLocally(combinedText, subjectName)
-            AiCurriculumExtractResult(
-                units = localUnits,
-                sourceFileName = fileName,
-                usedAi = false,
-                note = "تعذر تحليل ملف PDF عبر الإنترنت حالياً (تحقق من الاتصال)؛ تم إنشاء مسودة أولية قابلة للتعديل."
-            )
-        }
+    suspend fun extractCurriculumFromUri(context: Context, uri: Uri, subjectName: String, gradeClass: String, manualOutlineText: String = ""): AiCurriculumExtractResult = withContext(Dispatchers.IO) {
+        val fn = resolveDisplayFileName(context, uri)
+        val raw = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+        val extracted = if (raw != null && fn.lowercase(Locale.US).endsWith(".docx")) extractDocxPlainText(raw) else raw?.toString(Charsets.UTF_8).orEmpty()
+        val combined = (extracted + "\n" + manualOutlineText).trim()
+        val units = parseUnitsLocally(combined, subjectName)
+        AiCurriculumExtractResult(units, fn, false, "تم التحليل محلياً على الجهاز بدون إنترنت (${units.size} وحدة).")
     }
 
-    suspend fun extractCurriculumFromOutlineText(
-        context: Context,
-        subjectName: String,
-        gradeClass: String,
-        outlineText: String
-    ): AiCurriculumExtractResult = withContext(Dispatchers.IO) {
-        val aiUnits = runCatching {
-            callGeminiForCurriculum(context, subjectName, gradeClass, "فهرس_المنهج.txt", emptyList(), outlineText.take(24000))
-        }.getOrNull()
-        if (!aiUnits.isNullOrEmpty()) {
-            AiCurriculumExtractResult(aiUnits, "فهرس نصي", true, "تم تحليل النص بنجاح (${aiUnits.size} وحدة). بانتظار المراجعة والاعتماد.")
-        } else {
-            val local = parseUnitsLocally(outlineText, subjectName)
-            AiCurriculumExtractResult(local, "فهرس نصي", false, "تم تنظيم الفهرس محلياً (${local.size} وحدة). يرجى المراجعة قبل الاعتماد.")
-        }
+    suspend fun extractCurriculumFromOutlineText(context: Context, subjectName: String, gradeClass: String, outlineText: String): AiCurriculumExtractResult = withContext(Dispatchers.IO) {
+        val units = parseUnitsLocally(outlineText, subjectName)
+        AiCurriculumExtractResult(units, "فهرس نصي محلي", false, "تم تنظيم الفهرس محلياً بدون اختلاق عناوين (${units.size} وحدة).")
     }
 
-    /**
-     * Opens any PDF regardless of file size (even 100MB+) using Android PdfRenderer,
-     * and renders the front TOC pages (pages 1..10) + last 2 pages as crisp lightweight JPEGs.
-     */
-    private fun renderPdfTocPagesAsJpegs(context: Context, uri: Uri): List<ByteArray> {
-        val result = mutableListOf<ByteArray>()
-        runCatching {
-            context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
-                PdfRenderer(pfd).use { renderer ->
-                    val total = renderer.pageCount
-                    if (total <= 0) return@use
-                    val indices = linkedSetOf<Int>()
-                    for (i in 0 until minOf(10, total)) indices.add(i)
-                    if (total > 12) {
-                        indices.add(total - 2)
-                        indices.add(total - 1)
-                    }
-                    for (pageIdx in indices) {
-                        renderer.openPage(pageIdx).use { page ->
-                            val targetW = 920
-                            val targetH = ((page.height.toFloat() / page.width.coerceAtLeast(1)) * targetW).toInt().coerceIn(600, 1450)
-                            val bmp = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
-                            Canvas(bmp).drawColor(Color.WHITE)
-                            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                            val baos = ByteArrayOutputStream()
-                            bmp.compress(Bitmap.CompressFormat.JPEG, 72, baos)
-                            bmp.recycle()
-                            result.add(baos.toByteArray())
-                        }
-                    }
-                }
-            }
-        }
-        return result
-    }
-
-    private fun extractDocxPlainText(bytes: ByteArray): String {
-        val sb = StringBuilder()
-        runCatching {
-            ZipInputStream(bytes.inputStream()).use { zis ->
-                var entry = zis.nextEntry
-                while (entry != null) {
-                    if (entry.name.equals("word/document.xml", ignoreCase = true)) {
-                        val xml = zis.readBytes().toString(Charsets.UTF_8)
-                        val cleaned = xml
-                            .replace(Regex("</w:p>"), "\n")
-                            .replace(Regex("<[^>]+>"), " ")
-                            .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
-                            .replace(Regex("[ \t]+"), " ")
-                        sb.append(cleaned)
-                        break
-                    }
-                    entry = zis.nextEntry
-                }
-            }
-        }
-        return sb.toString().trim()
-    }
-
-    private fun callGeminiForCurriculum(
-        context: Context,
-        subjectName: String,
-        gradeClass: String,
-        fileName: String,
-        pageJpegs: List<ByteArray>,
-        textContent: String
-    ): List<SmartCurriculumUnit> {
-        val apiKey = resolveAiApiKey(context)
-        val prompt = """
-            أنت خبير مناهج دراسية عراقية وعربية.
-            اقرأ صور صفحات الكتاب أو النص المرفق ($fileName) لمادة "$subjectName" للصف "$gradeClass"، وابحث بدقة عن صفحات (المحتوى / الفهرس).
-            استخرج جميع الفصول/الوحدات وجميع الدروس الحقيقية المذكورة في الفهرس حرفياً وبالترتيب دون اختصار أو اختلاق.
-            أعد الإجابة بصيغة JSON فقط بدون أي نص خارجي أو علامات markdown، بالشكل الدقيق التالي:
-            {"units":[{"title":"الفصل الأول: ...","lessons":[{"title":"الدرس الأول: ...","estimatedPeriods":2}]}]}
-            قواعد: امنح كل درس عدد حصص تقديري منطقي (1 إلى 4).
-        """.trimIndent()
-
-        val parts = JSONArray().apply {
-            put(JSONObject().put("text", if (textContent.isNotBlank()) "$prompt\n\nالمحتوى:\n$textContent" else prompt))
-            pageJpegs.forEach { jpg ->
-                val b64 = Base64.encodeToString(jpg, Base64.NO_WRAP)
-                put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", b64)))
-            }
-        }
-        val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", parts)))
-        val models = listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.0-flash-lite")
-
-        for (model in models) {
-            val conn = (URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey").openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 30000
-                readTimeout = 60000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-            }
-            try {
-                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body.toString()) }
-                if (conn.responseCode in 200..299) {
-                    val resp = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).readText()
-                    val text = JSONObject(resp)
-                        .optJSONArray("candidates")?.optJSONObject(0)
-                        ?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)
-                        ?.optString("text", "").orEmpty()
-                    val parsed = parseAiJsonUnits(text)
-                    if (parsed.isNotEmpty()) return parsed
-                }
-            } catch (_: Exception) {
-            } finally {
-                conn.disconnect()
-            }
-        }
-        return emptyList()
-    }
-
-    private fun parseAiJsonUnits(rawText: String): List<SmartCurriculumUnit> {
-        val start = rawText.indexOf('{')
-        val end = rawText.lastIndexOf('}')
-        if (start < 0 || end <= start) return emptyList()
-        val obj = JSONObject(rawText.substring(start, end + 1))
-        val uArr = obj.optJSONArray("units") ?: return emptyList()
-        val nowTag = System.currentTimeMillis().toString().takeLast(5)
-        return (0 until uArr.length()).mapNotNull { ui ->
-            val uo = uArr.optJSONObject(ui) ?: return@mapNotNull null
-            val uTitle = uo.optString("title", "").trim().ifBlank { "الوحدة ${ui + 1}" }
-            val lArr = uo.optJSONArray("lessons") ?: JSONArray()
-            val lessons = (0 until lArr.length()).mapNotNull { li ->
-                val item = lArr.opt(li)
-                val (lTitle, periods) = when (item) {
-                    is JSONObject -> item.optString("title", "").trim() to item.optInt("estimatedPeriods", 2).coerceIn(1, 6)
-                    is String -> item.trim() to 2
-                    else -> "" to 2
-                }
-                if (lTitle.isBlank()) null else SmartCurriculumLesson(
-                    id = "ls_${nowTag}_${ui}_${li}",
-                    title = lTitle,
-                    orderIndex = li,
-                    estimatedPeriods = periods
-                )
-            }
-            if (lessons.isEmpty()) null else SmartCurriculumUnit("un_${nowTag}_$ui", uTitle, ui, lessons)
-        }
-    }
+    private fun extractDocxPlainText(bytes: ByteArray): String = buildString {
+        runCatching { ZipInputStream(bytes.inputStream()).use { z -> var e = z.nextEntry; while (e != null) { if (e.name.equals("word/document.xml", true)) { append(z.readBytes().toString(Charsets.UTF_8).replace(Regex("</w:p>"), "\n").replace(Regex("<[^>]+>"), " ")); break }; e = z.nextEntry } } }
+    }.trim()
 
     fun parseUnitsLocally(rawText: String, subjectName: String): List<SmartCurriculumUnit> {
         val lines = rawText.lines().map { it.trim() }.filter { it.length >= 3 }
-        val unitRegex = Regex("^(الوحدة|الفصل|الباب|القسم|Unit|Chapter)\\b.*", RegexOption.IGNORE_CASE)
-        val units = mutableListOf<Pair<String, MutableList<String>>>()
-        var currentTitle = "الوحدة الأولى: أساسيات $subjectName"
-        var currentLessons = mutableListOf<String>()
-
-        for (line in lines.take(160)) {
-            if (unitRegex.matches(line)) {
-                if (currentLessons.isNotEmpty()) units.add(currentTitle to currentLessons)
-                currentTitle = line.take(90)
-                currentLessons = mutableListOf()
-            } else if (line.length <= 100) {
-                currentLessons.add(line.removePrefix("-").removePrefix("•").trim())
-            }
+        val uRx = Regex("^(الوحدة|الفصل|الباب|القسم|Unit|Chapter)\b.*", RegexOption.IGNORE_CASE)
+        val grouped = mutableListOf<Pair<String, MutableList<String>>>()
+        var curTitle = ""; var curLs = mutableListOf<String>()
+        for (ln in lines.take(240)) {
+            if (uRx.matches(ln)) { if (curTitle.isNotBlank() || curLs.isNotEmpty()) grouped.add(curTitle to curLs); curTitle = ln.take(95); curLs = mutableListOf() }
+            else if (ln.length <= 110) curLs.add(ln.trimStart('-', '•', '*').trim())
         }
-        if (currentLessons.isNotEmpty()) units.add(currentTitle to currentLessons)
-
-        val nowTag = System.currentTimeMillis().toString().takeLast(5)
-        if (units.isEmpty()) {
-            return listOf(
-                SmartCurriculumUnit("un_${nowTag}_0", "الفصل الأول: المفاهيم التمهيدية في $subjectName", 0, listOf(
-                    SmartCurriculumLesson("ls_${nowTag}_0_0", "الدرس الأول: مدخل إلى $subjectName", 0, 2),
-                    SmartCurriculumLesson("ls_${nowTag}_0_1", "الدرس الثاني: التطبيقات الأساسية", 1, 2),
-                    SmartCurriculumLesson("ls_${nowTag}_0_2", "الدرس الثالث: مراجعة وتمارين الفصل الأول", 2, 1)
-                )),
-                SmartCurriculumUnit("un_${nowTag}_1", "الفصل الثاني: التوسّع والتطبيق العملي", 1, listOf(
-                    SmartCurriculumLesson("ls_${nowTag}_1_0", "الدرس الأول: المحور الرئيسي الأول", 0, 2),
-                    SmartCurriculumLesson("ls_${nowTag}_1_1", "الدرس الثاني: المحور الرئيسي الثاني", 1, 2),
-                    SmartCurriculumLesson("ls_${nowTag}_1_2", "الدرس الثالث: تقويم ومراجعة شاملة", 2, 1)
-                ))
-            )
-        }
-        return units.mapIndexed { ui, (uTitle, ls) ->
-            SmartCurriculumUnit(
-                id = "un_${nowTag}_$ui",
-                title = uTitle,
-                orderIndex = ui,
-                lessons = ls.take(25).mapIndexed { li, lt ->
-                    SmartCurriculumLesson("ls_${nowTag}_${ui}_${li}", lt, li, 2)
-                }
-            )
+        if (curTitle.isNotBlank() || curLs.isNotEmpty()) grouped.add(curTitle to curLs)
+        val tag = System.currentTimeMillis().toString().takeLast(5)
+        return grouped.mapIndexed { ui, (ut, ls) ->
+            val needRev = ut.isBlank() || ls.isEmpty()
+            SmartCurriculumUnit(id = "un_${tag}_$ui", title = ut.ifBlank { "قسم بحاجة لتسمية ومراجعة ($subjectName)" }, orderIndex = ui, lessons = ls.take(35).mapIndexed { li, lt -> SmartCurriculumLesson("ls_${tag}_${ui}_$li", lt, li, 2) }, needsReview = needRev)
         }
     }
 

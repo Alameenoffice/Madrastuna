@@ -282,7 +282,7 @@ private fun ReadOnlyStudentLessonCard(lesson: SmartCurriculumLesson) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(lesson.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text(
-                    text = "الأسبوع ${lesson.weekNumber} • الموعد: ${lesson.plannedStartDate.ifBlank { "قريباً" }}" +
+                    text = "الأسبوع ${lesson.weekNumber}" + (if (lesson.startPage > 0) " • ${lesson.pageRangeLabel}" else "") + " • الموعد: ${lesson.plannedStartDate.ifBlank { "قريباً" }}" +
                         if (lesson.actualDate.isNotBlank()) " • أُنجز: ${lesson.actualDate}" else "",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

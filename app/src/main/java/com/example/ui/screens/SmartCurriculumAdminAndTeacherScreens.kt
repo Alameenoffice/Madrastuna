@@ -459,15 +459,15 @@ fun AdminSmartCurriculumScreen(viewModel: SchoolViewModel) {
     }
 
     if (showCreateDialog) {
-        CreateAndExtractCurriculumDialog(schoolConfig, teachers, { showCreateDialog = false }) { draft ->
-            viewModel.upsertSmartCurriculumDraft(draft, if (draft.extractedByAi) "إنشاء مسودة مستخرجة بالذكاء الاصطناعي (بانتظار الاعتماد)" else "إنشاء مسودة منهج يدوياً")
+        LocalCreateCurriculumDialog(schoolConfig, teachers, { showCreateDialog = false }) { draft ->
+            viewModel.upsertSmartCurriculumDraft(draft, if (draft.processingStats != null) "معالجة كتاب المنهج محلياً على الجهاز (${draft.processingStats.processedPages}/${draft.processingStats.totalPages} ص)" else "إنشاء مسودة منهج محلياً")
             showCreateDialog = false
             editingPlan = draft
         }
     }
     editingPlan?.let { target ->
         val fresh = plans.firstOrNull { it.id == target.id } ?: target
-        CurriculumReviewEditorDialog(fresh, teachers, { editingPlan = null }, { u -> viewModel.upsertSmartCurriculumDraft(u, "تعديل ومراجعة وحدات ودروس المنهج"); editingPlan = u }) { u ->
+        LocalCurriculumReviewDialog(fresh, teachers, viewModel.currentUser.value?.fullName.orEmpty(), { editingPlan = null }, { u -> viewModel.upsertSmartCurriculumDraft(u, "تعديل ومراجعة وحدات ودروس المنهج"); editingPlan = u }) { u ->
             viewModel.upsertSmartCurriculumDraft(u, "حفظ المراجعة النهائية قبل الاعتماد")
             viewModel.approveAndScheduleCurriculum(u.id)
             editingPlan = null

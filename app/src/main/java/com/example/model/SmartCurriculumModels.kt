@@ -10,9 +10,9 @@ enum class CurriculumApprovalStatus(val arabicLabel: String) {
 }
 
 enum class LessonExecutionStatus(val arabicLabel: String) {
-    UPCOMING("قادم"),
-    IN_PROGRESS("جاري تدريسه"),
-    COMPLETED("منجز"),
+    UPCOMING("لم يبدأ"),
+    IN_PROGRESS("جارٍ تدريسه"),
+    COMPLETED("مكتمل"),
     POSTPONED("مؤجل")
 }
 
@@ -21,6 +21,13 @@ data class SmartCurriculumLesson(
     val title: String,
     val orderIndex: Int = 0,
     val estimatedPeriods: Int = 1,
+    val startPage: Int = 0,
+    val endPage: Int = 0,
+    val needsReview: Boolean = false,
+    val reviewNote: String = "",
+    val hasTables: Boolean = false,
+    val hasImages: Boolean = false,
+    val hasEquations: Boolean = false,
     val plannedStartDate: String = "",
     val plannedEndDate: String = "",
     val actualDate: String = "",
@@ -32,13 +39,22 @@ data class SmartCurriculumLesson(
     val examTitle: String = "",
     val updatedBy: String = "",
     val updatedAt: String = ""
-)
+) {
+    val pageRangeLabel: String get() = when {
+        startPage > 0 && endPage > startPage -> "ص $startPage – $endPage"
+        startPage > 0 -> "ص $startPage"
+        else -> "غير محدد"
+    }
+}
 
 data class SmartCurriculumUnit(
     val id: String,
     val title: String,
     val orderIndex: Int = 0,
-    val lessons: List<SmartCurriculumLesson> = emptyList()
+    val lessons: List<SmartCurriculumLesson> = emptyList(),
+    val startPage: Int = 0,
+    val endPage: Int = 0,
+    val needsReview: Boolean = false
 )
 
 data class CurriculumAuditEntry(
@@ -71,6 +87,7 @@ data class SmartCurriculumPlan(
     val termEndDate: String = "",
     val units: List<SmartCurriculumUnit> = emptyList(),
     val auditLog: List<CurriculumAuditEntry> = emptyList(),
+    val processingStats: CurriculumProcessingStats? = null,
     val lastUpdatedAt: String = ""
 ) {
     val allLessons: List<SmartCurriculumLesson>
@@ -80,6 +97,7 @@ data class SmartCurriculumPlan(
     val completedLessonsCount: Int get() = allLessons.count { it.status == LessonExecutionStatus.COMPLETED }
     val inProgressLessonsCount: Int get() = allLessons.count { it.status == LessonExecutionStatus.IN_PROGRESS }
     val postponedLessonsCount: Int get() = allLessons.count { it.status == LessonExecutionStatus.POSTPONED }
+    val unconfirmedItemsCount: Int get() = units.count { it.needsReview } + allLessons.count { it.needsReview }
 
     // Postponed lessons are strictly NOT counted as completed
     val completionPercent: Int
@@ -128,19 +146,20 @@ object SmartCurriculumJsonCodec {
                 put("termStartDate", p.termStartDate)
                 put("termEndDate", p.termEndDate)
                 put("lastUpdatedAt", p.lastUpdatedAt)
+                p.processingStats?.let { put("processingStats", LocalCurriculumCodec.statsToJson(it)) }
                 put("units", JSONArray().apply {
                     p.units.forEach { u ->
                         put(JSONObject().apply {
                             put("id", u.id)
                             put("title", u.title)
-                            put("orderIndex", u.orderIndex)
+                            put("orderIndex", u.orderIndex); put("startPage", u.startPage); put("endPage", u.endPage); put("needsReview", u.needsReview)
                             put("lessons", JSONArray().apply {
                                 u.lessons.forEach { l ->
                                     put(JSONObject().apply {
                                         put("id", l.id)
                                         put("title", l.title)
                                         put("orderIndex", l.orderIndex)
-                                        put("estimatedPeriods", l.estimatedPeriods)
+                                        put("estimatedPeriods", l.estimatedPeriods); put("startPage", l.startPage); put("endPage", l.endPage); put("needsReview", l.needsReview); put("reviewNote", l.reviewNote); put("hasTables", l.hasTables); put("hasImages", l.hasImages); put("hasEquations", l.hasEquations)
                                         put("plannedStartDate", l.plannedStartDate)
                                         put("plannedEndDate", l.plannedEndDate)
                                         put("actualDate", l.actualDate)
@@ -192,6 +211,9 @@ object SmartCurriculumJsonCodec {
                             title = lo.optString("title", ""),
                             orderIndex = lo.optInt("orderIndex", li),
                             estimatedPeriods = lo.optInt("estimatedPeriods", 1).coerceAtLeast(1),
+                            startPage = lo.optInt("startPage", 0), endPage = lo.optInt("endPage", 0),
+                            needsReview = lo.optBoolean("needsReview", false), reviewNote = lo.optString("reviewNote", ""),
+                            hasTables = lo.optBoolean("hasTables", false), hasImages = lo.optBoolean("hasImages", false), hasEquations = lo.optBoolean("hasEquations", false),
                             plannedStartDate = lo.optString("plannedStartDate", ""),
                             plannedEndDate = lo.optString("plannedEndDate", ""),
                             actualDate = lo.optString("actualDate", ""),
@@ -208,7 +230,7 @@ object SmartCurriculumJsonCodec {
                     SmartCurriculumUnit(
                         id = uo.optString("id", "un_$ui"),
                         title = uo.optString("title", ""),
-                        orderIndex = uo.optInt("orderIndex", ui),
+                        orderIndex = uo.optInt("orderIndex", ui), startPage = uo.optInt("startPage", 0), endPage = uo.optInt("endPage", 0), needsReview = uo.optBoolean("needsReview", false),
                         lessons = lessons
                     )
                 }
@@ -236,6 +258,7 @@ object SmartCurriculumJsonCodec {
                     editionLabel = o.optString("editionLabel", "الطبعة المعتمدة"),
                     sourceFileName = o.optString("sourceFileName", ""),
                     extractedByAi = o.optBoolean("extractedByAi", false),
+                    processingStats = LocalCurriculumCodec.statsFromJson(o.optJSONObject("processingStats")),
                     approvalStatus = runCatching { CurriculumApprovalStatus.valueOf(o.optString("approvalStatus", "DRAFT_PENDING_REVIEW")) }.getOrDefault(CurriculumApprovalStatus.DRAFT_PENDING_REVIEW),
                     approvedBy = o.optString("approvedBy", ""),
                     approvedAt = o.optString("approvedAt", ""),

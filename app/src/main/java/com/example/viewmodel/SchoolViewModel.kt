@@ -12417,7 +12417,12 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
             auditLog = (listOf(makeCurriculumAudit(actionNote)) + plan.auditLog).take(60)
         )
         val current = _smartCurriculumPlans.value.toMutableList()
-        val existingIdx = current.indexOfFirst { it.id == normalized.id }
+        val fp = normalized.processingStats?.sourceFingerprint.orEmpty()
+        val existingIdx = current.indexOfFirst {
+            it.id == normalized.id || (fp.isNotBlank() && it.approvalStatus == CurriculumApprovalStatus.DRAFT_PENDING_REVIEW &&
+                it.processingStats?.sourceFingerprint == fp && it.gradeClass == normalized.gradeClass &&
+                it.sectionName == normalized.sectionName && it.subjectName == normalized.subjectName)
+        }
         if (existingIdx >= 0) current[existingIdx] = normalized else current.add(0, normalized)
         persistSmartCurriculumPlans(current)
         showToastAlert("تم حفظ المنهج بنجاح (${normalized.subjectName})", isSuccess = true)
@@ -12437,6 +12442,12 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         val target = _smartCurriculumPlans.value.firstOrNull { it.id == planId } ?: return
         if (target.allLessons.isEmpty()) {
             showToastAlert("لا يمكن اعتماد منهج فارغ؛ أضف وحدة ودرساً واحداً على الأقل", isSuccess = false)
+            return
+        }
+        val st = target.processingStats
+        val hasEx = !st?.exceptionApprovedBy.isNullOrBlank()
+        if ((st?.hasBlockingIssues == true || (target.unconfirmedItemsCount > 0 && !hasEx))) {
+            showToastAlert("لا يمكن الاعتماد قبل مراجعة الصفحات والعناصر غير المؤكدة أو تسجيل استثناء رسمي", isSuccess = false)
             return
         }
         val approver = _currentUser.value?.fullName?.ifBlank { "إدارة المدرسة" } ?: "إدارة المدرسة"
