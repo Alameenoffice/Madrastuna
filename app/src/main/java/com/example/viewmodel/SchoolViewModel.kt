@@ -1074,7 +1074,24 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
     private fun reloadSchoolDataIntoMemory(schoolId: String) {
         if (schoolId.isBlank()) return
         repo.setActiveSchoolId(schoolId)
-        val loadedCfg = repo.loadSchoolConfig(schoolId)
+        val rawLoadedCfg = repo.loadSchoolConfig(schoolId)
+        val regOnLoad = _registeredSchools.value.firstOrNull {
+            it.schoolId.equals(schoolId, ignoreCase = true) ||
+                it.schoolActivationCode.equals(schoolId, ignoreCase = true)
+        }
+        val regStageOnLoad = SchoolStage.fromRawOrNull(regOnLoad?.schoolStage)
+        val loadedCfg = if (regStageOnLoad != null && rawLoadedCfg.schoolStage == SchoolStage.SECONDARY && regStageOnLoad != SchoolStage.SECONDARY) {
+            val hClasses = regStageOnLoad.defaultClasses
+            val hSubjects = regStageOnLoad.defaultSubjects
+            rawLoadedCfg.copy(
+                schoolStage = regStageOnLoad,
+                registeredClasses = hClasses,
+                registeredSubjects = hSubjects,
+                subjectConfigs = hSubjects.mapIndexed { idx, subName ->
+                    SubjectConfigItem("sub_${idx + 1}", subName, assignedClasses = hClasses, defaultMaxScore = if (regStageOnLoad == SchoolStage.PRIMARY) 10 else 100, schoolId = schoolId)
+                }
+            ).also { repo.saveSchoolConfig(it) }
+        } else rawLoadedCfg
         _schoolConfig.value = loadedCfg
         _featureSettings.value = loadedCfg.featureSettings
         _holidaysConfig.value = loadedCfg.holidaysConfig
@@ -1332,8 +1349,31 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
             val baseCfg = repo.loadSchoolConfig(resolvedSid).let { loaded ->
                 if (loaded.schoolId.isNotBlank()) loaded else _schoolConfig.value
             }
+            val actStage = SchoolStage.fromRawOrNull(matchedReg?.schoolStage) ?: baseCfg.schoolStage
+            val actStageChanged = actStage != baseCfg.schoolStage
+            val actType = when {
+                matchedReg?.schoolType?.contains("حكوم") == true -> SchoolType.PUBLIC
+                matchedReg?.schoolType?.contains("أهل") == true || matchedReg?.schoolType?.contains("اهل") == true -> SchoolType.PRIVATE
+                else -> baseCfg.schoolType
+            }
+            val actClasses = if (actStageChanged || baseCfg.registeredClasses.isEmpty()) actStage.defaultClasses else baseCfg.registeredClasses
+            val actSubjects = if (actStageChanged || baseCfg.registeredSubjects.isEmpty()) actStage.defaultSubjects else baseCfg.registeredSubjects
+            val actSubjectConfigs = if (actStageChanged || baseCfg.subjectConfigs.isEmpty()) {
+                actSubjects.mapIndexed { idx, subName ->
+                    SubjectConfigItem("sub_${idx + 1}", subName, assignedClasses = actClasses, defaultMaxScore = if (actStage == SchoolStage.PRIMARY) 10 else 100, schoolId = resolvedSid)
+                }
+            } else baseCfg.subjectConfigs
             val activatedCfg = baseCfg.copy(
                 schoolId = resolvedSid,
+                schoolName = matchedReg?.schoolName?.ifBlank { baseCfg.schoolName } ?: baseCfg.schoolName,
+                schoolStage = actStage,
+                schoolType = actType,
+                ministryAffiliation = matchedReg?.ministryAffiliation?.ifBlank { baseCfg.ministryAffiliation } ?: baseCfg.ministryAffiliation,
+                schoolGenderType = matchedReg?.schoolGenderType?.ifBlank { baseCfg.schoolGenderType } ?: baseCfg.schoolGenderType,
+                principalFullName = matchedReg?.principalFullName?.ifBlank { baseCfg.principalFullName } ?: baseCfg.principalFullName,
+                registeredClasses = actClasses,
+                registeredSubjects = actSubjects,
+                subjectConfigs = actSubjectConfigs,
                 isSetupCompleted = true,
                 isActive = true,
                 isSchoolOfficiallyActivated = true,
@@ -1485,13 +1525,33 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
             }
 
             if (matchedReg != null && matchedReg.schoolName.isNotBlank()) {
-                val syncedCfg = _schoolConfig.value.copy(
+                val curCfg = _schoolConfig.value
+                val gateStage = SchoolStage.fromRawOrNull(matchedReg.schoolStage) ?: curCfg.schoolStage
+                val gateStageChanged = gateStage != curCfg.schoolStage
+                val gateType = when {
+                    matchedReg.schoolType.contains("حكوم") -> SchoolType.PUBLIC
+                    matchedReg.schoolType.contains("أهل") || matchedReg.schoolType.contains("اهل") -> SchoolType.PRIVATE
+                    else -> curCfg.schoolType
+                }
+                val gateClasses = if (gateStageChanged || curCfg.registeredClasses.isEmpty()) gateStage.defaultClasses else curCfg.registeredClasses
+                val gateSubjects = if (gateStageChanged || curCfg.registeredSubjects.isEmpty()) gateStage.defaultSubjects else curCfg.registeredSubjects
+                val gateSubjectConfigs = if (gateStageChanged || curCfg.subjectConfigs.isEmpty()) {
+                    gateSubjects.mapIndexed { idx, subName ->
+                        SubjectConfigItem("sub_${idx + 1}", subName, assignedClasses = gateClasses, defaultMaxScore = if (gateStage == SchoolStage.PRIMARY) 10 else 100, schoolId = finalSid)
+                    }
+                } else curCfg.subjectConfigs
+                val syncedCfg = curCfg.copy(
                     schoolId = finalSid,
                     schoolName = matchedReg.schoolName,
+                    schoolStage = gateStage,
+                    schoolType = gateType,
+                    registeredClasses = gateClasses,
+                    registeredSubjects = gateSubjects,
+                    subjectConfigs = gateSubjectConfigs,
                     schoolActivationCode = matchedReg.schoolActivationCode.ifBlank { finalSid },
-                    ministryAffiliation = matchedReg.ministryAffiliation.ifBlank { _schoolConfig.value.ministryAffiliation },
-                    schoolGenderType = matchedReg.schoolGenderType.ifBlank { _schoolConfig.value.schoolGenderType },
-                    subscriptionExpiryDate = matchedReg.subscriptionExpiryDate.ifBlank { _schoolConfig.value.subscriptionExpiryDate },
+                    ministryAffiliation = matchedReg.ministryAffiliation.ifBlank { curCfg.ministryAffiliation },
+                    schoolGenderType = matchedReg.schoolGenderType.ifBlank { curCfg.schoolGenderType },
+                    subscriptionExpiryDate = matchedReg.subscriptionExpiryDate.ifBlank { curCfg.subscriptionExpiryDate },
                     isActive = matchedReg.isActive,
                     isSuspended = matchedReg.isSuspended,
                     isSchoolOfficiallyActivated = true,

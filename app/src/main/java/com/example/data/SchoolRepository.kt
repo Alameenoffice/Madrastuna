@@ -165,11 +165,7 @@ class SchoolRepository(context: Context) {
     fun parseSchoolConfigJson(raw: String, fallbackSchoolId: String = ""): SchoolConfig {
         return try {
             val obj = JSONObject(raw)
-            val stage = try {
-                SchoolStage.valueOf(obj.optString("schoolStage", SchoolStage.SECONDARY.name))
-            } catch (e: Exception) {
-                SchoolStage.SECONDARY
-            }
+            val stage = SchoolStage.fromRawOrNull(obj.optString("schoolStage", "")) ?: SchoolStage.SECONDARY
             val regClasses = jsonArrayToList(obj.optJSONArray("registeredClasses")).ifEmpty { stage.defaultClasses }
             val regSections = jsonArrayToList(obj.optJSONArray("registeredSections")).ifEmpty { listOf("أ", "ب", "ج") }
             val regSubjects = jsonArrayToList(obj.optJSONArray("registeredSubjects")).ifEmpty { stage.defaultSubjects }

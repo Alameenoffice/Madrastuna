@@ -95,6 +95,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private const val HERO_READING_OASIS_ID = "hero_reading_oasis"
+private const val HERO_SCHOOL_PORTAL_ID = "hero_school_portal"
 
 private enum class BubbleArtKind {
     READING_OASIS,
@@ -192,6 +193,19 @@ fun SmartWelcomeHubScreen(
             onOpen = onOpenReadingOasis
         )
     }
+
+    val heroSchoolPortalNode = remember(displaySchoolName, onGoToClassicHome) {
+        InteractiveBubbleNode(
+            id = HERO_SCHOOL_PORTAL_ID,
+            bubbleLabel = "بوابة المدرسة",
+            dockTitle = displaySchoolName,
+            dockDescription = "الدخول المباشر إلى اللوحة الرئيسية ومتابعة كافة الأقسام والخدمات المدرسية",
+            artKind = BubbleArtKind.MANAGEMENT_CENTER,
+            tone = BubbleTone.EMERALD,
+            onOpen = onGoToClassicHome
+        )
+    }
+    val centerHeroNode = if (oasesConfig.anyEnabled) heroOasisNode else heroSchoolPortalNode
 
     // Role-based surrounding floating bubbles (each appears once, short crisp 1-2 word labels)
     val outerBubbles = remember(
@@ -465,7 +479,7 @@ fun SmartWelcomeHubScreen(
         }
     }
 
-    var selectedBubbleId by remember(currentUser.id) { mutableStateOf(HERO_READING_OASIS_ID) }
+    var selectedBubbleId by remember(currentUser.id, oasesConfig.anyEnabled) { mutableStateOf(centerHeroNode.id) }
     var lastTappedId by remember { mutableStateOf("") }
     var lastTapTimestampMs by remember { mutableLongStateOf(0L) }
     var popTriggerId by remember { mutableStateOf<String?>(null) }
@@ -477,13 +491,11 @@ fun SmartWelcomeHubScreen(
         }
     }
 
-    val selectedNode = remember(selectedBubbleId, heroOasisNode, outerBubbles, oasesConfig.anyEnabled) {
-        if (!oasesConfig.anyEnabled) {
-            outerBubbles.firstOrNull { it.id == selectedBubbleId } ?: outerBubbles.firstOrNull() ?: heroOasisNode
-        } else if (selectedBubbleId == HERO_READING_OASIS_ID) {
-            heroOasisNode
+    val selectedNode = remember(selectedBubbleId, centerHeroNode, outerBubbles) {
+        if (selectedBubbleId == centerHeroNode.id) {
+            centerHeroNode
         } else {
-            outerBubbles.firstOrNull { it.id == selectedBubbleId } ?: heroOasisNode
+            outerBubbles.firstOrNull { it.id == selectedBubbleId } ?: centerHeroNode
         }
     }
 
@@ -773,6 +785,21 @@ fun SmartWelcomeHubScreen(
                                 )
                             }
                         )
+                    } else {
+                        HeroSchoolPortalCenterBubble(
+                            diameter = heroSize,
+                            schoolName = displaySchoolName,
+                            isSelected = selectedBubbleId == HERO_SCHOOL_PORTAL_ID,
+                            isPopping = popTriggerId == HERO_SCHOOL_PORTAL_ID,
+                            haloPulse = heroHaloPulse,
+                            onTap = { handleBubbleTap(heroSchoolPortalNode) },
+                            modifier = Modifier.offset {
+                                IntOffset(
+                                    x = (heroLiveCenter.x - heroSizePx * 0.5f).roundToInt(),
+                                    y = (heroLiveCenter.y - heroSizePx * 0.5f).roundToInt()
+                                )
+                            }
+                        )
                     }
                 }
 
@@ -854,6 +881,83 @@ fun SmartWelcomeHubScreen(
  * Centerpiece Hero Bubble (~146-156dp) dedicated exclusively to "واحة القراءة الذكية",
  * reusing the live animated ReadingMascotCanvas ("فصيح") from the reading/ module.
  */
+@Composable
+private fun HeroSchoolPortalCenterBubble(
+    diameter: androidx.compose.ui.unit.Dp,
+    schoolName: String,
+    isSelected: Boolean,
+    isPopping: Boolean,
+    haloPulse: Float,
+    onTap: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val isPressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = when { isPressed -> 0.91f; isPopping -> 1.08f; isSelected -> 1.03f; else -> 1f },
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "hero_portal_scale"
+    )
+    Box(
+        modifier = modifier.size(diameter).graphicsLayer { scaleX = scale; scaleY = scale },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.size(diameter + 24.dp)) {
+            val c = Offset(size.width / 2f, size.height / 2f)
+            val baseR = size.minDimension * 0.48f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(colorScheme.primary.copy(alpha = if (isSelected) 0.26f else 0.14f), GoldAccent.copy(alpha = 0.10f), Color.Transparent),
+                    center = c, radius = baseR * haloPulse
+                ),
+                radius = baseR * haloPulse, center = c
+            )
+        }
+        Surface(
+            modifier = Modifier.size(diameter).shadow(if (isSelected) 16.dp else 10.dp, CircleShape, ambientColor = colorScheme.primary.copy(alpha = 0.25f)).clip(CircleShape).clickable(interactionSource = interaction, indication = null, onClick = onTap),
+            shape = CircleShape,
+            color = colorScheme.surface,
+            border = BorderStroke(if (isSelected) 2.5.dp else 1.8.dp, Brush.linearGradient(listOf(colorScheme.primary, GoldAccent, InfoBlue, colorScheme.primary)))
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize().background(Brush.radialGradient(listOf(colorScheme.surface, colorScheme.primaryContainer.copy(alpha = 0.42f), InfoBlue.copy(alpha = 0.12f)))),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier.padding(12.dp)
+                ) {
+                    BubbleFeatureVectorCanvas(
+                        kind = BubbleArtKind.MANAGEMENT_CENTER,
+                        primaryColor = colorScheme.primary,
+                        secondaryColor = GoldAccent,
+                        modifier = Modifier.size(diameter * 0.34f)
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "بوابة المدرسة",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                        color = colorScheme.primary,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = schoolName,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun HeroReadingOasisCenterBubble(
     diameter: Dp,

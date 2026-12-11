@@ -207,6 +207,21 @@ enum class SchoolStage(
 
     val staffIndefinitePlural: String
         get() = com.example.util.AppLocalizationEngine.localize(if (this == PRIMARY) "معلمين" else "مدرسين")
+
+    companion object {
+        fun fromRawOrNull(raw: String?): SchoolStage? {
+            val clean = raw?.trim().orEmpty()
+            if (clean.isEmpty()) return null
+            val upper = clean.uppercase()
+            return when {
+                upper == "PRIMARY" || clean.contains("ابتدائ") || upper.contains("PRIMARY") || upper.contains("ELEMENTARY") -> PRIMARY
+                upper == "MIDDLE" || clean.contains("متوسط") || upper.contains("MIDDLE") || upper.contains("INTERMEDIATE") -> MIDDLE
+                upper == "PREPARATORY" || clean.contains("إعداد") || clean.contains("اعداد") || upper.contains("PREPARATORY") -> PREPARATORY
+                upper == "SECONDARY" || clean.contains("ثانوي") || clean.contains("ثانوية") || upper.contains("SECONDARY") -> SECONDARY
+                else -> null
+            }
+        }
+    }
 }
 
 /**
