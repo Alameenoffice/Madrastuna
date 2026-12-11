@@ -43,7 +43,7 @@ internal object LocalCurriculumEngineRunner {
                         val ex = cache[p]; if (ex != null && (ex.status == PageProcessStatus.DONE_TEXT || ex.status == PageProcessStatus.DONE_OCR)) continue
                         emit(p, "جاري استخراج النصوص", "جاري قراءة الصفحة $p من $total...")
                         val res = LocalPdfOcrRunner.processPage(doc, stripper, rnd, p, ocrW, {
-                            if (tess == null && tessRoot != null) tess = TessBaseAPI().apply { if (!init(tessRoot.absolutePath, "ara")) { recycle(); error("فشل تهيئة OCR العربي") }; setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO) }.also { LocalCurriculumProcessingEngine.activeTess = it }
+                            if (tess == null && tessRoot != null) tess = TessBaseAPI().apply { if (!init(tessRoot.absolutePath, if (java.io.File(tessRoot, "tessdata/eng.traineddata").exists()) "ara+eng" else "ara")) { recycle(); error("فشل تهيئة OCR العربي") }; setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO) }.also { LocalCurriculumProcessingEngine.activeTess = it }
                             tess
                         }) { emit(p, "جاري القراءة البصرية (OCR محلي)", "الصفحة $p من $total مصوّرة — جاري OCR محلي...") }
                         cache[p] = res; unsaved++; if (unsaved >= batch || p == total) { LocalCurriculumCheckpointIo.save(ctx, fp, fn, title, total, cache); unsaved = 0; if (light) delay(30L) }

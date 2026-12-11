@@ -21,7 +21,7 @@ internal object LocalCurriculumTocExtractor {
         val cands = pages.filter { it.pageNumber <= minOf(18, totalPages) || it.pageNumber >= (totalPages - 8).coerceAtLeast(1) }
         val tocPages = cands.filter { p ->
             val n = LocalArabicTextHelper.normalize(p.text)
-            val hdr = n.contains("المحتوي") || n.contains("الفهرس") || n.contains("المحتويات") || n.contains("table of contents")
+            val hdr = n.contains("المحتوي") || n.contains("الفهرس") || n.contains("المحتويات") || n.contains("contents") || n.contains("sommaire") || n.contains("ناوه روك")
             val chCnt = p.text.lines().count { val t = it.trim(); t.length >= 6 && (LocalArabicTextHelper.normalize(t).startsWith("الفصل ") || LocalArabicTextHelper.normalize(t).startsWith("الوحده ")) }
             hdr || chCnt >= 2
         }.sortedBy { it.pageNumber }
@@ -35,7 +35,7 @@ internal object LocalCurriculumTocExtractor {
                 if (c.length !in 4..95 || LocalArabicTextHelper.isNoise(c)) continue
                 rawLines.add("ص${p.pageNumber}: $c")
                 val n = LocalArabicTextHelper.normalize(c)
-                val isU = (n.startsWith("الفصل ") || n.startsWith("الوحده ") || n.startsWith("الباب ") || n.startsWith("المحور ")) && LocalArabicTextHelper.unitHeaderRegex.matches(c)
+                val isU = (n.startsWith("الفصل ") || n.startsWith("الوحده ") || n.startsWith("الباب ") || n.startsWith("المحور ") || n.startsWith("unit ") || n.startsWith("chapter ") || n.startsWith("module ") || n.startsWith("unite ") || n.startsWith("chapitre ") || n.startsWith("به ش")) && LocalArabicTextHelper.unitHeaderRegex.matches(c)
                 if (isU) {
                     inside = true; val (tc, pg) = extractTrailingPage(c)
                     if (seen.add("U:${LocalArabicTextHelper.normalize(tc)}")) entries.add(TocEntry(tc, true, pg, p.pageNumber))

@@ -633,6 +633,17 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
                             }
                         }
                     }
+                    if (!FirebaseCloudSync.wasRecentlyWrittenLocally(sid, "smart_curriculum_plans")) {
+                        FirebaseCloudSync.fetchSubCollectionPayload(sid, "smart_curriculum_plans")?.let { raw ->
+                            if (raw.isNotBlank() && _schoolConfig.value.schoolId == sid && !FirebaseCloudSync.wasRecentlyWrittenLocally(sid, "smart_curriculum_plans")) {
+                                val parsed = com.example.model.SmartCurriculumJsonCodec.listFromJson(raw)
+                                if (parsed.isNotEmpty() || _smartCurriculumPlans.value.isEmpty()) {
+                                    _smartCurriculumPlans.value = parsed
+                                    repo.saveSmartCurriculumPlans(parsed, sid)
+                                }
+                            }
+                        }
+                    }
                     if (!FirebaseCloudSync.wasRecentlyWrittenLocally(sid, FirebaseConfigConstants.COL_HOLIDAYS)) {
                         FirebaseCloudSync.fetchSubCollectionPayload(sid, FirebaseConfigConstants.COL_HOLIDAYS)?.let {
                             if (it.isNotBlank() && !FirebaseCloudSync.wasRecentlyWrittenLocally(sid, FirebaseConfigConstants.COL_HOLIDAYS)) {
@@ -12369,7 +12380,11 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
     private fun persistSmartCurriculumPlans(updated: List<SmartCurriculumPlan>) {
         val sid = _schoolConfig.value.schoolId.ifBlank { repo.getActiveSchoolId() }
         _smartCurriculumPlans.value = updated
-        if (sid.isNotBlank()) repo.saveSmartCurriculumPlans(updated, sid)
+        if (sid.isNotBlank()) {
+            repo.saveSmartCurriculumPlans(updated, sid)
+            val json = com.example.model.SmartCurriculumJsonCodec.listToJson(updated)
+            FirebaseCloudSync.pushSubCollectionAsync(sid, "smart_curriculum_plans", json)
+        }
     }
 
     private fun makeCurriculumAudit(summary: String): CurriculumAuditEntry {

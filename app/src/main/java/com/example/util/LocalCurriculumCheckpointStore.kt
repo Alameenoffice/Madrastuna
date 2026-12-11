@@ -36,6 +36,8 @@ internal object LocalCurriculumCheckpointStore {
         if (target.exists() && target.length() > 200_000L) return root
         return runCatching {
             c.assets.open("tessdata/ara.traineddata").use { i -> FileOutputStream(target).use { o -> i.copyTo(o) } }
+            val engTarget = File(File(root, "tessdata"), "eng.traineddata")
+            if (!engTarget.exists() || engTarget.length() < 200_000L) runCatching { c.assets.open("tessdata/eng.traineddata").use { i -> FileOutputStream(engTarget).use { o -> i.copyTo(o) } } }
             if (target.exists() && target.length() > 200_000L) root else null
         }.getOrNull()
     }
