@@ -359,10 +359,13 @@ fun MadrasatiRootApp(
         schoolConfig.schoolName,
         biometricCredentials?.schoolName
     ) {
+        val cleanCfgName = schoolConfig.schoolName.trim()
+        val hasValidCfgName = cleanCfgName.isNotBlank() && cleanCfgName != "مدرستي الذكية" &&
+            (schoolConfig.isSetupCompleted || schoolConfig.schoolId.isNotBlank())
         when {
-            !discoveredSchoolName.isNullOrBlank() -> discoveredSchoolName
-            schoolConfig.isSetupCompleted && schoolConfig.schoolId.isNotBlank() && schoolConfig.schoolName.isNotBlank() -> schoolConfig.schoolName
-            !biometricCredentials?.schoolName.isNullOrBlank() -> biometricCredentials?.schoolName
+            !discoveredSchoolName.isNullOrBlank() && discoveredSchoolName.trim() != "مدرستي الذكية" -> discoveredSchoolName.trim()
+            hasValidCfgName -> cleanCfgName
+            !biometricCredentials?.schoolName.isNullOrBlank() -> biometricCredentials?.schoolName?.trim()
             else -> null
         }
     }

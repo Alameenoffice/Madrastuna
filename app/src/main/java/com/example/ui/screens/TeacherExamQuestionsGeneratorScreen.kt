@@ -276,8 +276,8 @@ fun TeacherExamQuestionsGeneratorScreen(viewModel: SchoolViewModel) {
                         exportOfficialExamQuestionsPaperPdf(
                             context = context, schoolId = schoolId,
                             schoolName = schoolConfig.schoolName.ifBlank { "مدرستي الذكية" },
-                            principalName = schoolConfig.principalFullName.ifBlank { "مدير المدرسة" },
-                            subjectTeacherName = subjectTeacherName.ifBlank { currentUser?.fullName ?: educatorTitle },
+                            principalName = viewModel.resolvePrincipalDisplayName(),
+                            subjectTeacherName = subjectTeacherName.ifBlank { currentUser?.fullName ?: "" },
                             academicYear = schoolConfig.academicYear, examSubject = examSubject.trim(),
                             examGradeClass = examGradeClass.trim().ifBlank { "جميع الصفوف" },
                             examRound = examRound.trim().ifBlank { "امتحان مدرسي" },
@@ -285,6 +285,7 @@ fun TeacherExamQuestionsGeneratorScreen(viewModel: SchoolViewModel) {
                             examDate = examDate.trim().ifBlank { todayFormatted },
                             examInstructionNote = examInstructionNote.trim(),
                             questions = validQuestions,
+                            isPrimaryStage = schoolConfig.schoolStage == com.example.model.SchoolStage.PRIMARY,
                             onResult = { ok, msg -> viewModel.showToastAlert(msg, isSuccess = ok) }
                         )
                     },

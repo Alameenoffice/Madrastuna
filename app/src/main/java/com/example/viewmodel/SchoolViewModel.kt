@@ -513,6 +513,19 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         SystemNotificationHelper.ensureChannelCreated(appContext)
         registerNetworkConnectivityCallback()
         refreshDeveloperCloudData()
+        val initialCfg = _schoolConfig.value
+        val initName = initialCfg.schoolName.trim()
+        if (initialCfg.schoolId.isNotBlank() && initName.isNotBlank() && initName != "مدرستي الذكية") {
+            _discoveredSchoolName.value = initName
+        } else {
+            val activeSid = repo.getActiveSchoolId()
+            if (activeSid.isNotBlank()) {
+                val activeCfgName = repo.loadSchoolConfig(activeSid).schoolName.trim()
+                if (activeCfgName.isNotBlank() && activeCfgName != "مدرستي الذكية") {
+                    _discoveredSchoolName.value = activeCfgName
+                }
+            }
+        }
         restoreSavedSessionIfValid()
         startRealtimeCloudMonitor()
     }
@@ -3644,6 +3657,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
             registeredSubjects = generatedSubjects,
             subjectConfigs = initialSubjectConfigs,
             logoBase64 = logoBase64,
+            principalFullName = InputSanitizer.sanitize(adminFullName).trim().ifBlank { "مدير المدرسة" },
             academicYear = "2026 - 2027",
             phone = cleanPhone,
             isSchoolOfficiallyActivated = true,
@@ -3845,6 +3859,28 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
             _activeSection.value = AppSection.DASHBOARD
         }
         showToastAlert("تم حفظ إعدادات المدرسة وتحديث الصفوف والشعب بنجاح", isSuccess = true)
+    }
+
+    fun resolvePrincipalDisplayName(): String {
+        val placeholders = setOf("", "مدير المدرسة", "إدارة المدرسة", "المدير")
+        val cfgName = _schoolConfig.value.principalFullName.trim()
+        if (cfgName !in placeholders) return cfgName
+        val sid = _schoolConfig.value.schoolId
+        val adminAccName = _accounts.value.firstOrNull {
+            it.role == UserRole.ADMIN &&
+                (sid.isBlank() || it.schoolId.isBlank() || it.schoolId == sid) &&
+                it.fullName.trim() !in placeholders
+        }?.fullName?.trim()
+        if (!adminAccName.isNullOrBlank()) return adminAccName
+        val curr = _currentUser.value
+        if (curr?.role == UserRole.ADMIN && curr.fullName.trim() !in placeholders) {
+            return curr.fullName.trim()
+        }
+        val regName = _registeredSchools.value.firstOrNull {
+            it.schoolId.equals(sid, ignoreCase = true) || it.schoolActivationCode.equals(sid, ignoreCase = true)
+        }?.principalFullName?.trim()
+        if (!regName.isNullOrBlank() && regName !in placeholders) return regName
+        return ""
     }
 
     fun updateAcademicYear(newAcademicYear: String) {

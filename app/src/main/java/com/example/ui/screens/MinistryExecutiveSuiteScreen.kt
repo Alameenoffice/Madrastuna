@@ -1355,7 +1355,15 @@ private fun exportMinistryOfficialTablePdf(
         })
 
         // Center: ONLY "بسم الله الرحمن الرحيم" in elegant official font (No circle or crossed lines underneath)
-        canvas.drawText("بسم الله الرحمن الرحيم", centerX, 58f, centerBasmalaPaint)
+        runCatching { android.graphics.BitmapFactory.decodeResource(context.resources, com.example.R.drawable.logo_iraq) }.getOrNull()?.let { bmp ->
+            val maxBox = 44f
+            val r = bmp.width.toFloat() / bmp.height.coerceAtLeast(1).toFloat()
+            val w = if (r >= 1f) maxBox else maxBox * r
+            val h = if (r >= 1f) maxBox / r else maxBox
+            canvas.drawBitmap(bmp, null, RectF(centerX - w / 2f, 33f + (maxBox - h) / 2f, centerX + w / 2f, 33f + (maxBox + h) / 2f), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            bmp.recycle()
+        }
+        canvas.drawText("بسم الله الرحمن الرحيم", centerX, 95f, Paint(centerBasmalaPaint).apply { textSize = 11.5f })
 
         // Left: Sequential Number (العدد), Date, Academic Year
         canvas.drawText("العدد: $resolvedBookNumber", leftMargin, 48f, headerLeftPaint)
@@ -1654,6 +1662,7 @@ internal fun exportOfficialExamQuestionsPaperPdf(
     examDate: String,
     examInstructionNote: String,
     questions: List<ExamQuestionItemDraft>,
+    isPrimaryStage: Boolean = false,
     onResult: (Boolean, String) -> Unit
 ) {
     try {
@@ -1725,33 +1734,28 @@ internal fun exportOfficialExamQuestionsPaperPdf(
         val totalWidth = rightMargin - leftMargin
         val totalMarks = questions.sumOf { it.marks }.let { if (it > 0) it else 100 }
 
-        // 2. Top Framed Iraqi Exam Header Box (Right / Center / Left)
-        val headerBoxRect = RectF(leftMargin, 32f, rightMargin, 114f)
-        canvas.drawRoundRect(headerBoxRect, 8f, 8f, Paint().apply {
-            color = android.graphics.Color.parseColor("#F8FAFC")
-            style = Paint.Style.FILL
-        })
+        val headerBoxRect = RectF(leftMargin, 30f, rightMargin, 122f)
+        canvas.drawRoundRect(headerBoxRect, 8f, 8f, Paint().apply { color = android.graphics.Color.parseColor("#F8FAFC"); style = Paint.Style.FILL })
         canvas.drawRoundRect(headerBoxRect, 8f, 8f, outerBorderPaint)
-
-        // Right Column of Header
-        canvas.drawText("إدارة مدرسة $schoolName", rightMargin - 10f, 54f, headerRightPaint)
-        canvas.drawText("المادة: $examSubject", rightMargin - 10f, 76f, headerRightPaint)
-        canvas.drawText("الصف: $examGradeClass", rightMargin - 10f, 98f, headerRightPaint)
-
-        // Center Column of Header
-        canvas.drawText("بسم الله الرحمن الرحيم", centerX, 52f, headerCenterPaint)
-        canvas.drawText(examRound, centerX, 75f, Paint(headerCenterPaint).apply { textSize = 11f })
-        canvas.drawText("للعام الدراسي (${formatMinistryAcademicYearPlain(academicYear)})", centerX, 97f, Paint(headerCenterPaint).apply {
-            textSize = 10f
-            color = android.graphics.Color.parseColor("#065F46")
-        })
-
-        // Left Column of Header
-        canvas.drawText("التاريخ: ${formatCleanDate(examDate)}", leftMargin + 10f, 54f, headerLeftPaint)
-        canvas.drawText("الزمن: $examDuration", leftMargin + 10f, 76f, headerLeftPaint)
-        canvas.drawText("الدرجة الكلية: ($totalMarks) درجة", leftMargin + 10f, 98f, headerLeftPaint)
-
-        var currentY = 132f
+        val cleanSchoolHeader = if (schoolName.trim().startsWith("مدرسة") || schoolName.trim().startsWith("ثانوية") || schoolName.trim().startsWith("متوسطة") || schoolName.trim().startsWith("إعدادية") || schoolName.trim().startsWith("اعدادية")) "إدارة ${schoolName.trim()}" else "إدارة مدرسة ${schoolName.trim()}"
+        canvas.drawText(cleanSchoolHeader, rightMargin - 10f, 56f, headerRightPaint)
+        canvas.drawText("المادة: $examSubject", rightMargin - 10f, 80f, headerRightPaint)
+        canvas.drawText("الصف: $examGradeClass", rightMargin - 10f, 104f, headerRightPaint)
+        runCatching { android.graphics.BitmapFactory.decodeResource(context.resources, com.example.R.drawable.logo_iraq) }.getOrNull()?.let { bmp ->
+            val maxBox = 34f
+            val r = bmp.width.toFloat() / bmp.height.coerceAtLeast(1).toFloat()
+            val w = if (r >= 1f) maxBox else maxBox * r
+            val h = if (r >= 1f) maxBox / r else maxBox
+            canvas.drawBitmap(bmp, null, RectF(centerX - w / 2f, 34f + (maxBox - h) / 2f, centerX + w / 2f, 34f + (maxBox + h) / 2f), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            bmp.recycle()
+        }
+        canvas.drawText("بسم الله الرحمن الرحيم", centerX, 82f, Paint(headerCenterPaint).apply { textSize = 11f })
+        canvas.drawText(examRound, centerX, 98f, Paint(headerCenterPaint).apply { textSize = 10.2f })
+        canvas.drawText("للعام الدراسي (${formatMinistryAcademicYearPlain(academicYear)})", centerX, 113f, Paint(headerCenterPaint).apply { textSize = 9.2f; color = android.graphics.Color.parseColor("#065F46") })
+        canvas.drawText("التاريخ: ${formatCleanDate(examDate)}", leftMargin + 10f, 56f, headerLeftPaint)
+        canvas.drawText("الزمن: $examDuration", leftMargin + 10f, 80f, headerLeftPaint)
+        canvas.drawText("الدرجة الكلية: ($totalMarks) درجة", leftMargin + 10f, 104f, headerLeftPaint)
+        var currentY = 140f
 
         // 3. Exam Note Line under Header
         if (examInstructionNote.isNotBlank()) {
@@ -1846,18 +1850,11 @@ internal fun exportOfficialExamQuestionsPaperPdf(
             footerTopY + 24f,
             Paint(headerCenterPaint).apply { textSize = 11.5f }
         )
-        canvas.drawText(
-            "معلم / مدرس المادة: ${subjectTeacherName.ifBlank { "مدرّس المادة" }}",
-            rightMargin - 10f,
-            footerTopY + 52f,
-            headerRightPaint
-        )
-        canvas.drawText(
-            "مدير المدرسة: $principalName",
-            leftMargin + 10f,
-            footerTopY + 52f,
-            headerLeftPaint
-        )
+        val roleLbl = if (isPrimaryStage) "معلم المادة" else "مدرس المادة"
+        val tName = subjectTeacherName.trim().takeIf { it.isNotBlank() && it != "معلم المادة" && it != "مدرس المادة" && it != "مدرّس المادة" } ?: "........................"
+        val pName = principalName.trim().takeIf { it.isNotBlank() && it != "مدير المدرسة" && it != "إدارة المدرسة" } ?: "........................"
+        canvas.drawText("$roleLbl: $tName", rightMargin - 10f, footerTopY + 52f, headerRightPaint)
+        canvas.drawText("مدير المدرسة: $pName", leftMargin + 10f, footerTopY + 52f, headerLeftPaint)
 
         pdfDocument.finishPage(page)
 
@@ -1995,7 +1992,7 @@ fun MinistryExecutiveSuiteScreen(
 
     val isAdmin = currentUser?.role == UserRole.ADMIN
     val schoolId = schoolConfig.schoolId.ifBlank { "default_school" }
-    val principalName = currentUser?.fullName?.ifBlank { schoolConfig.principalFullName } ?: schoolConfig.principalFullName
+    val principalName = viewModel.resolvePrincipalDisplayName()
 
     val activeStudents = remember(allStudents, schoolId) {
         allStudents.filter { (it.schoolId.isEmpty() || it.schoolId == schoolId) && it.isActive }
@@ -3754,7 +3751,7 @@ private fun ExamControlCenterSection(
                                 OutlinedTextField(
                                     value = subjectTeacherName,
                                     onValueChange = { subjectTeacherName = it },
-                                    label = { Text("معلم / مدرس المادة") },
+                                    label = { Text(if (schoolConfig.schoolStage == com.example.model.SchoolStage.PRIMARY) "معلم المادة" else "مدرس المادة") },
                                     placeholder = { Text("اكتب اسم معلم المادة...") },
                                     singleLine = true,
                                     shape = MinistryInputShape,
@@ -3973,7 +3970,8 @@ private fun ExamControlCenterSection(
                                         examDuration = examDuration,
                                         examDate = formatCleanDate(examDateIso),
                                         examInstructionNote = examInstructionNote,
-                                        questions = questionDrafts
+                                        questions = questionDrafts,
+                                        isPrimaryStage = schoolConfig.schoolStage == com.example.model.SchoolStage.PRIMARY
                                     ) { ok, msg ->
                                         onTriggerBanner(msg, ok)
                                     }

@@ -819,6 +819,7 @@ object DocumentAndIdExporter {
             drawOfficialPdfHeader(
                 canvas = canvas,
                 schoolConfig = schoolConfig,
+                context = context,
                 documentTitle = resolvedPeriodLabel,
                 subtitle = "الطالب: ${student.fullNameWithFather}  •  الصف: ${student.gradeClass} (${student.sectionName})",
                 periodLabel = resolvedPeriodLabel,
@@ -999,6 +1000,7 @@ object DocumentAndIdExporter {
             drawOfficialPdfHeader(
                 canvas = canvas,
                 schoolConfig = schoolConfig,
+                context = context,
                 documentTitle = "كشف الحضور والغياب الشهري الرسمي",
                 subtitle = "الصف: $gradeClass — شعبة ($sectionName)  •  الفترة: $cleanMonth",
                 periodLabel = cleanMonth,
@@ -1092,6 +1094,7 @@ object DocumentAndIdExporter {
             drawOfficialPdfHeader(
                 canvas = canvas,
                 schoolConfig = schoolConfig,
+                context = context,
                 documentTitle = "كشف الأقساط والدفعات المالية الرسمي",
                 subtitle = "إجمالي السجلات: ${tuitions.size} طالب  •  العام الدراسي: ${schoolConfig.academicYear}",
                 periodLabel = schoolConfig.academicYear,
@@ -1172,193 +1175,71 @@ object DocumentAndIdExporter {
         documentTitle: String,
         subtitle: String,
         periodLabel: String = schoolConfig.academicYear,
-        docNumber: String = "DOC-${(System.currentTimeMillis() / 1000) % 100000}"
+        docNumber: String = "DOC-${(System.currentTimeMillis() / 1000) % 100000}",
+        context: Context? = null
     ) {
-        // 1. Official Double Border around entire A4 page (595 x 842)
-        val outerBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF064E3B.toInt() // Royal Emerald #064E3B
-            style = Paint.Style.STROKE
-            strokeWidth = 3f
-        }
-        val innerBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFD97706.toInt() // Royal Gold #D97706
-            style = Paint.Style.STROKE
-            strokeWidth = 1.2f
-        }
-        canvas.drawRoundRect(RectF(16f, 16f, 579f, 826f), 10f, 10f, outerBorderPaint)
-        canvas.drawRoundRect(RectF(21f, 21f, 574f, 821f), 7f, 7f, innerBorderPaint)
-
-        // 2. Top Header Banner inside Double Border
-        val headerRect = RectF(26f, 26f, 569f, 138f)
-        val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                headerRect.left, headerRect.top, headerRect.right, headerRect.bottom,
-                0xFF064E3B.toInt(), 0xFF065F46.toInt(), Shader.TileMode.CLAMP
-            )
-            style = Paint.Style.FILL
-        }
-        canvas.drawRoundRect(headerRect, 8f, 8f, headerPaint)
-
-        val goldLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFD97706.toInt()
-            style = Paint.Style.FILL
-        }
-        canvas.drawRect(28f, 134f, 567f, 138f, goldLinePaint)
-
-        // Right Column (School Name, Academic Year, Ministry Affiliation)
-        val rightColPaintBold = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 11.5f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.RIGHT
-        }
-        val rightColPaintSub = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFFDE68A.toInt()
-            textSize = 9.8f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            textAlign = Paint.Align.RIGHT
-        }
-        canvas.drawText(AppLocalizationEngine.localize("جمهورية العراق • وزارة التربية"), 558f, 46f, rightColPaintSub)
-        canvas.drawText(AppLocalizationEngine.localize(schoolConfig.schoolName.ifBlank { "مدرستي الذكية النموذجية" }), 558f, 66f, rightColPaintBold)
-        canvas.drawText(AppLocalizationEngine.localize("العام الدراسي: ${schoolConfig.academicYear}"), 558f, 84f, rightColPaintSub)
-
-        // Left Column (Issue Date, Document Number, Period)
-        val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-        val leftColPaintBold = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 10f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.LEFT
-        }
-        val leftColPaintSub = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFFDE68A.toInt()
-            textSize = 9.5f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            textAlign = Paint.Align.LEFT
-        }
-        canvas.drawText(AppLocalizationEngine.localize("تاريخ الإصدار: $dateStr"), 36f, 46f, leftColPaintBold)
-        canvas.drawText(AppLocalizationEngine.localize("رقم الوثيقة: $docNumber"), 36f, 65f, leftColPaintSub)
-        canvas.drawText(AppLocalizationEngine.localize("الفترة: ${periodLabel.take(22)}"), 36f, 84f, leftColPaintSub)
-
-        // Center Column (School Emblem/Logo + Prominent Report Title Badge)
-        val logo = decodeBase64Bitmap(schoolConfig.logoBase64)
+        val leftMargin = 36f
+        val rightMargin = 559f
         val centerX = 297.5f
-        val emblemCirclePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0x33FFFFFF
-            style = Paint.Style.FILL
-        }
-        val emblemStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFD97706.toInt()
-            style = Paint.Style.STROKE
-            strokeWidth = 1.5f
-        }
-        canvas.drawCircle(centerX, 55f, 22f, emblemCirclePaint)
-        canvas.drawCircle(centerX, 55f, 22f, emblemStrokePaint)
+        val outerBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF0F172A.toInt(); style = Paint.Style.STROKE; strokeWidth = 2.2f }
+        val innerBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF475569.toInt(); style = Paint.Style.STROKE; strokeWidth = 0.9f }
+        canvas.drawRect(0f, 0f, 595f, 842f, Paint().apply { color = Color.WHITE; style = Paint.Style.FILL })
+        canvas.drawRect(18f, 18f, 577f, 824f, outerBorder)
+        canvas.drawRect(22f, 22f, 573f, 820f, innerBorder)
 
-        if (logo != null) {
-            val dst = RectF(centerX - 18f, 37f, centerX + 18f, 73f)
-            canvas.drawBitmap(logo, null, dst, Paint(Paint.FILTER_BITMAP_FLAG))
-        } else {
-            val emblemTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xFFFDE68A.toInt()
-                textSize = 11f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                textAlign = Paint.Align.CENTER
-            }
-            canvas.drawText(AppLocalizationEngine.localize("شعار"), centerX, 53f, emblemTextPaint)
-            canvas.drawText(AppLocalizationEngine.localize("المدرسة"), centerX, 65f, emblemTextPaint)
+        val rPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF0F172A.toInt(); textSize = 10f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); textAlign = Paint.Align.RIGHT }
+        val lPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF0F172A.toInt(); textSize = 9.8f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); textAlign = Paint.Align.LEFT }
+        val dept = when {
+            documentTitle.contains("الترحيل") || documentTitle.contains("الإحصائي") || documentTitle.contains("نتائج") -> "شعبة الإحصاء والترحيل المدرسي"
+            documentTitle.contains("الأقساط") || documentTitle.contains("قبض") || documentTitle.contains("مالي") -> "الشؤون المالية والحسابات"
+            documentTitle.contains("الحضور") || documentTitle.contains("الغياب") -> "شعبة المواظبة والانضباط المدرسي"
+            else -> "الإدارة المدرسية والشؤون الإدارية"
         }
+        val rawName = schoolConfig.schoolName.trim().ifBlank { "مدرستي الذكية" }
+        val schoolLine = if (rawName.startsWith("مدرسة") || rawName.startsWith("ثانوية") || rawName.startsWith("متوسطة") || rawName.startsWith("إعدادية") || rawName.startsWith("اعدادية")) "إدارة $rawName" else "إدارة مدرسة ($rawName)"
+        canvas.drawText(AppLocalizationEngine.localize("جمهورية العراق"), rightMargin, 43f, rPaint)
+        canvas.drawText(AppLocalizationEngine.localize("وزارة التربية"), rightMargin, 58f, rPaint)
+        canvas.drawText(AppLocalizationEngine.localize(schoolLine), rightMargin, 73f, rPaint)
+        canvas.drawText(AppLocalizationEngine.localize(dept), rightMargin, 88f, Paint(rPaint).apply { textSize = 8.8f; color = 0xFF065F46.toInt() })
 
-        // Prominent Center Title Badge inside Header
-        val badgeRect = RectF(75f, 92f, 520f, 128f)
-        val badgeBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF042F2E.toInt()
-            style = Paint.Style.FILL
+        val bmp = context?.let { ctx -> runCatching { android.graphics.BitmapFactory.decodeResource(ctx.resources, com.example.R.drawable.logo_iraq) }.getOrNull() }
+        if (bmp != null) {
+            val maxBox = 40f
+            val r = bmp.width.toFloat() / bmp.height.coerceAtLeast(1).toFloat()
+            val w = if (r >= 1f) maxBox else maxBox * r
+            val h = if (r >= 1f) maxBox / r else maxBox
+            canvas.drawBitmap(bmp, null, RectF(centerX - w / 2f, 29f + (maxBox - h) / 2f, centerX + w / 2f, 29f + (maxBox + h) / 2f), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            bmp.recycle()
         }
-        val badgeStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFD97706.toInt()
-            style = Paint.Style.STROKE
-            strokeWidth = 1.3f
-        }
-        canvas.drawRoundRect(badgeRect, 8f, 8f, badgeBgPaint)
-        canvas.drawRoundRect(badgeRect, 8f, 8f, badgeStrokePaint)
+        canvas.drawText(AppLocalizationEngine.localize("بسم الله الرحمن الرحيم"), centerX, 85f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF042F24.toInt(); textSize = 11.2f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); textAlign = Paint.Align.CENTER })
 
-        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFFDE68A.toInt()
-            textSize = 12.5f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.CENTER
-        }
-        val subtitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 9.5f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            textAlign = Paint.Align.CENTER
-        }
-        canvas.drawText(AppLocalizationEngine.localize(documentTitle), centerX, 108f, titlePaint)
-        canvas.drawText(AppLocalizationEngine.localize(subtitle), centerX, 122f, subtitlePaint)
+        val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        canvas.drawText(AppLocalizationEngine.localize("العدد: $docNumber"), leftMargin, 43f, lPaint)
+        canvas.drawText(AppLocalizationEngine.localize("التاريخ: $dateStr"), leftMargin, 58f, lPaint)
+        canvas.drawText(AppLocalizationEngine.localize("العام الدراسي: ${schoolConfig.academicYear}"), leftMargin, 73f, lPaint)
+        canvas.drawText(AppLocalizationEngine.localize("الفترة: ${periodLabel.take(22)}"), leftMargin, 88f, Paint(lPaint).apply { textSize = 8.8f; color = 0xFF334155.toInt() })
+
+        canvas.drawLine(leftMargin, 96f, rightMargin, 96f, outerBorder)
+        canvas.drawLine(leftMargin, 99f, rightMargin, 99f, innerBorder)
+        val subj = if (documentTitle.startsWith("م /") || documentTitle.startsWith("م/")) documentTitle else "م / $documentTitle"
+        drawFittedCenterText(canvas, subj, centerX, 118f, rightMargin - leftMargin - 12f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF0F172A.toInt(); textSize = 12.2f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); textAlign = Paint.Align.CENTER; isUnderlineText = true })
+        drawFittedCenterText(canvas, subtitle, centerX, 134f, rightMargin - leftMargin - 12f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF334155.toInt(); textSize = 9.3f; textAlign = Paint.Align.CENTER })
     }
 
-    /**
-     * Draws 4 colored KPI summary boxes side-by-side in RTL order.
-     */
-    private fun drawPdfFourKpiStrip(
-        canvas: Canvas,
-        topY: Float,
-        kpis: List<PdfKpiBoxData>
-    ) {
+    private fun drawPdfFourKpiStrip(canvas: Canvas, topY: Float, kpis: List<PdfKpiBoxData>) {
         if (kpis.isEmpty()) return
-        val leftMargin = 35f
-        val rightMargin = 560f
         val gap = 8f
-        val totalWidth = rightMargin - leftMargin
-        val boxWidth = (totalWidth - gap * 3f) / 4f
-        val boxHeight = 52f
-
+        val boxW = (523f - gap * 3f) / 4f
         kpis.take(4).forEachIndexed { idx, kpi ->
-            // RTL placement: index 0 on rightmost
-            val boxRight = rightMargin - idx * (boxWidth + gap)
-            val boxLeft = boxRight - boxWidth
-            val rect = RectF(boxLeft, topY, boxRight, topY + boxHeight)
-
-            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = kpi.bgColor
-                style = Paint.Style.FILL
-            }
-            val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = kpi.accentColor
-                style = Paint.Style.STROKE
-                strokeWidth = 1.4f
-            }
-            val topBarPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = kpi.accentColor
-                style = Paint.Style.FILL
-            }
-            canvas.drawRoundRect(rect, 8f, 8f, bgPaint)
-            canvas.drawRoundRect(rect, 8f, 8f, borderPaint)
-            canvas.drawRoundRect(RectF(boxLeft, topY, boxRight, topY + 5f), 4f, 4f, topBarPaint)
-
-            val valPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = kpi.accentColor
-                textSize = 13.5f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                textAlign = Paint.Align.CENTER
-            }
-            val lblPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = COLOR_DARK_TEXT
-                textSize = 9.5f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                textAlign = Paint.Align.CENTER
-            }
-            drawFittedCenterText(canvas, kpi.value, rect.centerX(), topY + 25f, boxWidth - 10f, valPaint)
-            drawFittedCenterText(canvas, kpi.label, rect.centerX(), topY + 42f, boxWidth - 10f, lblPaint)
+            val boxR = 559f - idx * (boxW + gap)
+            val rect = RectF(boxR - boxW, topY, boxR, topY + 48f)
+            canvas.drawRoundRect(rect, 5f, 5f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF8FAFC.toInt(); style = Paint.Style.FILL })
+            canvas.drawRoundRect(rect, 5f, 5f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF475569.toInt(); style = Paint.Style.STROKE; strokeWidth = 1f })
+            drawFittedCenterText(canvas, kpi.value, rect.centerX(), topY + 22f, boxW - 10f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF0F172A.toInt(); textSize = 12.5f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); textAlign = Paint.Align.CENTER })
+            drawFittedCenterText(canvas, kpi.label, rect.centerX(), topY + 38f, boxW - 10f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF334155.toInt(); textSize = 9.2f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); textAlign = Paint.Align.CENTER })
         }
     }
 
-    /**
-     * Draws a full structured multi-column grid table with Dark Emerald header (#065F46),
-     * Zebra-striped rows (#FFFFFF & #F0FDF4), and full horizontal + vertical cell grid borders.
-     */
     private fun drawStructuredPdfGridTable(
         canvas: Canvas,
         topY: Float,
@@ -1370,186 +1251,58 @@ object DocumentAndIdExporter {
     ): Float {
         val tableRight = cols.first()
         val tableLeft = cols.last()
-        val headerHeight = 28f
-
-        // Table Header Background (#065F46)
-        val headerBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF065F46.toInt()
-            style = Paint.Style.FILL
-        }
-        canvas.drawRect(tableLeft, topY, tableRight, topY + headerHeight, headerBgPaint)
-
-        val headerTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 10f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.CENTER
-        }
-
-        val gridBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF94A3B8.toInt()
-            style = Paint.Style.STROKE
-            strokeWidth = 0.9f
-        }
-        val headerDividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF10B981.toInt()
-            style = Paint.Style.STROKE
-            strokeWidth = 0.9f
-        }
-
+        val headerHeight = 26f
+        val tblBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF0F172A.toInt(); style = Paint.Style.STROKE; strokeWidth = 1f }
+        val gridBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF64748B.toInt(); style = Paint.Style.STROKE; strokeWidth = 0.75f }
+        canvas.drawRect(tableLeft, topY, tableRight, topY + headerHeight, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF1F5F9.toInt(); style = Paint.Style.FILL })
+        canvas.drawRect(tableLeft, topY, tableRight, topY + headerHeight, tblBorder)
+        val hPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF0F172A.toInt(); textSize = 9.8f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); textAlign = Paint.Align.CENTER }
         for (i in headers.indices) {
-            val colRight = cols[i]
-            val colLeft = cols[i + 1]
-            val cx = (colRight + colLeft) / 2f
-            val colW = (colRight - colLeft).coerceAtLeast(16f)
-            drawFittedCenterText(canvas, headers[i], cx, topY + 18f, colW - 4f, headerTextPaint)
-            if (i > 0) {
-                canvas.drawLine(colRight, topY, colRight, topY + headerHeight, headerDividerPaint)
-            }
+            val cx = (cols[i] + cols[i + 1]) / 2f
+            drawFittedCenterText(canvas, headers[i], cx, topY + 17f, (cols[i] - cols[i + 1]).coerceAtLeast(16f) - 4f, hPaint)
+            if (i > 0) canvas.drawLine(cols[i], topY, cols[i], topY + headerHeight, tblBorder)
         }
-
         var currentY = topY + headerHeight
-        val maxBottomY = 710f
-
         rows.forEachIndexed { rowIdx, cells ->
-            if (currentY + rowHeight > maxBottomY) return@forEachIndexed
-
-            val rowBgColor = if (rowIdx % 2 == 0) Color.WHITE else 0xFFF0FDF4.toInt()
-            val rowBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = rowBgColor
-                style = Paint.Style.FILL
-            }
-            canvas.drawRect(tableLeft, currentY, tableRight, currentY + rowHeight, rowBgPaint)
-
+            if (currentY + rowHeight > 710f) return@forEachIndexed
+            canvas.drawRect(tableLeft, currentY, tableRight, currentY + rowHeight, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (rowIdx % 2 == 0) Color.WHITE else 0xFFF8FAFC.toInt(); style = Paint.Style.FILL })
             for (i in cells.indices) {
                 if (i + 1 >= cols.size) break
-                val colRight = cols[i]
-                val colLeft = cols[i + 1]
-                val colW = (colRight - colLeft).coerceAtLeast(14f)
-                val cellText = cells[i]
-
-                val isWarningCell = cellText.contains("راسب") || cellText.contains("مفصول") || cellText.contains("يحتاج دعم")
-                val isSuccessCell = cellText.contains("ناجح") || cellText.contains("مستمر") || cellText.contains("مرحّل")
-
-                val cellPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = when {
-                        isWarningCell -> 0xFFB91C1C.toInt()
-                        isSuccessCell -> 0xFF065F46.toInt()
-                        else -> COLOR_DARK_TEXT
-                    }
-                    textSize = 9.5f
-                    typeface = Typeface.create(
-                        Typeface.DEFAULT,
-                        if (i == 0 || i == rightAlignColIndex || isWarningCell || isSuccessCell) Typeface.BOLD else Typeface.NORMAL
-                    )
+                val t = cells[i]
+                val warn = t.contains("راسب") || t.contains("مفصول") || t.contains("يحتاج دعم")
+                val ok = t.contains("ناجح") || t.contains("مستمر") || t.contains("مرحّل")
+                val cPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = when { warn -> 0xFFB91C1C.toInt(); ok -> 0xFF065F46.toInt(); else -> 0xFF0F172A.toInt() }
+                    textSize = 9.4f
+                    typeface = Typeface.create(Typeface.DEFAULT, if (i == 0 || i == rightAlignColIndex || warn || ok) Typeface.BOLD else Typeface.NORMAL)
                     textAlign = Paint.Align.CENTER
                 }
-
-                val cx = (colRight + colLeft) / 2f
-                drawFittedCenterText(canvas, cellText, cx, currentY + (rowHeight * 0.66f), colW - 6f, cellPaint)
-
-                // Vertical cell line
-                canvas.drawLine(colRight, currentY, colRight, currentY + rowHeight, gridBorderPaint)
+                drawFittedCenterText(canvas, t, (cols[i] + cols[i + 1]) / 2f, currentY + rowHeight * 0.66f, (cols[i] - cols[i + 1]).coerceAtLeast(14f) - 6f, cPaint)
+                canvas.drawLine(cols[i], currentY, cols[i], currentY + rowHeight, gridBorder)
             }
-            // Leftmost vertical line & horizontal bottom line
-            canvas.drawLine(tableLeft, currentY, tableLeft, currentY + rowHeight, gridBorderPaint)
-            canvas.drawLine(tableLeft, currentY + rowHeight, tableRight, currentY + rowHeight, gridBorderPaint)
+            canvas.drawLine(tableLeft, currentY, tableLeft, currentY + rowHeight, gridBorder)
+            canvas.drawLine(tableLeft, currentY + rowHeight, tableRight, currentY + rowHeight, gridBorder)
             currentY += rowHeight
         }
-
-        // Outer table frame
-        val outerTablePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF064E3B.toInt()
-            style = Paint.Style.STROKE
-            strokeWidth = 1.4f
-        }
-        canvas.drawRect(tableLeft, topY, tableRight, currentY, outerTablePaint)
+        canvas.drawRect(tableLeft, topY, tableRight, currentY, tblBorder)
         return currentY
     }
 
-    /**
-     * Draws the Official 3-Box Footer (Counselor/Deputy Signature on Right, Official School Stamp in Center,
-     * Principal Approval on Left) + Page Numbering.
-     */
-    private fun drawOfficialPdfFooter(
-        canvas: Canvas,
-        schoolConfig: SchoolConfig,
-        principalName: String,
-        pageNumber: Int = 1,
-        totalPages: Int = 1
-    ) {
+    private fun drawOfficialPdfFooter(canvas: Canvas, schoolConfig: SchoolConfig, principalName: String, pageNumber: Int = 1, totalPages: Int = 1) {
         val footerTop = 724f
-        val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFD97706.toInt()
-            strokeWidth = 1.6f
-        }
-        canvas.drawLine(35f, footerTop, 560f, footerTop, linePaint)
-
-        val boxTop = footerTop + 8f
-        val boxBottom = 796f
-        val boxBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFF8FAFC.toInt()
-            style = Paint.Style.FILL
-        }
-        val boxBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFCBD5E1.toInt()
-            style = Paint.Style.STROKE
-            strokeWidth = 1f
-        }
-        val headerTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF064E3B.toInt()
-            textSize = 10f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.CENTER
-        }
-        val subTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = COLOR_MUTED_TEXT
-            textSize = 9f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            textAlign = Paint.Align.CENTER
-        }
-
-        // 1. Right Box: توقيع المرشد / المعاون
-        val rightBox = RectF(395f, boxTop, 560f, boxBottom)
-        canvas.drawRoundRect(rightBox, 8f, 8f, boxBgPaint)
-        canvas.drawRoundRect(rightBox, 8f, 8f, boxBorderPaint)
-        canvas.drawText(AppLocalizationEngine.localize("توقيع المرشد / المعاون الإداري"), rightBox.centerX(), boxTop + 18f, headerTextPaint)
-        canvas.drawText("...........................", rightBox.centerX(), boxTop + 44f, subTextPaint)
-
-        // 2. Center Box: الختم الرسمي للمدرسة (Circular/Box Stamp Frame)
-        val centerBox = RectF(215f, boxTop, 380f, boxBottom)
-        canvas.drawRoundRect(centerBox, 8f, 8f, boxBgPaint)
-        val stampDashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFD97706.toInt()
-            style = Paint.Style.STROKE
-            strokeWidth = 1.3f
-        }
-        canvas.drawRoundRect(centerBox, 8f, 8f, stampDashPaint)
-        canvas.drawCircle(centerBox.centerX(), centerBox.centerY() + 6f, 20f, stampDashPaint)
-        canvas.drawText(AppLocalizationEngine.localize("الختم الرسمي للمدرسة"), centerBox.centerX(), boxTop + 16f, headerTextPaint)
-        canvas.drawText(AppLocalizationEngine.localize("معتمد إلكترونياً"), centerBox.centerX(), centerBox.centerY() + 9f, subTextPaint)
-
-        // 3. Left Box: مصادقة مدير المدرسة: [اسم المدير]
-        val leftBox = RectF(35f, boxTop, 200f, boxBottom)
-        canvas.drawRoundRect(leftBox, 8f, 8f, boxBgPaint)
-        canvas.drawRoundRect(leftBox, 8f, 8f, boxBorderPaint)
-        val cleanPrincipal = principalName.ifBlank { "إدارة المدرسة" }
-        drawFittedCenterText(canvas, "مصادقة مدير المدرسة: $cleanPrincipal", leftBox.centerX(), boxTop + 18f, leftBox.width() - 12f, headerTextPaint)
-        canvas.drawText(AppLocalizationEngine.localize("التوقيع الرسمي: مصادق ومعتمد"), leftBox.centerX(), boxTop + 44f, subTextPaint)
-
-        // Bottom Page Numbering & School Address Bar
-        val pageNumPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF064E3B.toInt()
-            textSize = 9.5f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.CENTER
-        }
-        canvas.drawText(
-            AppLocalizationEngine.localize("صفحة $pageNumber من $totalPages   •   ${schoolConfig.schoolName} (${schoolConfig.address})"),
-            297.5f,
-            812f,
-            pageNumPaint
-        )
+        canvas.drawLine(36f, footerTop, 559f, footerTop, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF0F172A.toInt(); strokeWidth = 1.4f })
+        val tPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF0F172A.toInt(); textSize = 10f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); textAlign = Paint.Align.CENTER }
+        val sPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF475569.toInt(); textSize = 9f; textAlign = Paint.Align.CENTER }
+        canvas.drawText(AppLocalizationEngine.localize("المعاون الإداري / مسؤول الإحصاء"), 475f, footerTop + 22f, tPaint)
+        canvas.drawText("التوقيع: ...........................", 475f, footerTop + 44f, sPaint)
+        canvas.drawRoundRect(RectF(238f, footerTop + 10f, 357f, footerTop + 62f), 6f, 6f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF475569.toInt(); style = Paint.Style.STROKE; strokeWidth = 1f })
+        canvas.drawText(AppLocalizationEngine.localize("الختم الرسمي للمدرسة"), 297.5f, footerTop + 30f, tPaint)
+        canvas.drawText(AppLocalizationEngine.localize("مصدق أصولياً"), 297.5f, footerTop + 48f, sPaint)
+        val cleanPrincipal = principalName.trim().takeIf { it.isNotBlank() && it != "مدير المدرسة" && it != "إدارة المدرسة" } ?: "........................"
+        drawFittedCenterText(canvas, "مدير المدرسة: $cleanPrincipal", 120f, footerTop + 22f, 165f, tPaint)
+        canvas.drawText("التوقيع: ...........................", 120f, footerTop + 44f, sPaint)
+        val addrSuffix = schoolConfig.address.trim().takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""
+        canvas.drawText(AppLocalizationEngine.localize("صفحة $pageNumber من $totalPages   •   ${schoolConfig.schoolName}$addrSuffix"), 297.5f, 810f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF334155.toInt(); textSize = 9f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); textAlign = Paint.Align.CENTER })
     }
 
     private fun savePdfAndTriggerPrint(
@@ -1715,6 +1468,7 @@ object DocumentAndIdExporter {
             drawOfficialPdfHeader(
                 canvas = canvas,
                 schoolConfig = schoolConfig,
+                context = context,
                 documentTitle = "وصل قبض قسط دراسي رقمي رسمي",
                 subtitle = "رقم الوصل: ${installment.receiptNumber} • التاريخ: ${installment.paymentDate}",
                 periodLabel = installment.paymentDate,
@@ -1819,6 +1573,7 @@ object DocumentAndIdExporter {
             drawOfficialPdfHeader(
                 canvas = canvas,
                 schoolConfig = schoolConfig,
+                context = context,
                 documentTitle = "السجل الشامل للطالب (الأرشيف الشهري والسنوي)",
                 subtitle = "الطالب: ${student.fullNameWithFather}  •  الصف: ${student.gradeClass} (${student.sectionName})",
                 periodLabel = monthLabel,
@@ -1923,6 +1678,7 @@ object DocumentAndIdExporter {
             drawOfficialPdfHeader(
                 canvas = canvas,
                 schoolConfig = schoolConfig,
+                context = context,
                 documentTitle = "تقرير الترحيل السنوي ونتائج نهاية العام الدراسي",
                 subtitle = "الترحيل من (${report.previousAcademicYear}) إلى (${report.newAcademicYear})  •  نسبة النجاح العامة: ${report.overallPassRatePercent}%",
                 periodLabel = "${report.previousAcademicYear} ← ${report.newAcademicYear}",
@@ -2034,6 +1790,7 @@ object DocumentAndIdExporter {
             drawOfficialPdfHeader(
                 canvas = canvas,
                 schoolConfig = schoolConfig,
+                context = context,
                 documentTitle = "السجل الإحصائي العام للصفوف والشعب الدراسية",
                 subtitle = "الفترة: $periodLabel  •  العام الدراسي: ${schoolConfig.academicYear}",
                 periodLabel = periodLabel,
