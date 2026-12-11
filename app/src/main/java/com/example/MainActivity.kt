@@ -823,6 +823,8 @@ fun MadrasatiRootApp(
         // Executive Technical Offline Screen + Direct Offline Reading Oasis Access
         val isNetworkOnline by viewModel.isNetworkOnline.collectAsState()
         val isCheckingNetworkNow by viewModel.isCheckingNetworkNow.collectAsState()
+        val offlineSchoolCfg by viewModel.schoolConfig.collectAsState()
+        val canUseOfflineOasis = offlineSchoolCfg.schoolStage == com.example.model.SchoolStage.PRIMARY && offlineSchoolCfg.oasesConfig.readingOasisEnabled
         val rootSelectedChildId by viewModel.selectedParentChildId.collectAsState()
         var showOfflineReadingOasis by remember { mutableStateOf(false) }
 
@@ -843,9 +845,10 @@ fun MadrasatiRootApp(
             com.example.ui.components.ExecutiveOfflineScreen(
                 isCheckingNow = isCheckingNetworkNow,
                 isUserLoggedIn = currentUser != null,
+                showReadingOasisOption = canUseOfflineOasis,
                 onRetryConnection = { viewModel.triggerImmediateCloudResync() },
                 onOpenOfflineReadingOasis = {
-                    if (currentUser != null) {
+                    if (currentUser != null && canUseOfflineOasis) {
                         showOfflineReadingOasis = true
                     }
                 }
@@ -1287,8 +1290,12 @@ fun AuthenticatedMainPlatform(
     }
 
     // إغلاق تلقائي لأي واحة يتم إيقافها لحظياً من لوحة مدير المدرسة دون حذف تقدّم الطالب
-    LaunchedEffect(schoolConfig.oasesConfig) {
-        val oases = schoolConfig.oasesConfig
+    LaunchedEffect(schoolConfig.schoolStage, schoolConfig.oasesConfig) {
+        val oases = if (schoolConfig.schoolStage == com.example.model.SchoolStage.PRIMARY) {
+            schoolConfig.oasesConfig
+        } else {
+            com.example.model.SchoolOasesConfig(false, false, false, false)
+        }
         if (showReadingOasisOverlay) {
             if (readingOasisStartInLeaderboard && !oases.anyEnabled) {
                 showReadingOasisOverlay = false
@@ -1345,6 +1352,9 @@ fun AuthenticatedMainPlatform(
             add(AppSection.SCHEDULE_HOMEWORK to Icons.Filled.CalendarMonth)
             add(AppSection.CURRICULUM_BOOKS to Icons.Filled.AutoStories)
             add(AppSection.EXAMS_GRADES to Icons.Filled.Assessment)
+            if (currentUser?.role == UserRole.TEACHER || currentUser?.role == UserRole.ADMIN) {
+                add(AppSection.EXAM_QUESTIONS_GENERATOR to Icons.Filled.Description)
+            }
             if (currentUser?.role != UserRole.STUDENT && currentUser?.role != UserRole.PARENT) {
                 add(AppSection.RESULTS_ISSUANCE to Icons.Filled.WorkspacePremium)
             }
@@ -1557,17 +1567,17 @@ fun AuthenticatedMainPlatform(
             isStudentSubscribedToTransport = isStudentSubscribedToTransport,
             isSmartHubPinned = userInterfacePreferences.isSmartHubDefault,
             onOpenReadingOasis = {
-                if (schoolConfig.oasesConfig.readingOasisEnabled) {
+                if (schoolConfig.schoolStage == com.example.model.SchoolStage.PRIMARY && schoolConfig.oasesConfig.readingOasisEnabled) {
                     readingOasisStartInLeaderboard = false
                     showReadingOasisOverlay = true
                 } else {
-                    viewModel.showToastAlert("واحة القراءة الذكية موقوفة حالياً في مدرستك", isSuccess = false)
+                    viewModel.showToastAlert("الواحات التعليمية مخصّصة للمرحلة الابتدائية فقط", isSuccess = false)
                 }
             },
-            onOpenQuranOasis = { if (schoolConfig.oasesConfig.quranOasisEnabled) showQuranOasisOverlay = true else viewModel.showToastAlert("واحة القرآن موقوفة", isSuccess = false) },
-            onOpenMathOasis = { if (schoolConfig.oasesConfig.mathOasisEnabled) showMathOasisOverlay = true else viewModel.showToastAlert("واحة الرياضيات موقوفة", isSuccess = false) },
-            onOpenEnglishOasis = { if (schoolConfig.oasesConfig.englishOasisEnabled) showEnglishOasisOverlay = true else viewModel.showToastAlert("واحة الإنكليزية موقوفة", isSuccess = false) },
-            oasesConfig = schoolConfig.oasesConfig,
+            onOpenQuranOasis = { if (schoolConfig.schoolStage == com.example.model.SchoolStage.PRIMARY && schoolConfig.oasesConfig.quranOasisEnabled) showQuranOasisOverlay = true else viewModel.showToastAlert("الواحات التعليمية مخصّصة للمرحلة الابتدائية فقط", isSuccess = false) },
+            onOpenMathOasis = { if (schoolConfig.schoolStage == com.example.model.SchoolStage.PRIMARY && schoolConfig.oasesConfig.mathOasisEnabled) showMathOasisOverlay = true else viewModel.showToastAlert("الواحات التعليمية مخصّصة للمرحلة الابتدائية فقط", isSuccess = false) },
+            onOpenEnglishOasis = { if (schoolConfig.schoolStage == com.example.model.SchoolStage.PRIMARY && schoolConfig.oasesConfig.englishOasisEnabled) showEnglishOasisOverlay = true else viewModel.showToastAlert("الواحات التعليمية مخصّصة للمرحلة الابتدائية فقط", isSuccess = false) },
+            oasesConfig = if (schoolConfig.schoolStage == com.example.model.SchoolStage.PRIMARY) schoolConfig.oasesConfig else com.example.model.SchoolOasesConfig(false, false, false, false),
             onNavigateSection = { targetSection ->
                 viewModel.markWelcomeHubSeenAndNavigate {
                     viewModel.navigateToSection(targetSection)
@@ -1671,6 +1681,9 @@ fun AuthenticatedMainPlatform(
                         add(AppSection.SCHEDULE_HOMEWORK to Icons.Filled.CalendarMonth)
                         add(AppSection.CURRICULUM_BOOKS to Icons.Filled.AutoStories)
                         add(AppSection.EXAMS_GRADES to Icons.Filled.Assessment)
+                        if (currentUser?.role == UserRole.TEACHER || currentUser?.role == UserRole.ADMIN) {
+                            add(AppSection.EXAM_QUESTIONS_GENERATOR to Icons.Filled.Description)
+                        }
                         if (currentUser?.role != UserRole.STUDENT && currentUser?.role != UserRole.PARENT) {
                             add(AppSection.RESULTS_ISSUANCE to Icons.Filled.WorkspacePremium)
                         }
@@ -1881,6 +1894,8 @@ fun AuthenticatedMainPlatform(
                                                         "تقارير الأداء، المواظبة، والنتائج الشهرية والسنوية"
                                                     AppSection.CURRICULUM_BOOKS ->
                                                         "المناهج العراقية الرسمية وقارئ الكتب المدمج"
+                                                    AppSection.EXAM_QUESTIONS_GENERATOR ->
+                                                        "إعداد وتنسيق وتصدير ورقة الأسئلة الامتحانية (PDF)"
                                                     else -> null
                                                 },
                                                 icon = icon,
@@ -1894,7 +1909,7 @@ fun AuthenticatedMainPlatform(
                                                 }
                                             )
                                         }
-                                        if (schoolConfig.oasesConfig.readingOasisEnabled) {
+                                        if (schoolConfig.schoolStage == com.example.model.SchoolStage.PRIMARY && schoolConfig.oasesConfig.readingOasisEnabled) {
                                             LuxuryDrawerMenuItem(
                                                 title = "واحة القراءة الذكية",
                                                 subtitle = "تعلّم القراءة والكتابة بالصوت والصورة (الطريقة المقطعية)",
@@ -1909,7 +1924,7 @@ fun AuthenticatedMainPlatform(
                                                 }
                                             )
                                         }
-                                        if (schoolConfig.oasesConfig.mathOasisEnabled) {
+                                        if (schoolConfig.schoolStage == com.example.model.SchoolStage.PRIMARY && schoolConfig.oasesConfig.mathOasisEnabled) {
                                             LuxuryDrawerMenuItem(
                                                 title = "واحة الرياضيات الذكية",
                                                 subtitle = "خريطة الجزر التفاعلية للأرقام والحساب والألغاز",
@@ -1923,7 +1938,7 @@ fun AuthenticatedMainPlatform(
                                                 }
                                             )
                                         }
-                                        if (schoolConfig.oasesConfig.quranOasisEnabled) {
+                                        if (schoolConfig.schoolStage == com.example.model.SchoolStage.PRIMARY && schoolConfig.oasesConfig.quranOasisEnabled) {
                                             LuxuryDrawerMenuItem(
                                                 title = "واحة القرآن الكريم والآداب",
                                                 subtitle = "المصحف المعلّم، الأدعية اليومية، والأخلاق الجميلة",
@@ -1937,7 +1952,7 @@ fun AuthenticatedMainPlatform(
                                                 }
                                             )
                                         }
-                                        if (schoolConfig.oasesConfig.englishOasisEnabled) {
+                                        if (schoolConfig.schoolStage == com.example.model.SchoolStage.PRIMARY && schoolConfig.oasesConfig.englishOasisEnabled) {
                                             LuxuryDrawerMenuItem(
                                                 title = "واحة تعلّم الإنكليزية",
                                                 subtitle = "مختبر الحروف، ساحة الألعاب التفاعلية، الكلمات، وبِيبو",
@@ -2860,23 +2875,23 @@ fun AuthenticatedMainPlatform(
                                     viewModel.markAllNotificationsRead()
                                 },
                                 onOpenReadingOasis = {
-                                    if (schoolConfig.oasesConfig.readingOasisEnabled) {
+                                    if (schoolConfig.schoolStage == com.example.model.SchoolStage.PRIMARY && schoolConfig.oasesConfig.readingOasisEnabled) {
                                         readingOasisStartInLeaderboard = false
                                         showReadingOasisOverlay = true
                                     }
                                 },
                                 onOpenMathOasis = {
-                                    if (schoolConfig.oasesConfig.mathOasisEnabled) {
+                                    if (schoolConfig.schoolStage == com.example.model.SchoolStage.PRIMARY && schoolConfig.oasesConfig.mathOasisEnabled) {
                                         showMathOasisOverlay = true
                                     }
                                 },
                                 onOpenQuranOasis = {
-                                    if (schoolConfig.oasesConfig.quranOasisEnabled) {
+                                    if (schoolConfig.schoolStage == com.example.model.SchoolStage.PRIMARY && schoolConfig.oasesConfig.quranOasisEnabled) {
                                         showQuranOasisOverlay = true
                                     }
                                 },
                                 onOpenEnglishOasis = {
-                                    if (schoolConfig.oasesConfig.englishOasisEnabled) {
+                                    if (schoolConfig.schoolStage == com.example.model.SchoolStage.PRIMARY && schoolConfig.oasesConfig.englishOasisEnabled) {
                                         showEnglishOasisOverlay = true
                                     }
                                 },
@@ -2901,6 +2916,7 @@ fun AuthenticatedMainPlatform(
                             AppSection.SCHEDULE_HOMEWORK -> ScheduleAndHomeworkScreen(viewModel = viewModel)
                             AppSection.CURRICULUM_BOOKS -> CurriculumBooksScreen(viewModel = viewModel)
                             AppSection.EXAMS_GRADES -> ExamsAndGradesScreen(viewModel = viewModel)
+                            AppSection.EXAM_QUESTIONS_GENERATOR -> TeacherExamQuestionsGeneratorScreen(viewModel = viewModel)
                             AppSection.RESULTS_ISSUANCE -> ResultsIssuanceScreen(viewModel = viewModel)
                             AppSection.STUDENT_ACTIVITIES -> StudentActivitiesScreen(viewModel = viewModel)
                             AppSection.HONOR_ROLL -> HonorRollScreen(viewModel = viewModel)

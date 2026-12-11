@@ -1,4 +1,5 @@
 package com.example.ui.components
+import androidx.compose.runtime.collectAsState
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -184,7 +185,7 @@ fun DigitalStudentIdCardView(
     initialWalletMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    var isWalletPassMode by remember(student.id, initialWalletMode) { mutableStateOf(initialWalletMode) }
+    val isWalletPassMode = false // بطاقة الطالب الذكية الموحّدة (هوية + حانوت + امتحان)
     LaunchedEffect(isWalletPassMode) {
         DocumentAndIdExporter.activeWalletPassExportMode = isWalletPassMode
     }
@@ -220,20 +221,27 @@ fun DigitalStudentIdCardView(
             else -> "لم يُرصد بعد"
         }
     }
-    val isSmartIdExamPassEnabled = remember(schoolConfig.schoolId, student.id) {
+    val suiteRev by com.example.ui.screens.MinistryDataPersistenceManager.suiteRevision.collectAsState()
+    LaunchedEffect(schoolConfig.schoolId) {
+        com.example.ui.screens.MinistryDataPersistenceManager.syncFromFirebaseIfAvailable(
+            localCardContext,
+            schoolConfig.schoolId.ifBlank { "default_school" }
+        )
+    }
+    val isSmartIdExamPassEnabled = remember(schoolConfig.schoolId, student.id, suiteRev) {
         com.example.ui.screens.MinistryDataPersistenceManager.isSmartIdExamPassEnabled(
             localCardContext,
             schoolConfig.schoolId.ifBlank { "default_school" }
         )
     }
-    val isStudentExamAllowed = remember(schoolConfig.schoolId, student.id) {
+    val isStudentExamAllowed = remember(schoolConfig.schoolId, student.id, suiteRev) {
         com.example.ui.screens.MinistryDataPersistenceManager.isStudentExamAllowed(
             localCardContext,
             schoolConfig.schoolId.ifBlank { "default_school" },
             student.id
         )
     }
-    val (examHallNum, examSeatNum) = remember(schoolConfig.schoolId, student.id) {
+    val (examHallNum, examSeatNum) = remember(schoolConfig.schoolId, student.id, suiteRev) {
         com.example.ui.screens.MinistryDataPersistenceManager.getStudentExamHallAndSeatNumbers(
             localCardContext,
             schoolConfig.schoolId.ifBlank { "default_school" },
@@ -318,11 +326,7 @@ fun DigitalStudentIdCardView(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = if (isWalletPassMode) {
-                                    "بطاقة محفظة الحانوت الذكية • ${schoolConfig.schoolStage.arabicLabel}"
-                                } else {
-                                    "بطاقة الهوية المدرسية الذكية • ${schoolConfig.schoolStage.arabicLabel}"
-                                },
+                                text = "البطاقة الذكية الموحّدة (الهوية + الحانوت) • ${schoolConfig.schoolStage.arabicLabel}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = WarmGoldLight,
                                 fontWeight = FontWeight.SemiBold,
@@ -389,82 +393,39 @@ fun DigitalStudentIdCardView(
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // 2. شريط التبديل الكبسولي (Segmented Capsule): [هوية الحضور الأكاديمية] | [بطاقة محفظة الحانوت]
+                // 2. شارة البطاقة الذكية الموحّدة (تعمل للحضور والبوابة والحانوت والامتحان معاً)
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(50),
-                    color = DeepForestGreen.copy(alpha = 0.06f),
-                    border = BorderStroke(1.dp, GoldFoil.copy(alpha = 0.55f))
+                    color = DeepEmerald.copy(alpha = 0.08f),
+                    border = BorderStroke(1.dp, GoldFoil.copy(alpha = 0.65f))
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
                     ) {
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(50))
-                                .clickable { isWalletPassMode = false }
-                                .testTag("id_card_mode_academic_${student.id}"),
-                            shape = RoundedCornerShape(50),
-                            color = if (!isWalletPassMode) DeepEmerald else Color.Transparent
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Badge,
-                                    contentDescription = null,
-                                    tint = if (!isWalletPassMode) GoldFoil else DeepForestGreen,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = "الهوية الأكاديمية",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = if (!isWalletPassMode) Color.White else DeepForestGreen,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(50))
-                                .clickable { isWalletPassMode = true }
-                                .testTag("id_card_mode_wallet_${student.id}"),
-                            shape = RoundedCornerShape(50),
-                            color = if (isWalletPassMode) DeepEmerald else Color.Transparent
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.AccountBalanceWallet,
-                                    contentDescription = null,
-                                    tint = if (isWalletPassMode) GoldFoil else DeepForestGreen,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = "المحفظة المدرسية",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = if (isWalletPassMode) Color.White else DeepForestGreen,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
+                        Icon(
+                            imageVector = Icons.Default.Badge,
+                            contentDescription = null,
+                            tint = DeepEmerald,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isSmartIdExamPassEnabled) {
+                                "بطاقة موحّدة: الهوية المدرسية • محفظة الحانوت • تخويل الامتحان"
+                            } else {
+                                "بطاقة موحّدة: الهوية المدرسية • بوابة الحضور • محفظة الحانوت"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = DeepForestGreen,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
 
@@ -761,176 +722,56 @@ fun DigitalStudentIdCardView(
                             }
                         }
                     }
-                } else {
-                    // عند اختيار [بطاقة محفظة الحانوت]:
-                    // شريط مالي أفقي مقسم لـ 3 خانات متوازنة: (الرصيد المتوفر) | (الحد اليومي) | (مصروف اليوم)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Surface(
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFECFDF5),
-                            border = BorderStroke(1.dp, DeepEmerald.copy(alpha = 0.30f))
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = "الرصيد المتوفر",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TextMutedGreen,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = "${student.walletBalance} د.ع",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = DeepForestGreen,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
+                }
 
-                        Surface(
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFFFFBEB),
-                            border = BorderStroke(1.dp, GoldFoil.copy(alpha = 0.65f))
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = "الحد اليومي",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF92400E),
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = if (student.dailySpendLimit > 0) "${student.dailySpendLimit} د.ع" else "مفتوح",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = Color(0xFF78350F),
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-
-                        Surface(
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFF8FAFC),
-                            border = BorderStroke(1.dp, DeepForestGreen.copy(alpha = 0.16f))
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = "مصروف اليوم",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TextMutedGreen,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = "$spentToday د.ع",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = DeepEmerald,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-
-                    // وتحته في المنتصف صندوق باركود محفظة الحانوت الكبير (Wallet QR Code) وتحته شريط كود WALLET-...
+                // الشريط المالي المدمج لمحفظة الحانوت المدرسي داخل نفس البطاقة الموحّدة
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = Color(0xFFF0FDF4).copy(alpha = 0.65f),
-                        border = BorderStroke(1.dp, GoldFoil.copy(alpha = 0.55f))
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFFECFDF5),
+                        border = BorderStroke(1.dp, DeepEmerald.copy(alpha = 0.30f))
                     ) {
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 7.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = Color.White,
-                                border = BorderStroke(1.8.dp, GoldFoil),
-                                shadowElevation = 3.dp
-                            ) {
-                                Image(
-                                    bitmap = qrBitmap,
-                                    contentDescription = "باركود محفظة الحانوت للطالب ${student.fullNameWithFather}",
-                                    modifier = Modifier
-                                        .size(138.dp)
-                                        .padding(6.dp),
-                                    contentScale = ContentScale.Fit
-                                )
-                            }
-
-                            Text(
-                                text = "امسح الباركود في نقطة بيع الحانوت المدرسي للدفع الفوري",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = DeepEmerald,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(10.dp),
-                                color = Color.White,
-                                border = BorderStroke(1.dp, GoldFoil.copy(alpha = 0.55f))
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.AccountBalanceWallet,
-                                            contentDescription = null,
-                                            tint = DeepEmerald,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Text(
-                                            text = "باركود محفظة الحانوت:",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = TextMutedGreen,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                    Text(
-                                        text = activeQrString,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = DeepForestGreen,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
+                            Text("رصيد الحانوت", style = MaterialTheme.typography.labelSmall, color = TextMutedGreen, maxLines = 1)
+                            Text("${student.walletBalance} د.ع", style = MaterialTheme.typography.labelMedium, color = DeepForestGreen, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFFFFFBEB),
+                        border = BorderStroke(1.dp, GoldFoil.copy(alpha = 0.65f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 7.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text("الحد اليومي", style = MaterialTheme.typography.labelSmall, color = Color(0xFF92400E), maxLines = 1)
+                            Text(if (student.dailySpendLimit > 0) "${student.dailySpendLimit} د.ع" else "مفتوح", style = MaterialTheme.typography.labelMedium, color = Color(0xFF78350F), fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFFF8FAFC),
+                        border = BorderStroke(1.dp, DeepForestGreen.copy(alpha = 0.16f))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 7.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text("مصروف اليوم", style = MaterialTheme.typography.labelSmall, color = TextMutedGreen, maxLines = 1)
+                            Text("$spentToday د.ع", style = MaterialTheme.typography.labelMedium, color = DeepEmerald, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -965,11 +806,7 @@ fun DigitalStudentIdCardView(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (isWalletPassMode) {
-                                "حفظ بطاقة محفظة الحانوت في الجهاز (PNG)"
-                            } else {
-                                "حفظ الهوية في الجهاز (صورة عالية الدقة PNG)"
-                            },
+                            text = "حفظ البطاقة الذكية الموحّدة في الجهاز (PNG)",
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.labelLarge,
                             maxLines = 1

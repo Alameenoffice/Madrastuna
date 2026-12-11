@@ -54,6 +54,7 @@ internal fun SmartHubFourOasesBar(
     onOpenEnglish: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    if (!oasesConfig.anyEnabled) return
     val cs = MaterialTheme.colorScheme
     val isDark = cs.surface.luminance() < 0.5f
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {

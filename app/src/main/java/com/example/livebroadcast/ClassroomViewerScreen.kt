@@ -8,6 +8,13 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
+import kotlinx.coroutines.delay
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowCompat
+import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Fullscreen
+import android.content.pm.ActivityInfo
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -51,6 +58,31 @@ fun ClassroomViewerScreen(
     var isPlaying by remember { mutableStateOf(true) }
     var reloadNonce by remember { mutableStateOf(0) }
     var showAdminStopDialog by remember { mutableStateOf(false) }
+    var isFullscreen by remember { mutableStateOf(false) }
+    var showFullscreenControls by remember { mutableStateOf(true) }
+
+    LaunchedEffect(isFullscreen) {
+        val activity = context as? Activity ?: return@LaunchedEffect
+        val window = activity.window ?: return@LaunchedEffect
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (isFullscreen) {
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+            showFullscreenControls = true
+        } else {
+            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            controller.show(WindowInsetsCompat.Type.systemBars())
+            showFullscreenControls = true
+        }
+    }
+
+    LaunchedEffect(isFullscreen, showFullscreenControls) {
+        if (isFullscreen && showFullscreenControls) {
+            delay(4000L)
+            showFullscreenControls = false
+        }
+    }
 
     DisposableEffect(schoolId, session.id, currentUser.id) {
         val window = (context as? Activity)?.window
@@ -58,6 +90,10 @@ fun ClassroomViewerScreen(
         window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         scope.launch { ClassroomLiveStore.joinAsViewer(schoolId, session.id, currentUser) }
         onDispose {
+            (context as? Activity)?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            window?.let { w ->
+                WindowCompat.getInsetsController(w, w.decorView).show(WindowInsetsCompat.Type.systemBars())
+            }
             window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             scope.launch { ClassroomLiveStore.leaveAsViewer(schoolId, session.id, currentUser.id) }
@@ -65,7 +101,7 @@ fun ClassroomViewerScreen(
         }
     }
 
-    BackHandler { onClose() }
+    BackHandler { if (isFullscreen) isFullscreen = false else onClose() }
 
     val safeVideoId = remember(liveSession.youtubeBroadcastId) {
         liveSession.youtubeBroadcastId.replace(Regex("[^a-zA-Z0-9_-]"), "")
@@ -125,12 +161,14 @@ fun ClassroomViewerScreen(
                     }
                 )
             }
-            // طبقة عزل شفافة تمنع النقر على شعار يوتيوب أو نسخ الرابط
-            Box(Modifier.fillMaxSize().clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {})
+            // طبقة عزل شفافة تمنع النقر على شعار يوتيوب وتُظهر/تُخفي أزرار التحكم عند ملء الشاشة
+            Box(Modifier.fillMaxSize().clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {
+                if (isFullscreen) showFullscreenControls = !showFullscreenControls
+            })
             // علامة مائية خفيفة باسم المشاهد لحماية الخصوصية
             Text("${currentUser.fullName} • مدرستي الذكية", color = Color(0x33FFFFFF), fontSize = 12.sp, modifier = Modifier.align(Alignment.Center))
 
-            Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            if (!isFullscreen || showFullscreenControls) Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().then(if (isFullscreen) Modifier else Modifier.statusBarsPadding()).padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose, modifier = Modifier.size(40.dp).background(Color(0x99000000), CircleShape)) {
                         Icon(Icons.Default.Close, "إغلاق", tint = Color.White)
@@ -150,18 +188,20 @@ fun ClassroomViewerScreen(
                 }
             }
 
-            Column(
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 14.dp),
+            if (!isFullscreen || showFullscreenControls) Column(
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(if (isFullscreen) Modifier else Modifier.navigationBarsPadding().imePadding()).padding(horizontal = 12.dp, vertical = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                LiveBroadcastCommentsOverlay(
-                    schoolId = schoolId,
-                    streamKey = "video_${liveSession.id}",
-                    currentUser = currentUser,
-                    isVideoOverlay = true,
-                    onAlert = onShowAlert
-                )
+                if (!isFullscreen) {
+                    LiveBroadcastCommentsOverlay(
+                        schoolId = schoolId,
+                        streamKey = "video_${liveSession.id}",
+                        currentUser = currentUser,
+                        isVideoOverlay = true,
+                        onAlert = onShowAlert
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     IconButton(onClick = {
                         isPlaying = !isPlaying
@@ -177,6 +217,16 @@ fun ClassroomViewerScreen(
                     }
                     IconButton(onClick = { reloadNonce++ }, modifier = Modifier.size(48.dp).background(Color(0x99000000), CircleShape)) {
                         Icon(Icons.Default.Refresh, "تحديث", tint = Color.White)
+                    }
+                    IconButton(
+                        onClick = { isFullscreen = !isFullscreen },
+                        modifier = Modifier.size(48.dp).background(if (isFullscreen) Color(0xCC0D9488) else Color(0x99000000), CircleShape)
+                    ) {
+                        Icon(
+                            if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                            if (isFullscreen) "تصغير الشاشة" else "تكبير بملء الشاشة",
+                            tint = Color.White
+                        )
                     }
                 }
             }

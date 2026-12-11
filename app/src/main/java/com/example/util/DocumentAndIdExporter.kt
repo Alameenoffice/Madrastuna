@@ -287,7 +287,7 @@ object DocumentAndIdExporter {
         }
         drawFittedCenterText(
             canvas,
-            if (isWalletMode) "بطاقة محفظة الحانوت" else "هوية الحضور الأكاديمية",
+            "بطاقة موحّدة: الهوية والحانوت",
             modePillRect.centerX(),
             modePillRect.centerY() + 7f,
             modePillRect.width() - 16f,
@@ -417,7 +417,7 @@ object DocumentAndIdExporter {
         // Check if Smart ID Exam Pass Mode is enabled for this school
         val effectiveContext = context ?: com.example.viewmodel.SchoolViewModel.activeAppContext
         val schoolIdKey = schoolConfig.schoolId.ifBlank { "default_school" }
-        val isExamPassActive = !isWalletMode && effectiveContext != null &&
+        val isExamPassActive = effectiveContext != null &&
             com.example.ui.screens.MinistryDataPersistenceManager.isSmartIdExamPassEnabled(effectiveContext, schoolIdKey)
         val isExamAllowed = if (isExamPassActive && effectiveContext != null) {
             com.example.ui.screens.MinistryDataPersistenceManager.isStudentExamAllowed(effectiveContext, schoolIdKey, student.id)
@@ -520,7 +520,7 @@ object DocumentAndIdExporter {
         canvas.drawRoundRect(qrCardRect, 24f, 24f, qrCardBgPaint)
         canvas.drawRoundRect(qrCardRect, 24f, 24f, qrCardBorderPaint)
 
-        val baseQrPayload = if (isWalletMode) student.walletBarcode else student.qrCodeValue
+        val baseQrPayload = student.qrCodeValue
         val activeQrPayload = if (isExamPassActive) {
             val examSuffix = if (isExamAllowed) "EXAM:ALLOWED:H$examHallNum:S$examSeatNum" else "EXAM:BLOCKED"
             "$baseQrPayload:$examSuffix"
@@ -539,10 +539,10 @@ object DocumentAndIdExporter {
             typeface = boldTypeface
             textAlign = Paint.Align.CENTER
         }
-        val qrCaption = when {
-            isWalletMode -> "باركود محفظة الحانوت المدرسي"
-            isExamPassActive -> "باج امتحاني ذكي • قاعة ($examHallNum) مقعد ($examSeatNum)"
-            else -> "امسح رمز QR لتسجيل الحضور الفوري"
+        val qrCaption = if (isExamPassActive) {
+            "بطاقة موحّدة • قاعة ($examHallNum) مقعد ($examSeatNum)"
+        } else {
+            "باركود موحّد للحضور ومحفظة الحانوت"
         }
         drawFittedCenterText(
             canvas,
@@ -590,10 +590,10 @@ object DocumentAndIdExporter {
         }
         drawFittedCenterText(
             canvas,
-            when {
-                isWalletMode -> "صالح للدفع الإلكتروني في الحانوت"
-                isExamPassActive -> if (isExamAllowed) "مخول رسمياً بدخول القاعة الامتحانية" else "موقوف امتحانياً — راجع الإدارة"
-                else -> "بصمة حضور ذكية معتمدة للمدرسة"
+            if (isExamPassActive) {
+                if (isExamAllowed) "مخول امتحانياً • صالح للحضور والحانوت" else "موقوف امتحانياً • صالح للحضور والحانوت"
+            } else {
+                "معتمد لبوابة الحضور والدفع في الحانوت"
             },
             qrCardRect.centerX(),
             650f,

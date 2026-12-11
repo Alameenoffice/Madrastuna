@@ -1995,7 +1995,8 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
             FirebaseConfigConstants.COL_MESSAGES,
             FirebaseConfigConstants.COL_FEATURE_SETTINGS,
             FirebaseConfigConstants.COL_URGENT_ALERT,
-            FirebaseConfigConstants.COL_HOLIDAYS
+            FirebaseConfigConstants.COL_HOLIDAYS,
+            "ministrySuiteData"
         )
         val academicBatch = listOf(
             FirebaseConfigConstants.COL_SCHEDULES_HOMEWORK,
@@ -2391,6 +2392,17 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
                         _holidaysConfig.value = parsedHol
                         _schoolConfig.value = _schoolConfig.value.copy(holidaysConfig = parsedHol)
                     }
+                }
+            }
+
+            "ministrySuiteData" -> {
+                if (remoteRaw != cachedBefore || forceApply) {
+                    repo.saveRawCachedSubCollection(sid, subCol, remoteRaw)
+                    com.example.ui.screens.MinistryDataPersistenceManager.applyRemotePayloadJson(
+                        context = appContext,
+                        schoolId = sid,
+                        payload = remoteRaw
+                    )
                 }
             }
 
@@ -6361,7 +6373,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
     // =========================================================================
 
     fun findStudentByWalletOrQrCode(rawCodeOrId: String): StudentRecord? {
-        val clean = rawCodeOrId.trim()
+        val clean = rawCodeOrId.trim().substringBefore(":EXAM:")
         if (clean.isEmpty()) return null
         val sid = _schoolConfig.value.schoolId
         val schoolStudents = _students.value.filter { it.schoolId.isEmpty() || it.schoolId == sid }

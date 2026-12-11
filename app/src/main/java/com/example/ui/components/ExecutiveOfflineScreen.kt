@@ -91,6 +91,7 @@ fun ExecutiveOfflineScreen(
     isUserLoggedIn: Boolean,
     onRetryConnection: () -> Unit,
     onOpenOfflineReadingOasis: () -> Unit,
+    showReadingOasisOption: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -447,7 +448,7 @@ fun ExecutiveOfflineScreen(
                 }
 
                 // 4) Creative Bottom Interactive Card: Live Reading Oasis Card with Real Reading Oasis Canvas Animation
-                if (isUserLoggedIn) {
+                if (isUserLoggedIn && showReadingOasisOption) {
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()

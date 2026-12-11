@@ -229,6 +229,12 @@ data class ExemptionAndWarningThresholds(
  * ويرفعها تلقائياً إلى عقدة المدرسة في Firebase (`schools/${schoolCode}/ministrySuiteData`).
  */
 object MinistryDataPersistenceManager {
+    private val _suiteRevision = kotlinx.coroutines.flow.MutableStateFlow(0L)
+    val suiteRevision: kotlinx.coroutines.flow.StateFlow<Long> = _suiteRevision
+
+    fun notifySuiteChanged() {
+        _suiteRevision.value = System.currentTimeMillis()
+    }
     private const val LEGACY_PREF_NAME = "ministry_executive_suite_store"
     private val LEGACY_FAKE_COR_IDS = setOf("cor_default_1", "cor_default_2", "cor_default_3")
     private val LEGACY_FAKE_INV_IDS = setOf("inv_1", "inv_2", "inv_3", "inv_4", "inv_5")
@@ -259,6 +265,7 @@ object MinistryDataPersistenceManager {
 
     fun pushSchoolSuiteToFirebase(context: Context, schoolId: String) {
         val sid = cleanId(schoolId)
+        notifySuiteChanged()
         runCatching {
             val sp = schoolPref(context, sid)
             val lp = legacyPref(context)
@@ -331,6 +338,97 @@ object MinistryDataPersistenceManager {
         }
     }
 
+    fun applyRemotePayloadJson(context: Context, schoolId: String, payload: String): Boolean {
+        val sid = cleanId(schoolId)
+        if (payload.isBlank()) return false
+        return runCatching {
+            val root = JSONObject(payload)
+            val sp = schoolPref(context, sid)
+            val cloudUpdated = root.optLong("updatedAtMillis", 0L)
+            val spEdit = sp.edit()
+            val lpEdit = legacyPref(context).edit()
+            spEdit.putLong("updatedAtMillis", cloudUpdated.coerceAtLeast(System.currentTimeMillis()))
+            if (root.has("nextOfficialDocNumber")) {
+                val n = root.optInt("nextOfficialDocNumber", 1).coerceAtLeast(1)
+                spEdit.putInt("next_official_doc_number", n)
+                lpEdit.putInt("${sid}_next_official_doc_number", n)
+            }
+            if (root.has("smartIdExamPassEnabled")) {
+                val en = root.optBoolean("smartIdExamPassEnabled", false)
+                spEdit.putBoolean("smart_id_exam_pass_enabled", en)
+                lpEdit.putBoolean("${sid}_smart_id_exam_pass_enabled", en)
+            }
+            root.optJSONObject("thresholds")?.let { t ->
+                val map = mapOf(
+                    "gen_exempt_avg" to t.optInt("generalExemptMinAvg", 85),
+                    "gen_exempt_min_sub" to t.optInt("generalExemptMinSubject", 75),
+                    "ind_exempt_score" to t.optInt("individualExemptMinScore", 90),
+                    "decision_pts_limit" to t.optInt("decisionPointsLimit", 5),
+                    "warn_first_days" to t.optInt("firstWarningDays", 7),
+                    "warn_final_days" to t.optInt("finalWarningDays", 15),
+                    "warn_dismiss_days" to t.optInt("dismissalWarningDays", 21)
+                )
+                map.forEach { (k, v) -> spEdit.putInt(k, v); lpEdit.putInt("${sid}_$k", v) }
+            }
+            listOf(
+                "correspondence" to "correspondence",
+                "staffPortfolios" to "staff_portfolios",
+                "studentWelfare" to "student_welfare",
+                "archivedYears" to "archived_years",
+                "inventory" to "inventory",
+                "expenses" to "expenses",
+                "examQuestions" to "exam_questions"
+            ).forEach { (jk, pk) ->
+                root.optJSONArray(jk)?.let { arr ->
+                    spEdit.putString(pk, arr.toString())
+                    lpEdit.putString("${sid}_$pk", arr.toString())
+                }
+            }
+            root.optJSONObject("examAllowedMap")?.let { obj ->
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val stuId = keys.next()
+                    val allowed = obj.optBoolean(stuId, false)
+                    spEdit.putBoolean("exam_allowed_$stuId", allowed)
+                    lpEdit.putBoolean("${sid}_exam_allowed_$stuId", allowed)
+                }
+            }
+            root.optJSONObject("examSeatMap")?.let { obj ->
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val stuId = keys.next()
+                    val label = obj.optString(stuId, "")
+                    if (label.isNotBlank()) {
+                        spEdit.putString("exam_seat_$stuId", label)
+                        lpEdit.putString("${sid}_exam_seat_$stuId", label)
+                    }
+                }
+            }
+            root.optJSONObject("examHallNumMap")?.let { obj ->
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val stuId = keys.next()
+                    val h = obj.optInt(stuId, 1)
+                    spEdit.putInt("exam_hall_num_$stuId", h)
+                    lpEdit.putInt("${sid}_exam_hall_num_$stuId", h)
+                }
+            }
+            root.optJSONObject("examSeatNumMap")?.let { obj ->
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val stuId = keys.next()
+                    val sn = obj.optInt(stuId, 1)
+                    spEdit.putInt("exam_seat_num_$stuId", sn)
+                    lpEdit.putInt("${sid}_exam_seat_num_$stuId", sn)
+                }
+            }
+            spEdit.apply()
+            lpEdit.apply()
+            notifySuiteChanged()
+            true
+        }.getOrDefault(false)
+    }
+
     suspend fun syncFromFirebaseIfAvailable(context: Context, schoolId: String): Boolean {
         val sid = cleanId(schoolId)
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -353,7 +451,7 @@ object MinistryDataPersistenceManager {
                     lpEdit.putInt("${sid}_next_official_doc_number", nextNum)
                 }
                 if (root.has("smartIdExamPassEnabled")) {
-                    val enabled = root.optBoolean("smartIdExamPassEnabled", true)
+                    val enabled = root.optBoolean("smartIdExamPassEnabled", false)
                     spEdit.putBoolean("smart_id_exam_pass_enabled", enabled)
                     lpEdit.putBoolean("${sid}_smart_id_exam_pass_enabled", enabled)
                 }
@@ -406,7 +504,7 @@ object MinistryDataPersistenceManager {
                     val keys = obj.keys()
                     while (keys.hasNext()) {
                         val stuId = keys.next()
-                        val allowed = obj.optBoolean(stuId, true)
+                        val allowed = obj.optBoolean(stuId, false)
                         spEdit.putBoolean("exam_allowed_$stuId", allowed)
                         lpEdit.putBoolean("${sid}_exam_allowed_$stuId", allowed)
                     }
@@ -443,6 +541,7 @@ object MinistryDataPersistenceManager {
 
                 spEdit.apply()
                 lpEdit.apply()
+                notifySuiteChanged()
                 true
             }.getOrDefault(false)
         }
@@ -558,9 +657,9 @@ object MinistryDataPersistenceManager {
         val sid = cleanId(schoolId)
         val sp = schoolPref(context, sid)
         if (sp.contains("smart_id_exam_pass_enabled")) {
-            return sp.getBoolean("smart_id_exam_pass_enabled", true)
+            return sp.getBoolean("smart_id_exam_pass_enabled", false)
         }
-        return legacyPref(context).getBoolean("${sid}_smart_id_exam_pass_enabled", true)
+        return legacyPref(context).getBoolean("${sid}_smart_id_exam_pass_enabled", false)
     }
 
     fun setSmartIdExamPassEnabled(context: Context, schoolId: String, enabled: Boolean) {
@@ -579,9 +678,9 @@ object MinistryDataPersistenceManager {
         val sid = cleanId(schoolId)
         val sp = schoolPref(context, sid)
         if (sp.contains("exam_allowed_$studentId")) {
-            return sp.getBoolean("exam_allowed_$studentId", true)
+            return sp.getBoolean("exam_allowed_$studentId", false)
         }
-        return legacyPref(context).getBoolean("${sid}_exam_allowed_$studentId", true)
+        return legacyPref(context).getBoolean("${sid}_exam_allowed_$studentId", false)
     }
 
     fun setStudentExamAllowed(context: Context, schoolId: String, studentId: String, allowed: Boolean) {
@@ -1125,7 +1224,7 @@ private fun exportMinistryOfficialTablePdf(
     summaryPills: List<Pair<String, String>>,
     headers: List<String>,
     rows: List<List<String>>,
-    footerNote: String = "تم إصدار هذه الوثيقة رسمياً من مركز الإدارة المدرسية واللجنة الامتحانية",
+    footerNote: String = "تم إصدار هذه الوثيقة رسمياً من إدارة المدرسة",
     officialLetterBody: String = "",
     bookNumberLabel: String = "",
     attachedImageBase64: String = "",
@@ -1235,11 +1334,22 @@ private fun exportMinistryOfficialTablePdf(
         val todayIso = formatCleanDate(ArabicCalendarDateHelper.todayIsoDate())
         val cleanAcademicYear = formatMinistryAcademicYearPlain(academicYear)
 
+        val docContextText = "$documentTitle $subtitleInfo"
+        val isExamDoc = listOf("امتحان", "إعفاء", "اعفاء", "كنترول", "قاعات", "مقاعد", "درجة القرار", "نسبة النجاح", "نتائج", "أسئلة", "اسئلة", "لجنة امتحانية").any { docContextText.contains(it) }
+        val isFinanceDoc = listOf("مالية", "صندوق", "مصاريف", "جرد", "عهدة", "أثاث", "اثاث", "مستودع", "مخزن", "إيراد").any { docContextText.contains(it) }
+        val isStaffDoc = listOf("ملاك", "كادر", "معلم", "مدرس", "إجازة", "اجازة", "وظيف").any { docContextText.contains(it) }
+        val resolvedDepartmentLabel = when {
+            isExamDoc -> "اللجنة الامتحانية / الكنترول المدرسي"
+            isFinanceDoc -> "الشؤون المالية وجرد الممتلكات"
+            isStaffDoc -> "إدارة الملاك والكادر التربوي"
+            else -> "الإدارة المدرسية والشؤون الإدارية"
+        }
+
         // 2. Tri-Part Official Iraqi Header (Right / Center / Left)
         canvas.drawText("جمهورية العراق", rightMargin, 48f, headerRightPaint)
         canvas.drawText("وزارة التربية", rightMargin, 65f, headerRightPaint)
         canvas.drawText("إدارة مدرسة ($schoolName)", rightMargin, 82f, headerRightPaint)
-        canvas.drawText("مركز الإدارة المدرسية واللجنة الامتحانية", rightMargin, 98f, Paint(headerRightPaint).apply {
+        canvas.drawText(resolvedDepartmentLabel, rightMargin, 98f, Paint(headerRightPaint).apply {
             textSize = 9f
             color = android.graphics.Color.parseColor("#065F46")
         })
@@ -1373,8 +1483,8 @@ private fun exportMinistryOfficialTablePdf(
         val footerTopY = pageHeight - 122f
         canvas.drawLine(leftMargin, footerTopY, rightMargin, footerTopY, innerBorderPaint)
 
-        // Right side of footer: Exam Committee / Administration
-        canvas.drawText("اللجنة الامتحانية / الإدارة المدرسية", rightMargin, footerTopY + 20f, bodyBoldPaint)
+        // Right side of footer: Context-aware Issuing Department
+        canvas.drawText(resolvedDepartmentLabel, rightMargin, footerTopY + 20f, bodyBoldPaint)
         canvas.drawText(footerNote.take(64), rightMargin, footerTopY + 36f, Paint(bodyPaint).apply { textSize = 8.5f })
         canvas.drawText("العدد الصادر: ($resolvedBookNumber) • مؤرشف في سجل الصادرة والواردة", rightMargin, footerTopY + 52f, Paint(bodyPaint).apply { textSize = 8.5f })
 
@@ -1530,7 +1640,7 @@ private fun exportMinistryOfficialTablePdf(
 /**
  * تصدير ورقة الأسئلة الامتحانية العراقية الرسمية (تخطيط عمودي حر بدون جداول وبدون نص كتاب إداري)
  */
-private fun exportOfficialExamQuestionsPaperPdf(
+internal fun exportOfficialExamQuestionsPaperPdf(
     context: Context,
     schoolId: String,
     schoolName: String,
@@ -3266,7 +3376,15 @@ private fun ExamControlCenterSection(
                                         onCheckedChange = { enabled ->
                                             isSmartIdExamPassEnabled = enabled
                                             MinistrySuiteLocalStore.setSmartIdExamPassEnabled(context, schoolId, enabled)
-                                            onTriggerBanner("تم حفظ واعتماد الضوابط في قاعدة البيانات بنجاح", true)
+                                            viewModel.pushNotification(
+                                                title = if (enabled) "تفعيل بطاقة دخول الامتحان الذكية" else "إيقاف عرض تخويل الامتحان على الهوية",
+                                                body = if (enabled) "تم تفعيل ربط بطاقة دخول الامتحان المدرسي بهوية الطالب الذكية للطلبة المخولين." else "تم إيقاف عرض شارة تخويل الامتحان على البطاقات الطلابية من قبل إدارة المدرسة.",
+                                                type = NotificationType.ATTENDANCE,
+                                                targetRole = "",
+                                                isUrgent = true,
+                                                priority = "high"
+                                            )
+                                            onTriggerBanner("تم الحفظ والمزامنة الفورية وإشعار الطلبة وأولياء الأمور", true)
                                         },
                                         modifier = Modifier.testTag("toggle_smart_id_exam_pass")
                                     )
@@ -3481,11 +3599,11 @@ private fun ExamControlCenterSection(
                                                 body = statusBody,
                                                 type = NotificationType.ATTENDANCE,
                                                 targetStudentId = seatItem.student.id,
-                                                targetRole = UserRole.PARENT.name,
+                                                targetRole = "",
                                                 isUrgent = !newAllowed,
                                                 priority = if (newAllowed) "normal" else "high"
                                             )
-                                            onTriggerBanner("تم تحديث الحالة وحفظها وإشعار ولي الأمر بنجاح", newAllowed)
+                                            onTriggerBanner("تم التحديث والمزامنة الفورية وإشعار الطالب وولي الأمر بنجاح", newAllowed)
                                         }
                                     )
                                 }
@@ -4544,7 +4662,7 @@ private fun OfficialMinistryRecordsSection(
                                                     body = msgBody,
                                                     type = NotificationType.ATTENDANCE,
                                                     targetStudentId = stu.id,
-                                                    targetRole = UserRole.PARENT.name,
+                                                    targetRole = "",
                                                     isUrgent = true,
                                                     priority = "high"
                                                 )

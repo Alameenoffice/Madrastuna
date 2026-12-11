@@ -2588,8 +2588,8 @@ fun SettingsScreen(
             }
         }
 
-        // قسم إدارة الواحات التعليمية الأربع لمدير المدرسة (ظاهر مباشرة في الإعدادات)
-        if (isAdmin && (selectedSettingsCategory == 0 || selectedSettingsCategory == 3)) {
+        // قسم إدارة الواحات التعليمية الأربع لمدير المدرسة (حصراً للمرحلة الابتدائية)
+        if (isAdmin && schoolConfig.schoolStage == com.example.model.SchoolStage.PRIMARY && (selectedSettingsCategory == 0 || selectedSettingsCategory == 3)) {
             com.example.ui.components.SchoolOasesControlCard(
                 oasesConfig = schoolConfig.oasesConfig,
                 isDarkMode = isDarkMode,

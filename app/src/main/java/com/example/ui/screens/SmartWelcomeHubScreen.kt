@@ -477,8 +477,10 @@ fun SmartWelcomeHubScreen(
         }
     }
 
-    val selectedNode = remember(selectedBubbleId, heroOasisNode, outerBubbles) {
-        if (selectedBubbleId == HERO_READING_OASIS_ID) {
+    val selectedNode = remember(selectedBubbleId, heroOasisNode, outerBubbles, oasesConfig.anyEnabled) {
+        if (!oasesConfig.anyEnabled) {
+            outerBubbles.firstOrNull { it.id == selectedBubbleId } ?: outerBubbles.firstOrNull() ?: heroOasisNode
+        } else if (selectedBubbleId == HERO_READING_OASIS_ID) {
             heroOasisNode
         } else {
             outerBubbles.firstOrNull { it.id == selectedBubbleId } ?: heroOasisNode
@@ -756,20 +758,22 @@ fun SmartWelcomeHubScreen(
                         )
                     }
 
-                    // Hero Center Bubble ("واحة القراءة الذكية") featuring live ReadingMascotCanvas!
-                    HeroReadingOasisCenterBubble(
-                        diameter = heroSize,
-                        isSelected = selectedBubbleId == HERO_READING_OASIS_ID,
-                        isPopping = popTriggerId == HERO_READING_OASIS_ID,
-                        haloPulse = heroHaloPulse,
-                        onTap = { handleBubbleTap(heroOasisNode) },
-                        modifier = Modifier.offset {
-                            IntOffset(
-                                x = (heroLiveCenter.x - heroSizePx * 0.5f).roundToInt(),
-                                y = (heroLiveCenter.y - heroSizePx * 0.5f).roundToInt()
-                            )
-                        }
-                    )
+                    if (oasesConfig.anyEnabled) {
+                        // Hero Center Bubble ("واحة القراءة الذكية") featuring live ReadingMascotCanvas!
+                        HeroReadingOasisCenterBubble(
+                            diameter = heroSize,
+                            isSelected = selectedBubbleId == HERO_READING_OASIS_ID,
+                            isPopping = popTriggerId == HERO_READING_OASIS_ID,
+                            haloPulse = heroHaloPulse,
+                            onTap = { handleBubbleTap(heroOasisNode) },
+                            modifier = Modifier.offset {
+                                IntOffset(
+                                    x = (heroLiveCenter.x - heroSizePx * 0.5f).roundToInt(),
+                                    y = (heroLiveCenter.y - heroSizePx * 0.5f).roundToInt()
+                                )
+                            }
+                        )
+                    }
                 }
 
                 // =========================================================================

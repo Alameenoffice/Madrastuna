@@ -1139,7 +1139,7 @@ fun DashboardScreen(
                 }
 
                 // كتلة الواحات البانورامية الموحّدة بعرض الشاشة الكامل (تتكيّف تلقائياً مع الواحات المفعّلة في المدرسة)
-                if (schoolConfig.oasesConfig.anyEnabled) {
+                if (schoolConfig.schoolStage == com.example.model.SchoolStage.PRIMARY && schoolConfig.oasesConfig.anyEnabled) {
                     com.example.ui.components.TripleOasisPanoramicEdgeToEdgeBanner(
                         schoolCode = schoolConfig.schoolId.ifBlank { "default_school" },
                         studentId = myStudent.id,
