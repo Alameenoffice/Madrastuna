@@ -1,12 +1,18 @@
 package com.example.util
 
+import java.text.Normalizer
+
 internal object LocalArabicTextHelper {
     val unitHeaderRegex = Regex("^(?:الفصل|الوحدة|الوحدة\\s+الدراسية|الباب|المحور|القسم|Unit|Chapter|Module|Section|Unité|Chapitre|بەش|بەشی)\\s*(?:الأول|الاول|الأولى|الاولى|الثاني|الثانية|الثالث|الثالثة|الرابع|الرابعة|الخامس|الخامسة|السادس|السادسة|السابع|السابعة|الثامن|الثامنة|التاسع|التاسعة|العاشر|العاشرة|الحادي\\s+عشر|الثاني\\s+عشر|[0-9٠-٩]+)?\\s*[:\\-–—]?\\s*.*", RegexOption.IGNORE_CASE)
-    val lessonHeaderRegex = Regex("^(?:الدرس|الموضوع|نشاط|خطة\\s+حل\\s+المسألة|Lesson|Topic|Leçon|وانە|وانەی)\\s*(?:الأول|الاول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر|[0-9٠-٩]+)?\\s*[:\\-–—]?\\s*.*", RegexOption.IGNORE_CASE)
+    val lessonHeaderRegex = Regex("^(?:الدرس|الموضوع|سورة|الحديث|نشاط|خطة\\s+حل\\s+المسألة|Lesson|Topic|Leçon|وانە|وانەی)\\s*(?:الأول|الاول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر|[0-9٠-٩]+)?\\s*[:\\-–—]?\\s*.*", RegexOption.IGNORE_CASE)
 
-    fun sanitize(raw: String): String = raw.replace("\r\n", "\n").replace("\r", "\n")
-        .replace(Regex("[\\u200B-\\u200F\\uFEFF]"), "").replace(Regex("[ \\t]+"), " ")
-        .lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
+    fun sanitize(raw: String): String {
+        val norm = Normalizer.normalize(raw, Normalizer.Form.NFKC)
+            .replace("األ", "الأ").replace("اإل", "الإ").replace("اآل", "الآ")
+            .replace(Regex("[\\uFFFD\\u0000\\u001A\\uE000-\\uF8FF\\u200B-\\u200F\\uFEFF]"), "")
+        return norm.replace("\r\n", "\n").replace("\r", "\n").replace(Regex("[ \\t]+"), " ")
+            .lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
+    }
 
     fun normalize(s: String): String {
         val sb = StringBuilder(s.length)
@@ -24,16 +30,16 @@ internal object LocalArabicTextHelper {
         if (text.length < 30) return true
         val arabic = text.count { it in '\u0600'..'\u06FF' }
         val latin = text.count { it in 'a'..'z' || it in 'A'..'Z' }
-        val broken = text.count { it == '\uFFFD' || it == '\u0000' || it in '\uE000'..'\uF8FF' || it == '\u001A' }
-        if (broken >= 2 || (arabic < 18 && latin < 30)) return true
+        if (arabic < 18 && latin < 24) return true
         val toks = text.split(Regex("\\s+")).filter { it.isNotBlank() }
         if (toks.size >= 8 && toks.count { it.length == 1 && it[0] in '\u0621'..'\u064A' && it != "و" }.toFloat() / toks.size > 0.28f) return true
         return false
     }
 
     fun detectHeading(text: String): String {
-        val ls = text.lines().map { it.trim() }.filter { it.length in 4..85 }
-        return (ls.firstOrNull { val n = normalize(it); n.startsWith("الفصل") || n.startsWith("الوحده") || n.startsWith("الدرس") || n.startsWith("المحتوي") || n.startsWith("الفهرس") } ?: ls.firstOrNull().orEmpty()).take(70)
+        val ls = text.lines().map { it.trim() }.filter { it.length in 4..85 && !isNoise(it) }
+        val keyPrefixes = listOf("الفصل", "الوحده", "الدرس", "المحتوي", "الفهرس", "سوره", "الحديث", "unit", "chapter", "lesson", "contents")
+        return (ls.firstOrNull { val n = normalize(it); keyPrefixes.any { k -> n.startsWith(k) } } ?: ls.firstOrNull().orEmpty()).take(70)
     }
 
     fun hasTable(text: String): Boolean = text.lines().count { it.contains("|") || it.contains("\t") } >= 2 || text.contains("جدول")

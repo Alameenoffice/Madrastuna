@@ -54,8 +54,8 @@ internal object LocalCurriculumCheckpointIo {
             ParcelFileDescriptor.open(pdf, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
                 PdfRenderer(pfd).use { r ->
                     r.openPage((pageNumber - 1).coerceIn(0, r.pageCount - 1)).use { pg ->
-                        val w = 900; val h = ((pg.height.toFloat() / pg.width.coerceAtLeast(1)) * w).toInt().coerceIn(500, 1400)
-                        Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b -> Canvas(b).drawColor(Color.WHITE); pg.render(b, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY) }
+                        val w = 780; val h = ((pg.height.toFloat() / pg.width.coerceAtLeast(1)) * w).toInt().coerceIn(450, 1250)
+                        Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565).also { b -> Canvas(b).drawColor(Color.WHITE); pg.render(b, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY) }
                     }
                 }
             }

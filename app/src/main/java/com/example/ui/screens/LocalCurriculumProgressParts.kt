@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
@@ -63,7 +64,6 @@ internal fun SourcePagePreviewDialog(fingerprint: String, pageNumber: Int, onDis
     var bmp by remember(fingerprint, pageNumber) { mutableStateOf<Bitmap?>(null) }
     var loading by remember(fingerprint, pageNumber) { mutableStateOf(true) }
     LaunchedEffect(fingerprint, pageNumber) { loading = true; bmp = LocalCurriculumProcessingEngine.renderSourcePagePreview(ctx, fingerprint, pageNumber); loading = false }
-    DisposableEffect(bmp) { onDispose { runCatching { bmp?.recycle() } } }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("معاينة الصفحة المصدرية (ص $pageNumber)", fontWeight = FontWeight.Bold, fontSize = 15.sp) },
@@ -71,7 +71,7 @@ internal fun SourcePagePreviewDialog(fingerprint: String, pageNumber: Int, onDis
             Box(Modifier.fillMaxWidth().heightIn(min = 240.dp, max = 460.dp), contentAlignment = Alignment.Center) {
                 when {
                     loading -> CircularProgressIndicator()
-                    bmp != null -> Image(bitmap = bmp!!.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()))
+                    bmp != null -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) { val b = bmp!!; Image(bitmap = b.asImageBitmap(), contentDescription = null, contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth().aspectRatio(b.width.toFloat() / b.height.coerceAtLeast(1))) }
                     else -> Text("تعذر تحميل معاينة الصفحة (قد تكون الملفات المؤقتة محذوفة).", fontSize = 12.sp)
                 }
             }
