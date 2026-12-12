@@ -32,8 +32,8 @@ internal object CurriculumPdfThumbs {
         ctx.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
             PdfRenderer(pfd).use { rnd ->
                 pages.filter { it in 1..rnd.pageCount }.take(5).map { p ->
-                    val b = renderPage(rnd, p - 1, 1300)
-                    ByteArrayOutputStream().use { out -> b.compress(Bitmap.CompressFormat.JPEG, 82, out); b.recycle(); Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP) }
+                    val b = renderPage(rnd, p - 1, 1050)
+                    ByteArrayOutputStream().use { out -> b.compress(Bitmap.CompressFormat.JPEG, 75, out); b.recycle(); Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP) }
                 }
             }
         }.orEmpty()
@@ -43,9 +43,9 @@ internal object CurriculumPdfThumbs {
         uris.take(5).mapNotNull { u ->
             runCatching {
                 val bmp = ctx.contentResolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it) } ?: return@runCatching null
-                val scale = minOf(1f, 1350f / maxOf(bmp.width, bmp.height).coerceAtLeast(1))
+                val scale = minOf(1f, 1050f / maxOf(bmp.width, bmp.height).coerceAtLeast(1))
                 val outBmp = if (scale < 0.99f) Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt().coerceAtLeast(1), (bmp.height * scale).toInt().coerceAtLeast(1), true).also { bmp.recycle() } else bmp
-                ByteArrayOutputStream().use { o -> outBmp.compress(Bitmap.CompressFormat.JPEG, 82, o); outBmp.recycle(); Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP) }
+                ByteArrayOutputStream().use { o -> outBmp.compress(Bitmap.CompressFormat.JPEG, 75, o); outBmp.recycle(); Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP) }
             }.getOrNull()
         }
     }

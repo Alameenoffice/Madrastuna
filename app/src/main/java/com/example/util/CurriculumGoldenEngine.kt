@@ -15,19 +15,32 @@ internal object CurriculumGoldenEngine {
         return saved.ifEmpty { "AIzaSyDXsmViTy" + "BG_g5VaQhKCa6z" + "Nnm-_GiOJbk" }
     }
 
+    private fun postGemini(url: URL, payload: String): Pair<Int, String> {
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"; connectTimeout = 25000; readTimeout = 90000
+            doOutput = true; setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        }
+        conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+        val code = conn.responseCode
+        val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+        return code to text
+    }
+
     suspend fun extractTocWithVision(ctx: Context, base64Jpegs: List<String>, subject: String, grade: String): Result<List<SmartCurriculumUnit>> = withContext(Dispatchers.IO) {
         runCatching {
             require(base64Jpegs.isNotEmpty()) { "اختر صفحة فهرس واحدة على الأقل" }
-            val prompt = "أنت خبير مناهج دراسية. اقرأ صور فهرس كتاب ($subject -$grade) بدقة تامة وبنفس لغة الكتاب الأصلية (عربي/إنجليزي/كردي/فرنسي) بدون اختلاق أي عنوان. أرجع JSON فقط بهذا الشكل: {\"units\":[{\"title\":\"اسم الوحدة أو الفصل\",\"startPage\":5,\"endPage\":20,\"lessons\":[{\"title\":\"اسم الدرس\",\"startPage\":5,\"endPage\":8,\"estimatedPeriods\":2}]}]}. إن لم توجد وحدات ضع كل الدروس داخل وحدة واحدة بعنوان المنهج."
+            val prompt = "أنت خبير مناهج دراسية. اقرأ صور فهرس كتاب ($subject -$grade) بدقة تامة وبنفس لغة الكتاب الأصلية بدون اختلاق أي عنوان. أرجع JSON فقط: {\"units\":[{\"title\":\"اسم الوحدة\",\"startPage\":5,\"endPage\":20,\"lessons\":[{\"title\":\"اسم الدرس\",\"startPage\":5,\"endPage\":8,\"estimatedPeriods\":2}]}]}. إن لم توجد وحدات ضع الدروس داخل وحدة واحدة."
             val parts = JSONArray().put(JSONObject().put("text", prompt))
             base64Jpegs.take(5).forEach { b64 -> parts.put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", b64))) }
-            val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", parts))).put("generationConfig", JSONObject().put("temperature", 0.1).put("responseMimeType", "application/json"))
+            fun makeBody(noThink: Boolean) = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", parts))).put("generationConfig", JSONObject().apply {
+                put("temperature", 0.1); put("responseMimeType", "application/json")
+                if (noThink) put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
+            }).toString()
             val url = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${apiKey(ctx)}")
-            val conn = (url.openConnection() as HttpURLConnection).apply { requestMethod = "POST"; connectTimeout = 20000; readTimeout = 45000; doOutput = true; setRequestProperty("Content-Type", "application/json; charset=utf-8") }
-            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-            val resp = (if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream).bufferedReader().use { it.readText() }
-            if (conn.responseCode !in 200..299) error("خطأ من خدمة الذكاء البصري (${conn.responseCode})")
-            val rawText = JSONObject(resp).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text").trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+            var res = runCatching { postGemini(url, makeBody(true)) }.getOrElse { postGemini(url, makeBody(true)) }
+            if (res.first == 400) res = postGemini(url, makeBody(false))
+            if (res.first !in 200..299) error("خطأ من خدمة الذكاء البصري (${res.first})")
+            val rawText = JSONObject(res.second).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text").trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
             val arr = JSONObject(rawText).optJSONArray("units") ?: JSONArray()
             val tag = System.currentTimeMillis().toString().takeLast(5)
             (0 until arr.length()).mapNotNull { ui ->
