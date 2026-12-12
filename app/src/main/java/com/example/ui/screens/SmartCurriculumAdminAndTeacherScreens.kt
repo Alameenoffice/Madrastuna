@@ -453,7 +453,7 @@ fun AdminSmartCurriculumScreen(viewModel: SchoolViewModel) {
             }
         } else {
             items(filteredPlans, key = { it.id }) { plan ->
-                AdminPlanCard(plan, today, { editingPlan = plan }, { viewModel.approveAndScheduleCurriculum(plan.id) }, { reschedulePlan = plan }, { newEditionPlan = plan }, { auditPlan = plan }, { viewModel.deleteSmartCurriculumPlan(plan.id) })
+                AdminPlanCard(plan, today, { editingPlan = plan }, { viewModel.approveAndScheduleCurriculum(plan.id, com.example.util.IraqiAcademicCalendar.officialHolidayDates(plan.termStartDate.ifBlank { "2026-10-01" }, plan.termEndDate.ifBlank { "2027-05-01" })) }, { reschedulePlan = plan }, { newEditionPlan = plan }, { auditPlan = plan }, { viewModel.deleteSmartCurriculumPlan(plan.id) })
             }
         }
     }
@@ -469,7 +469,7 @@ fun AdminSmartCurriculumScreen(viewModel: SchoolViewModel) {
         val fresh = plans.firstOrNull { it.id == target.id } ?: target
         LocalCurriculumReviewDialog(fresh, teachers, viewModel.currentUser.value?.fullName.orEmpty(), { editingPlan = null }, { u -> viewModel.upsertSmartCurriculumDraft(u, "تعديل ومراجعة وحدات ودروس المنهج"); editingPlan = u }) { u ->
             viewModel.upsertSmartCurriculumDraft(u, "حفظ المراجعة النهائية قبل الاعتماد")
-            viewModel.approveAndScheduleCurriculum(u.id)
+            viewModel.approveAndScheduleCurriculum(u.id, com.example.util.IraqiAcademicCalendar.officialHolidayDates(u.termStartDate.ifBlank { "2026-10-01" }, u.termEndDate.ifBlank { "2027-05-01" }))
             editingPlan = null
         }
     }
@@ -596,6 +596,7 @@ private fun AdminPlanCard(
             if (plan.approvalStatus == CurriculumApprovalStatus.APPROVED) ScProgressBar(plan.completionPercent, if (delayed) ScDanger else ScEmerald)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 item { FilledTonalButton(onClick = onReviewEdit, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) { Icon(Icons.Filled.Edit, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("مراجعة وتعديل") } }
+                item { PublishToOfficialLibraryChip(plan) }
                 if (plan.approvalStatus == CurriculumApprovalStatus.DRAFT_PENDING_REVIEW) {
                     item { Button(onClick = onApprove, colors = ButtonDefaults.buttonColors(containerColor = ScEmerald), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) { Icon(Icons.Filled.Verified, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("اعتماد وتوليد الخطة") } }
                 }
@@ -795,30 +796,7 @@ private fun CurriculumReviewEditorDialog(
 }
 
 @Composable
-internal fun ReschedulePlanDialog(
-    plan: SmartCurriculumPlan, onDismiss: () -> Unit,
-    onApply: (Int, String, String, Set<String>) -> Unit
-) {
-    var periods by remember { mutableStateOf(plan.weeklyPeriods.toString()) }
-    var start by remember { mutableStateOf(plan.termStartDate.ifBlank { "2026-10-01" }) }
-    var end by remember { mutableStateOf(plan.termEndDate.ifBlank { "2027-05-01" }) }
-    var extraHolidays by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("توزيع الخطة السنوية تلقائياً", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("يتم تخطي العطلة الأسبوعية، العطل الرسمية، ومواعيد الامتحانات تلقائياً.", style = MaterialTheme.typography.bodySmall, color = ScEmerald)
-                OutlinedTextField(value = periods, onValueChange = { periods = it.filter { c -> c.isDigit() } }, label = { Text("الحصص الأسبوعية") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = start, onValueChange = { start = it }, label = { Text("بداية العام (YYYY-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = end, onValueChange = { end = it }, label = { Text("نهاية العام (YYYY-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = extraHolidays, onValueChange = { extraHolidays = it }, label = { Text("عطل مدرسية إضافية (مفصولة بفاصلة)") }, placeholder = { Text("2026-12-25, 2027-01-01") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            }
-        },
-        confirmButton = { Button(colors = ButtonDefaults.buttonColors(containerColor = ScEmerald), onClick = { onApply(periods.toIntOrNull()?.coerceIn(1, 12) ?: plan.weeklyPeriods, start.trim(), end.trim(), extraHolidays.split(",", "،", " ").map { it.trim() }.filter { it.length == 10 }.toSet()) }) { Text("توزيع الخطة") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
-    )
-}
+internal fun ReschedulePlanDialog(plan: SmartCurriculumPlan, onDismiss: () -> Unit, onApply: (Int, String, String, Set<String>) -> Unit) = GoldenRescheduleDialog(plan, onDismiss, onApply)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
