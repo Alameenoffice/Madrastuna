@@ -22,7 +22,7 @@ internal object CurriculumGoldenEngine {
             val parts = JSONArray().put(JSONObject().put("text", prompt))
             base64Jpegs.take(5).forEach { b64 -> parts.put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", b64))) }
             val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", parts))).put("generationConfig", JSONObject().put("temperature", 0.1).put("responseMimeType", "application/json"))
-            val url = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey(ctx)}")
+            val url = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${apiKey(ctx)}")
             val conn = (url.openConnection() as HttpURLConnection).apply { requestMethod = "POST"; connectTimeout = 20000; readTimeout = 45000; doOutput = true; setRequestProperty("Content-Type", "application/json; charset=utf-8") }
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val resp = (if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream).bufferedReader().use { it.readText() }

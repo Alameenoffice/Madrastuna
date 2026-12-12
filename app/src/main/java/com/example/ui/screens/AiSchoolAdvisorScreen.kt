@@ -974,7 +974,7 @@ private object GeminiAdvisorConfigStore {
     private const val PREFS_NAME = "ai_school_advisor_prefs"
     private const val KEY_API_KEY = "gemini_api_key"
     private const val KEY_MODEL_NAME = "gemini_model_name"
-    private const val DEFAULT_MODEL = "gemini-2.5-flash"
+    private const val DEFAULT_MODEL = "gemini-flash-latest"
 
     fun getEmbeddedDefaultApiKey(): String {
         val keyPart1 = "AIzaSyDXsmViTy"
@@ -1018,7 +1018,7 @@ suspend fun fetchRealGeminiResponse(
     history: List<Pair<String, String>>
 ): String = withContext(Dispatchers.IO) {
     val apiKey = ("AIzaSyDXsmViTy" + "BG_g5VaQhKCa6z" + "Nnm-_GiOJbk").trim()
-    val models = listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-pro")
+    val models = listOf("gemini-flash-latest", "gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-pro")
 
     val fullPrompt = """
 أنت المساعد الإداري الذكي لمنصة مدرستي الذكية المخصص لمدير المدرسة.
