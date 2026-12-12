@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,7 +15,6 @@ import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import com.example.model.*
 import com.example.util.*
@@ -26,93 +26,103 @@ internal fun LocalCreateCurriculumDialog(
     onDismiss: () -> Unit, onDraftCreated: (SmartCurriculumPlan) -> Unit
 ) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
-    val prog by LocalCurriculumProcessingEngine.progress.collectAsState()
+    var mode by remember { mutableStateOf(0) } // 0=AI TOC, 1=Library, 2=Manual
+    var subject by remember { mutableStateOf(schoolConfig.registeredSubjects.firstOrNull().orEmpty()) }
     var grade by remember { mutableStateOf(schoolConfig.registeredClasses.firstOrNull().orEmpty()) }
     var section by remember { mutableStateOf("الكل") }
-    var subject by remember { mutableStateOf(schoolConfig.registeredSubjects.firstOrNull().orEmpty()) }
     var teacher by remember { mutableStateOf(teachers.firstOrNull()) }
-    var edition by remember { mutableStateOf("الطبعة المعتمدة ${schoolConfig.academicYear}") }
-    var periods by remember { mutableStateOf("3") }
+    var periods by remember { mutableStateOf("3") }; var edition by remember { mutableStateOf("الطبعة المعتمدة ${schoolConfig.academicYear}") }
     var tStart by remember { mutableStateOf("2026-10-01") }; var tEnd by remember { mutableStateOf("2027-05-01") }
-    var outline by remember { mutableStateOf("") }; var lightMode by remember { mutableStateOf(false) }
-    var uri by remember { mutableStateOf<Uri?>(null) }; var fName by remember { mutableStateOf("") }
-    var showProgress by remember { mutableStateOf(false) }; var teacherMenu by remember { mutableStateOf(false) }
-    var sessions by remember { mutableStateOf(LocalCurriculumProcessingEngine.listResumableSessions(ctx)) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) { uri = u; fName = SmartCurriculumEngine.resolveDisplayFileName(ctx, u) } }
-    fun buildDraft(units: List<SmartCurriculumUnit>, src: String, stats: CurriculumProcessingStats?) = SmartCurriculumPlan(
-        id = "plan_${System.currentTimeMillis()}", schoolId = schoolConfig.schoolId, academicYear = schoolConfig.academicYear,
-        schoolStage = schoolConfig.schoolStage.name, gradeClass = grade.trim(), sectionName = section.trim().ifBlank { "الكل" },
-        subjectName = subject.trim(), assignedTeacherId = teacher?.id.orEmpty(), assignedTeacherName = teacher?.fullName.orEmpty(),
-        editionLabel = edition.trim().ifBlank { "الطبعة المعتمدة" }, sourceFileName = src, extractedByAi = false,
-        approvalStatus = CurriculumApprovalStatus.DRAFT_PENDING_REVIEW, weeklyPeriods = periods.toIntOrNull()?.coerceIn(1, 12) ?: 3,
-        termStartDate = tStart.trim(), termEndDate = tEnd.trim(), units = units, processingStats = stats
-    )
-    if (showProgress) {
-        LocalCurriculumProgressDialog(prog, onDismiss = { showProgress = false; sessions = LocalCurriculumProcessingEngine.listResumableSessions(ctx) }, onProceedToReview = {
-            showProgress = false; onDraftCreated(buildDraft(prog.extractedUnits, prog.fileName, prog.processingStats)); LocalCurriculumProcessingEngine.resetState()
-        })
-        return
+    var outline by remember { mutableStateOf("") }; var teacherMenu by remember { mutableStateOf(false) }
+    var pdfUri by remember { mutableStateOf<Uri?>(null) }; var pdfName by remember { mutableStateOf("") }
+    var thumbs by remember { mutableStateOf<List<Pair<Int, Bitmap>>>(emptyList()) }
+    var pickedPages by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var imgUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var libItems by remember { mutableStateOf<List<SmartCurriculumPlan>>(emptyList()) }
+    var libLoading by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf("") }
+
+    LaunchedEffect(mode) { if (mode == 1 && libItems.isEmpty()) { libLoading = true; libItems = CurriculumGoldenEngine.fetchOfficialLibrary(); libLoading = false } }
+    val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+        if (u != null) { pdfUri = u; imgUris = emptyList(); pdfName = SmartCurriculumEngine.resolveDisplayFileName(ctx, u); pickedPages = emptySet(); err = ""
+            scope.launch { busy = true; thumbs = CurriculumPdfThumbs.loadCandidateThumbs(ctx, u).second; busy = false } }
     }
+    val imgPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { list ->
+        if (list.isNotEmpty()) { imgUris = list.take(5); pdfUri = null; thumbs = emptyList(); pickedPages = emptySet(); err = "" }
+    }
+    fun draft(units: List<SmartCurriculumUnit>, src: String, ai: Boolean, sName: String = subject, gName: String = grade) = SmartCurriculumPlan(
+        id = "plan_${System.currentTimeMillis()}", schoolId = schoolConfig.schoolId, academicYear = schoolConfig.academicYear,
+        schoolStage = schoolConfig.schoolStage.name, gradeClass = gName.trim(), sectionName = section.trim().ifBlank { "الكل" },
+        subjectName = sName.trim(), assignedTeacherId = teacher?.id.orEmpty(), assignedTeacherName = teacher?.fullName.orEmpty(),
+        editionLabel = edition.trim().ifBlank { "الطبعة المعتمدة" }, sourceFileName = src, extractedByAi = ai,
+        approvalStatus = CurriculumApprovalStatus.DRAFT_PENDING_REVIEW, weeklyPeriods = periods.toIntOrNull()?.coerceIn(1, 12) ?: 3,
+        termStartDate = tStart.trim(), termEndDate = tEnd.trim(), units = units
+    )
     AlertDialog(
-        onDismissRequest = onDismiss, title = { Text("إضافة منهج ومعالجة الكتاب محلياً", fontWeight = FontWeight.Bold, fontSize = 15.5.sp) },
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("إضافة منهج وخطة دراسية", fontWeight = FontWeight.Bold, fontSize = 15.5.sp) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (sessions.isNotEmpty()) {
-                    Surface(color = Color(0xFF0284C7).copy(0.10f), shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, Color(0xFF0284C7).copy(0.3f))) {
-                        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("جلسات قراءة محفوظة محلياً (استكمال القراءة):", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0369A1))
-                            sessions.take(2).forEach { s ->
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("${s.fileName} (${s.processedPages}/${s.totalPages} ص)", fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                    TextButton(onClick = { showProgress = true; LocalCurriculumProcessingEngine.startOrResumePdfProcessing(ctx, null, s.fingerprint, subject.ifBlank { s.bookTitle }, grade, lightMode) }) { Text("استكمال", fontSize = 11.sp) }
-                                    IconButton(onClick = { LocalCurriculumProcessingEngine.clearTemporaryFiles(ctx, s.fingerprint); sessions = LocalCurriculumProcessingEngine.listResumableSessions(ctx) }, modifier = Modifier.size(26.dp)) { Icon(Icons.Filled.Delete, null, tint = Color(0xFFDC2626), modifier = Modifier.size(15.dp)) }
-                                }
-                            }
-                        }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("الفهرس بـ AI", "المكتبة الرسمية", "لصق نصي").forEachIndexed { i, lbl ->
+                        val on = mode == i
+                        Button(onClick = { mode = i; err = "" }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = if (on) Color(0xFF059669) else Color(0xFFE2E8F0), contentColor = if (on) Color.White else Color(0xFF334155))
+                        ) { Text(lbl, fontSize = 10.5.sp, maxLines = 1) }
                     }
                 }
-                OutlinedTextField(subject, { subject = it }, label = { Text("اسم المادة الدراسية") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(grade, { grade = it }, label = { Text("الصف") }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(section, { section = it }, label = { Text("الشعبة") }, singleLine = true, modifier = Modifier.weight(0.7f))
+                if (mode == 1) {
+                    OfficialLibraryPickerList(libLoading, libItems) { p -> onDraftCreated(draft(p.units, "المكتبة الرسمية", false, p.subjectName, p.gradeClass)) }
+                } else {
+                    OutlinedTextField(subject, { subject = it }, label = { Text("اسم المادة الدراسية") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(grade, { grade = it }, label = { Text("الصف") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(section, { section = it }, label = { Text("الشعبة") }, singleLine = true, modifier = Modifier.weight(0.7f))
+                    }
+                    if (teachers.isNotEmpty()) Box(Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = { teacherMenu = true }, modifier = Modifier.fillMaxWidth()) { Text("المعلم: ${teacher?.fullName ?: "اختر معلماً"}", maxLines = 1) }
+                        DropdownMenu(teacherMenu, { teacherMenu = false }) { teachers.forEach { t -> DropdownMenuItem(text = { Text(t.fullName) }, onClick = { teacher = t; teacherMenu = false }) } }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(periods, { periods = it.filter(Char::isDigit) }, label = { Text("حصص/أسبوع") }, singleLine = true, modifier = Modifier.weight(0.8f))
+                        OutlinedTextField(edition, { edition = it }, label = { Text("الطبعة") }, singleLine = true, modifier = Modifier.weight(1.2f))
+                    }
+                    if (mode == 0) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(onClick = { pdfPicker.launch(arrayOf("application/pdf")) }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(6.dp)) { Text("من كتاب PDF", fontSize = 11.sp) }
+                            OutlinedButton(onClick = { imgPicker.launch(arrayOf("image/*")) }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(6.dp)) { Text("صور الفهرس", fontSize = 11.sp) }
+                        }
+                        if (thumbs.isNotEmpty()) PdfTocThumbStrip(thumbs, pickedPages) { pg -> pickedPages = if (pg in pickedPages) pickedPages - pg else if (pickedPages.size < 5) pickedPages + pg else pickedPages }
+                        if (imgUris.isNotEmpty()) Text("تم اختيار ${imgUris.size} صورة للفهرس — اضغط «استخراج الفهرس».", fontSize = 11.5.sp, color = Color(0xFF047857), fontWeight = FontWeight.Bold)
+                    } else {
+                        OutlinedTextField(outline, { outline = it }, label = { Text("الصق فهرس الكتاب (الوحدات والدروس)") }, minLines = 4, maxLines = 6, modifier = Modifier.fillMaxWidth())
+                    }
                 }
-                if (teachers.isNotEmpty()) Box(Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = { teacherMenu = true }, modifier = Modifier.fillMaxWidth()) { Text("المعلم: ${teacher?.fullName ?: "اختر معلماً"}", maxLines = 1) }
-                    DropdownMenu(teacherMenu, { teacherMenu = false }) { teachers.forEach { t -> DropdownMenuItem(text = { Text(t.fullName) }, onClick = { teacher = t; teacherMenu = false }) } }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(periods, { periods = it.filter(Char::isDigit) }, label = { Text("حصص/أسبوع") }, singleLine = true, modifier = Modifier.weight(0.75f))
-                    OutlinedTextField(edition, { edition = it }, label = { Text("الطبعة") }, singleLine = true, modifier = Modifier.weight(1.25f))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(tStart, { tStart = it }, label = { Text("بداية العام") }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(tEnd, { tEnd = it }, label = { Text("نهاية العام") }, singleLine = true, modifier = Modifier.weight(1f))
-                }
-                OutlinedButton(onClick = { picker.launch(arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain")) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                    Icon(Icons.Filled.UploadFile, null); Spacer(Modifier.width(6.dp))
-                    Text(if (fName.isBlank()) "اختيار كتاب PDF محلياً (دون رفع للخادم)" else "الملف: $fName", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("وضع المعالجة الخفيف (للأجهزة محدودة الذاكرة)", fontSize = 11.5.sp, modifier = Modifier.weight(1f))
-                    Switch(checked = lightMode, onCheckedChange = { lightMode = it })
-                }
-                OutlinedTextField(outline, { outline = it }, label = { Text("أو الصق فهرس الكتاب يدوياً (اختياري)") }, minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth())
-                Surface(color = Color(0xFF059669).copy(0.10f), shape = RoundedCornerShape(10.dp)) {
-                    Text("تتم قراءة الكتاب صفحة بصفحة وتحليله بالـ OCR العربي محلياً داخل الجهاز بدون إنترنت وبدون API مدفوع.", fontSize = 10.5.sp, color = Color(0xFF065F46), modifier = Modifier.padding(8.dp))
-                }
+                if (busy) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("جاري قراءة الفهرس بدقة عالية...", fontSize = 11.5.sp) }
+                if (err.isNotBlank()) Text(err, fontSize = 11.5.sp, color = Color(0xFFDC2626))
             }
         },
         confirmButton = {
-            Button(enabled = subject.isNotBlank() && grade.isNotBlank(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)), onClick = {
-                val isPdf = uri != null && (fName.lowercase().endsWith(".pdf") || ctx.contentResolver.getType(uri!!).orEmpty().contains("pdf"))
-                if (isPdf) { showProgress = true; LocalCurriculumProcessingEngine.startOrResumePdfProcessing(ctx, uri, null, subject.trim(), grade.trim(), lightMode) }
-                else scope.launch {
-                    val res = if (uri != null) SmartCurriculumEngine.extractCurriculumFromUri(ctx, uri!!, subject.trim(), grade.trim(), outline)
-                    else SmartCurriculumEngine.extractCurriculumFromOutlineText(ctx, subject.trim(), grade.trim(), outline)
-                    onDraftCreated(buildDraft(res.units, res.sourceFileName, null))
+            if (mode != 1) Button(enabled = !busy && subject.isNotBlank() && grade.isNotBlank(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)), onClick = {
+                scope.launch {
+                    busy = true; err = ""
+                    if (mode == 0) {
+                        val b64 = when {
+                            pdfUri != null && pickedPages.isNotEmpty() -> CurriculumPdfThumbs.renderPagesBase64(ctx, pdfUri!!, pickedPages.sorted())
+                            imgUris.isNotEmpty() -> CurriculumPdfThumbs.encodeImageUrisBase64(ctx, imgUris)
+                            else -> emptyList()
+                        }
+                        if (b64.isEmpty()) { err = "اختر صفحة فهرس واحدة على الأقل من الـ PDF أو من صور الجهاز"; busy = false; return@launch }
+                        CurriculumGoldenEngine.extractTocWithVision(ctx, b64, subject, grade)
+                            .onSuccess { onDraftCreated(draft(it, pdfName.ifBlank { "صور الفهرس" }, true)) }
+                            .onFailure { err = it.message ?: "تعذرت قراءة الفهرس" }
+                    } else {
+                        val res = SmartCurriculumEngine.extractCurriculumFromOutlineText(ctx, subject.trim(), grade.trim(), outline)
+                        onDraftCreated(draft(res.units, "إدخال نصي", res.usedAi))
+                    }
+                    busy = false
                 }
-            }) { Icon(Icons.Filled.FindInPage, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("بدء التحليل المحلي") }
+            }) { Icon(Icons.Filled.AutoAwesome, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text(if (mode == 0) "استخراج الفهرس" else "تحليل ومراجعة") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
+        dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("إغلاق") } }
     )
 }

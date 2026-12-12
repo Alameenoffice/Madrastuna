@@ -98,8 +98,6 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 dependencies {
     implementation("com.github.pedroSG94.RootEncoder:library:2.4.6")
   implementation("com.airbnb.android:lottie-compose:6.6.2")
-  implementation("com.tom-roush:pdfbox-android:2.0.27.0")
-  implementation("cz.adaptech.tesseract4android:tesseract4android-openmp:4.9.0")
   implementation(platform(libs.androidx.compose.bom))
   // implementation(platform(libs.firebase.bom))
   // implementation(libs.accompanist.permissions)
