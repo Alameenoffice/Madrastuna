@@ -11854,7 +11854,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
     // SECTION 17: MASTER ADMIN CONSOLE GATE, LIVE STATS & REMOTE MANAGEMENT
     // =========================================================================
 
-    private val _masterDeveloperSecretCode = MutableStateFlow("DEV-2026")
+    private val _masterDeveloperSecretCode = MutableStateFlow("")
     val masterDeveloperSecretCode: StateFlow<String> = _masterDeveloperSecretCode.asStateFlow()
 
     private val _cloudDiscoveryRevision = MutableStateFlow(0)
@@ -11871,8 +11871,8 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
             onResult(false, err)
             return false
         }
-        val expected = _masterDeveloperSecretCode.value.trim().ifBlank { "DEV-2026" }
-        val isMatch = clean.equals(expected, ignoreCase = true) ||
+        val expected = _masterDeveloperSecretCode.value.trim()
+        val isMatch = (expected.isNotEmpty() && clean.equals(expected, ignoreCase = true)) ||
             com.example.util.SecurityShieldHelper.verifyDeveloperCredentials(
                 schoolCodeInput = clean,
                 passwordInput = clean,
