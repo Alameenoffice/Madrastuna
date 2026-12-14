@@ -1,5 +1,7 @@
 package com.example
 
+import com.example.util.FirebaseAuthTokenHelper
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -192,6 +194,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        FirebaseAuthTokenHelper.init(applicationContext)
         enableEdgeToEdge()
         com.example.util.SystemNotificationHelper.ensureChannelCreated(this)
         extractNotificationAction(intent)?.let { action ->
