@@ -193,7 +193,7 @@ jobs:
               r'\b(?:questionPrompt|spokenText|audioText|pronunciation|speechText|'
               r'targetLetter|targetWord|letter|word|syllable|sentence|readingText|'
               r'voiceText|greeting|phrase|arabicName|spokenName|correctAnswer|'
-              r'storyText|narration|caption|fullText|title|valueTitle|duaText|simpleMeaning|educationalWisdom|instructionSpoken)\s*=\s*"((?:[^"\\]|\\.)*)"'
+              r'storyText|narration|caption|fullText|valueTitle|duaText|simpleMeaning|educationalWisdom|instructionSpoken)\s*=\s*"((?:[^"\\]|\\.)*)"'
           )
           spoken_list_re = re.compile(
               r'\b(?:words|syllables|letters|sentences|lines|lessonLines|phrases|'
@@ -338,6 +338,9 @@ jobs:
                   # ب) حقول وقوائم النطق الصريحة
                   for m in spoken_field_re.finditer(content):
                       add_spoken(m.group(1), ordered_texts, seen_texts)
+                  if "duaText" in content and any(part.lower() == "quranoasis" for part in kt_file.parts):
+                      for m in re.finditer(r'\btitle\s*=\s*"([^"]+)"', content):
+                          add_spoken(m.group(1), ordered_texts, seen_texts)
                   for m in spoken_list_re.finditer(content):
                       for sm in string_literal_re.finditer(m.group(1)):
                           add_spoken(sm.group(1), ordered_texts, seen_texts)
