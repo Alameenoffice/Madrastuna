@@ -82,8 +82,10 @@ fun EnglishOasisHomeScreen(
     studentName: String,
     isDarkMode: Boolean,
     soundEnabled: Boolean,
+    arabicExplainEnabled: Boolean = true,
     isSpeaking: Boolean,
     onToggleSound: () -> Unit,
+    onToggleArabicExplain: () -> Unit = {},
     onSpeakGreeting: () -> Unit,
     onOpenLettersLab: () -> Unit,
     onOpenGamesArena: () -> Unit,
@@ -140,7 +142,9 @@ fun EnglishOasisHomeScreen(
                         unifiedTotalStars = unifiedStars.totalPlatformStars,
                         soundEnabled = soundEnabled,
                         onBack = onBack,
-                        onToggleSound = onToggleSound
+                        onToggleSound = onToggleSound,
+                        arabicExplainEnabled = arabicExplainEnabled,
+                        onToggleArabicExplain = onToggleArabicExplain
                     )
 
                     // 2) المحتوى الرئيسي بعرض متكيف ومريح للعين
@@ -266,8 +270,10 @@ private fun EnglishMagicSpaceHeader(
     progress: EnglishOasisProgressState,
     unifiedTotalStars: Int,
     soundEnabled: Boolean,
+    arabicExplainEnabled: Boolean = true,
     onBack: () -> Unit,
-    onToggleSound: () -> Unit
+    onToggleSound: () -> Unit,
+    onToggleArabicExplain: () -> Unit = {}
 ) {
     val infinite = rememberInfiniteTransition(label = "english_header_cubes")
     val cubeFloatA by infinite.animateFloat(
@@ -470,10 +476,10 @@ private fun EnglishMagicSpaceHeader(
                     )
                 }
 
-                EnglishSoundToggle3DButton(
-                    soundEnabled = soundEnabled,
-                    onClick = onToggleSound
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Surface(onClick = onToggleArabicExplain, shape = RoundedCornerShape(14.dp), color = if (arabicExplainEnabled) Color(0xFF10B981) else Color(0x661E293B), border = BorderStroke(1.dp, Color.White.copy(alpha = 0.5f))) { Text(if (arabicExplainEnabled) "عربي ✓" else "EN فقط", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)) }
+                    EnglishSoundToggle3DButton(soundEnabled = soundEnabled, onClick = onToggleSound)
+                }
             }
 
             // بطاقة «وسام المستكشف» الزجاجية داخل الترويسة

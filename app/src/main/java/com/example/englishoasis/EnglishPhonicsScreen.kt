@@ -137,7 +137,7 @@ fun EnglishPhonicsScreen(
                 onSelectLetter = { letter ->
                     val idx = EnglishPhonicsCatalog.allLetters.indexOfFirst { it.id == letter.id }
                     if (idx >= 0) {
-                        speechPlayer.speakNormal(letter.phonicsSpeechText, "letter_${letter.id.lowercase()}")
+                        speechPlayer.speakNormal(letter.phonicsSpeechText, "letter_${letter.id.lowercase()}", letter.arabicSoundHint, "letter_ar_${letter.id.lowercase()}")
                         activeLetterIndex = idx
                     }
                 },
@@ -722,13 +722,13 @@ private fun LetterStudioScreen(
                             palette = palette,
                             isSpeaking = isSpeaking,
                             onSpeakLetterPhonics = {
-                                speechPlayer.speakNormal(letter.phonicsSpeechText, "letter_${letter.id.lowercase()}")
+                                speechPlayer.speakNormal(letter.phonicsSpeechText, "letter_${letter.id.lowercase()}", letter.arabicSoundHint, "letter_ar_${letter.id.lowercase()}")
                             },
                             onSpeakWordNormal = {
-                                speechPlayer.speakNormal("${letter.word}. ${letter.sentence}", "word_${letter.id.lowercase()}")
+                                speechPlayer.speakNormal("${letter.word}. ${letter.sentence}", "word_${letter.id.lowercase()}", "${letter.arabicWord}. ${letter.arabicSentence}", "word_ar_${letter.id.lowercase()}")
                             },
                             onSpeakWordSlow = {
-                                speechPlayer.speakSlow("${letter.word}. ${letter.sentence}", "word_${letter.id.lowercase()}")
+                                speechPlayer.speakSlow("${letter.word}. ${letter.sentence}", "word_${letter.id.lowercase()}", "${letter.arabicWord}. ${letter.arabicSentence}", "word_ar_${letter.id.lowercase()}")
                             },
                             onStartWriting = {
                                 activeTab = LetterStudioTab.PRACTICE_WRITING
@@ -762,7 +762,7 @@ private fun LetterStudioScreen(
                                 tracingResetCounter += 1
                             },
                             onSpeakLetter = {
-                                speechPlayer.speakNormal(letter.phonicsSpeechText, "letter_${letter.id.lowercase()}")
+                                speechPlayer.speakNormal(letter.phonicsSpeechText, "letter_${letter.id.lowercase()}", letter.arabicSoundHint, "letter_ar_${letter.id.lowercase()}")
                             },
                             onTracingCompleted = {
                                 val earned = onLetterTraced(letter, isUppercaseMode)

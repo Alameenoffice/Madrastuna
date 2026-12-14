@@ -294,17 +294,17 @@ fun EnglishVocabWorldsScreen(
                                 onToggleFlip = {
                                     flippedCardMap[word.id] = !isFlipped
                                     if (!isFlipped) {
-                                        speechPlayer.speakNormal(word.englishWord, "vocab_${word.id}")
+                                        speechPlayer.speakNormal(word.englishWord, "vocab_${word.id}", word.arabicWord, "vocab_ar_${word.id}")
                                     }
                                 },
                                 onSpeakWordNormal = {
-                                    speechPlayer.speakNormal(word.englishWord, "vocab_${word.id}")
+                                    speechPlayer.speakNormal(word.englishWord, "vocab_${word.id}", word.arabicWord, "vocab_ar_${word.id}")
                                 },
                                 onSpeakWordSlow = {
-                                    speechPlayer.speakSlow(word.englishWord, "vocab_${word.id}")
+                                    speechPlayer.speakSlow(word.englishWord, "vocab_${word.id}", word.arabicWord, "vocab_ar_${word.id}")
                                 },
                                 onSpeakSentence = {
-                                    speechPlayer.speakNormal(word.exampleSentence, "vocab_sent_${word.id}")
+                                    speechPlayer.speakNormal(word.exampleSentence, "vocab_sent_${word.id}", word.arabicSentence, "vocab_sent_ar_${word.id}")
                                 },
                                 onMarkMastered = {
                                     val earned = EnglishOasisProgressStore.awardUniqueProgress(

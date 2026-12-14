@@ -42,6 +42,7 @@ fun EnglishOasisNavHost(
     val context = LocalContext.current
     val speechPlayer = remember(context) { EnglishSpeechPlayer(context) }
     var soundEnabled by remember { mutableStateOf(speechPlayer.isSoundEnabled) }
+    var arabicExplainEnabled by remember { mutableStateOf(speechPlayer.isArabicExplainEnabled) }
     val isSpeaking by speechPlayer.isSpeaking.collectAsState()
     var currentRoute by remember { mutableStateOf<EnglishOasisRoute>(EnglishOasisRoute.Home) }
 
@@ -72,6 +73,8 @@ fun EnglishOasisNavHost(
                 studentName = studentName,
                 isDarkMode = isDarkMode,
                 soundEnabled = soundEnabled,
+                arabicExplainEnabled = arabicExplainEnabled,
+                onToggleArabicExplain = { arabicExplainEnabled = !arabicExplainEnabled; speechPlayer.setArabicExplainEnabled(arabicExplainEnabled) },
                 isSpeaking = isSpeaking,
                 onToggleSound = {
                     soundEnabled = !soundEnabled

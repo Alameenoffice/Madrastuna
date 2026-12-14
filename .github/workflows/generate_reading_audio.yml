@@ -193,7 +193,7 @@ jobs:
               r'\b(?:questionPrompt|spokenText|audioText|pronunciation|speechText|'
               r'targetLetter|targetWord|letter|word|syllable|sentence|readingText|'
               r'voiceText|greeting|phrase|arabicName|spokenName|correctAnswer|'
-              r'storyText|narration|caption|fullText|duaText|simpleMeaning|educationalWisdom|instructionSpoken)\s*=\s*"((?:[^"\\]|\\.)*)"'
+              r'storyText|narration|caption|fullText|title|valueTitle|duaText|simpleMeaning|educationalWisdom|instructionSpoken)\s*=\s*"((?:[^"\\]|\\.)*)"'
           )
           spoken_list_re = re.compile(
               r'\b(?:words|syllables|letters|sentences|lines|lessonLines|phrases|'
@@ -560,6 +560,16 @@ jobs:
           remaining = sum(1 for t in ordered_texts if done_map.get(md5_filename(t)) not in (CURRENT_SIG, "custom"))
           print(f"Done! Created: {stats['created']}, Custom: {stats['custom']}, Skipped: {stats['skipped']}, Failed: {stats['failed']}, Remaining: {remaining}")
           EOF
+
+      - name: Generate English Oasis audio pack (EN + AR)
+        env:
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TTS_MODEL: ${{ github.event.inputs.model || 'gemini-2.5-flash-preview-tts' }}
+          TTS_VOICE_AR: ${{ github.event.inputs.voice || 'Kore' }}
+          DELAY_SECONDS: ${{ github.event.inputs.delay_seconds || '4.5' }}
+          MAX_FILES: ${{ github.event.inputs.max_files_per_run || '0' }}
+        run: python3 -u scripts/generate_english_audio.py
 
       - name: Commit and push generated audio files
         run: |

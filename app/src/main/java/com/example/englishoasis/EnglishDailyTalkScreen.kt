@@ -353,10 +353,10 @@ fun EnglishDailyTalkScreen(
                                 isSpeaking = isSpeaking,
                                 pipoCheering = pipoCheering,
                                 onSpeakNormal = { phrase ->
-                                    speechPlayer.speakNormal(phrase.english, "daily_${phrase.id}")
+                                    speechPlayer.speakNormal(phrase.english, "daily_${phrase.id}", phrase.arabic, "daily_ar_${phrase.id}")
                                 },
                                 onSpeakSlow = { phrase ->
-                                    speechPlayer.speakSlow(phrase.english, "daily_${phrase.id}")
+                                    speechPlayer.speakSlow(phrase.english, "daily_${phrase.id}", phrase.arabic, "daily_ar_${phrase.id}")
                                 },
                                 onMarkRepeated = { phrase ->
                                     EnglishOasisProgressStore.awardUniqueProgress(
@@ -680,7 +680,7 @@ private fun ChatWithPipoInteractiveTab(
             roundSolved = false
             feedbackArabic = null
             wrongChoiceEnglish = null
-            speechPlayer.speakNormal(currentRound.pipoPromptEnglish, "dialogue_${currentRound.id}")
+            speechPlayer.speakNormal(currentRound.pipoPromptEnglish, "dialogue_${currentRound.id}", currentRound.pipoPromptArabic, "dialogue_ar_${currentRound.id}")
         }
     }
 
@@ -887,7 +887,7 @@ private fun ChatWithPipoInteractiveTab(
                     ) {
                         Surface(
                             onClick = {
-                                speechPlayer.speakNormal(currentRound.pipoPromptEnglish, "dialogue_${currentRound.id}")
+                                speechPlayer.speakNormal(currentRound.pipoPromptEnglish, "dialogue_${currentRound.id}", currentRound.pipoPromptArabic, "dialogue_ar_${currentRound.id}")
                             },
                             shape = RoundedCornerShape(50),
                             color = Color(0xFF20C5B7),
@@ -990,7 +990,7 @@ private fun ChatWithPipoInteractiveTab(
                                 roundSolved = true
                                 feedbackArabic = "أحسنت! ردّك صحيح ومهذّب!"
                                 coroutineScope.launch {
-                                    speechPlayer.speakNormal(choice.english, "dialogue_choice_${currentRound.id}_$idx")
+                                    speechPlayer.speakNormal(choice.english, "dialogue_choice_${currentRound.id}_$idx", choice.arabic, "dialogue_choice_ar_${currentRound.id}_$idx")
                                     delay(1300)
                                     speechPlayer.speakNormal(currentRound.pipoPraiseEnglish, "dialogue_praise_${currentRound.id}")
                                 }
