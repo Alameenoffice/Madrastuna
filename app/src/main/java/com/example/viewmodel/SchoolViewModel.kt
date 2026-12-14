@@ -4096,7 +4096,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
             val userMatches = s.studentUsername.equals(cleanUser, ignoreCase = true) ||
                 s.studentUsername.equals(prefixedCandidate, ignoreCase = true) ||
                 s.id.equals(cleanUser, ignoreCase = true)
-            val passMatches = s.studentPassword.isBlank() ||
+            val passMatches = s.studentPassword.isNotBlank() &&
                 com.example.util.SecurityShieldHelper.verifyPassword(cleanPass, s.studentPassword)
             userMatches && passMatches
         }
@@ -4312,7 +4312,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
                 val userMatches = s.studentUsername.equals(cleanUser, ignoreCase = true) ||
                     s.studentUsername.equals(prefixedCandidate, ignoreCase = true) ||
                     s.id.equals(cleanUser, ignoreCase = true)
-                val passMatches = s.studentPassword.isBlank() ||
+                val passMatches = s.studentPassword.isNotBlank() &&
                     com.example.util.SecurityShieldHelper.verifyPassword(cleanPass, s.studentPassword)
                 userMatches && passMatches
             }
@@ -11873,7 +11873,6 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         }
         val expected = _masterDeveloperSecretCode.value.trim().ifBlank { "DEV-2026" }
         val isMatch = clean.equals(expected, ignoreCase = true) ||
-            clean.equals("DEV-2026", ignoreCase = true) ||
             com.example.util.SecurityShieldHelper.verifyDeveloperCredentials(
                 schoolCodeInput = clean,
                 passwordInput = clean,

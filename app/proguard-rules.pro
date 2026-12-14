@@ -19,3 +19,22 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# SECURITY_R8_RULES
+-repackageclasses 'o'
+-allowaccessmodification
+-keepattributes *Annotation*,JavascriptInterface,Signature,InnerClasses,EnclosingMethod
+-keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }
+-keep class com.pedro.** { *; }
+-dontwarn com.pedro.**
+-keep class com.airbnb.lottie.** { *; }
+-dontwarn com.airbnb.lottie.**
+-keep class com.example.model.** { *; }
+-keep class * extends android.appwidget.AppWidgetProvider { *; }
+-keep class * extends android.app.Service { *; }
+-keep class * extends android.content.BroadcastReceiver { *; }
+-assumenosideeffects class android.util.Log {
+    public static *** v(...);
+    public static *** d(...);
+    public static *** i(...);
+}

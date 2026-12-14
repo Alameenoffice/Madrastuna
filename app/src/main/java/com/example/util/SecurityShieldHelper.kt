@@ -69,11 +69,8 @@ object SecurityShieldHelper {
         val inputPassHash = sha256(normalizedPass)
 
         if (cloudUsernameHash.isNotBlank() && cloudPasswordHash.isNotBlank()) {
-            if (constantTimeEquals(inputCodeHash, cloudUsernameHash.lowercase()) &&
+            return constantTimeEquals(inputCodeHash, cloudUsernameHash.lowercase()) &&
                 constantTimeEquals(inputPassHash, cloudPasswordHash.lowercase())
-            ) {
-                return true
-            }
         }
 
         return constantTimeEquals(inputCodeHash, DEFAULT_DEVELOPER_CODE_HASH) &&
