@@ -476,12 +476,12 @@ object ClassroomLiveStore {
     private fun sanitizeKey(raw: String): String = raw.trim().replace(Regex("[.#$\\[\\]/]"), "_")
 
     private fun httpGet(url: String): String? = runCatching {
-        val c = (URL(url).openConnection() as HttpURLConnection).apply { connectTimeout = 8000; readTimeout = 8000 }
+        val c = (URL(url).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply { connectTimeout = 8000; readTimeout = 8000 }
         try { if (c.responseCode in 200..299) c.inputStream.bufferedReader().use { it.readText() } else null } finally { c.disconnect() }
     }.getOrNull()
 
     private fun httpWrite(url: String, method: String, body: String): Boolean = runCatching {
-        val c = (URL(url).openConnection() as HttpURLConnection).apply {
+        val c = (URL(url).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
             requestMethod = if (method == "PATCH") "POST" else method
             if (method == "PATCH") setRequestProperty("X-HTTP-Method-Override", "PATCH")
             setRequestProperty("Content-Type", "application/json; charset=UTF-8")
@@ -491,7 +491,7 @@ object ClassroomLiveStore {
     }.getOrDefault(false)
 
     private fun httpDelete(url: String): Boolean = runCatching {
-        val c = (URL(url).openConnection() as HttpURLConnection).apply { requestMethod = "DELETE"; connectTimeout = 8000; readTimeout = 8000 }
+        val c = (URL(url).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply { requestMethod = "DELETE"; connectTimeout = 8000; readTimeout = 8000 }
         try { c.responseCode in 200..299 } finally { c.disconnect() }
     }.getOrDefault(false)
 }

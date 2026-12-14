@@ -1580,7 +1580,7 @@ object ZummarRepository {
 
         scope.launch(Dispatchers.IO) {
             try {
-                val conn = (URL(FIREBASE_URL).openConnection() as HttpURLConnection).apply {
+                val conn = (URL(FIREBASE_URL).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                     requestMethod = "PUT"
                     connectTimeout = 7000
                     readTimeout = 7000
@@ -1776,7 +1776,7 @@ object ZummarRepository {
 
     suspend fun fetchRemoteStateIfAvailable(context: Context): LoadedState? = withContext(Dispatchers.IO) {
         try {
-            val conn = (URL(FIREBASE_URL).openConnection() as HttpURLConnection).apply {
+            val conn = (URL(FIREBASE_URL).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                 requestMethod = "GET"
                 connectTimeout = 6000
                 readTimeout = 6000

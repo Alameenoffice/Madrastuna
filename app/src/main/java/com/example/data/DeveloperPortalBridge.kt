@@ -312,7 +312,7 @@ object DeveloperPortalBridge {
         httpGetRaw(urlStr)?.takeIf { it.isNotEmpty() && it != "null" }
 
     private fun httpGetRaw(urlStr: String): String? = runCatching {
-        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+        val conn = (URL(urlStr).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
             requestMethod = "GET"
             useCaches = false
             setRequestProperty("Cache-Control", "no-cache")

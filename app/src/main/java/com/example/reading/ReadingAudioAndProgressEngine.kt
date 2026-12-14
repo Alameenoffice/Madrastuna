@@ -647,7 +647,7 @@ class ReadingAudioAndProgressEngine(
         engineScope.launch(Dispatchers.IO) {
             try {
                 val endpoint = "$baseUrl/$fileName"
-                val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                val conn = (URL(endpoint).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                     requestMethod = "GET"
                     connectTimeout = 5000
                     readTimeout = 7000
@@ -907,7 +907,7 @@ class ReadingAudioAndProgressEngine(
         engineScope.launch(Dispatchers.IO) {
             val endpoint = buildSyncUrl(schoolCode, studentId) ?: return@launch
             runCatching {
-                val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                val conn = (URL(endpoint).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                     requestMethod = "GET"
                     connectTimeout = 5000
                     readTimeout = 5000
@@ -1156,7 +1156,7 @@ class ReadingAudioAndProgressEngine(
                     quranStars = quranStars,
                     englishStars = englishStars
                 )
-                val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                val conn = (URL(endpoint).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                     requestMethod = "PUT"
                     connectTimeout = 5500
                     readTimeout = 5500
@@ -1296,7 +1296,7 @@ class ReadingAudioAndProgressEngine(
                 // جلب سجل نجوم الرياضيات المعزول للمدرسة لدمجه بأمان (مع قيمة افتراضية 0 للطلبة القدامى)
                 val mathRoot: JSONObject? = buildSchoolMathLeaderboardUrl(schoolCode)?.let { mathEndpoint ->
                     runCatching {
-                        val mConn = (URL(mathEndpoint).openConnection() as HttpURLConnection).apply {
+                        val mConn = (URL(mathEndpoint).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                             requestMethod = "GET"
                             connectTimeout = 5000
                             readTimeout = 5000
@@ -1332,7 +1332,7 @@ class ReadingAudioAndProgressEngine(
                 // جلب سجل نجوم واحة القرآن الكريم والآداب للمدرسة لدمجه بأمان في دوري أبطال الصف
                 val quranRoot: JSONObject? = buildSchoolQuranLeaderboardUrl(schoolCode)?.let { quranEndpoint ->
                     runCatching {
-                        val qConn = (URL(quranEndpoint).openConnection() as HttpURLConnection).apply {
+                        val qConn = (URL(quranEndpoint).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                             requestMethod = "GET"
                             connectTimeout = 5000
                             readTimeout = 5000
@@ -1368,7 +1368,7 @@ class ReadingAudioAndProgressEngine(
                 // جلب سجل نجوم واحة الإنكليزية الذكية للمدرسة لدمجه في دوري أبطال الصف
                 val englishRoot: JSONObject? = buildSchoolEnglishLeaderboardUrl(schoolCode)?.let { englishEndpoint ->
                     runCatching {
-                        val eConn = (URL(englishEndpoint).openConnection() as HttpURLConnection).apply {
+                        val eConn = (URL(englishEndpoint).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                             requestMethod = "GET"
                             connectTimeout = 5000
                             readTimeout = 5000
@@ -1401,7 +1401,7 @@ class ReadingAudioAndProgressEngine(
                     }
                 }
 
-                val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                val conn = (URL(endpoint).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                     requestMethod = "GET"
                     connectTimeout = 6000
                     readTimeout = 6000

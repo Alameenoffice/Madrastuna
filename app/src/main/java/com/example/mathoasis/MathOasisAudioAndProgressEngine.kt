@@ -810,7 +810,7 @@ class MathOasisAudioAndProgressEngine(
             val mathUrl = buildMathSyncUrl(schoolCode, studentId)
             val fromMathNode = mathUrl?.let { endpoint ->
                 runCatching {
-                    val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    val conn = (URL(endpoint).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                         requestMethod = "GET"
                         connectTimeout = 5000
                         readTimeout = 5000
@@ -830,7 +830,7 @@ class MathOasisAudioAndProgressEngine(
             // احتياط: التحقق من حقل mathStars في سجل reading_progress إذا وُجد
             val fallbackUrl = buildReadingStudentMathStarsFieldUrl(schoolCode, studentId) ?: return null
             return runCatching {
-                val conn = (URL(fallbackUrl).openConnection() as HttpURLConnection).apply {
+                val conn = (URL(fallbackUrl).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                     requestMethod = "GET"
                     connectTimeout = 4500
                     readTimeout = 4500
@@ -862,7 +862,7 @@ class MathOasisAudioAndProgressEngine(
                         studentName = studentName,
                         studentGrade = studentGrade
                     )
-                    val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    val conn = (URL(endpoint).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                         requestMethod = "PUT"
                         connectTimeout = 5500
                         readTimeout = 5500
@@ -885,7 +885,7 @@ class MathOasisAudioAndProgressEngine(
             val readingStudentUrl = buildReadingStudentUrl(schoolCode, studentId) ?: return
             runCatching {
                 var existingRecordExists = false
-                val checkConn = (URL(readingStudentUrl).openConnection() as HttpURLConnection).apply {
+                val checkConn = (URL(readingStudentUrl).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                     requestMethod = "GET"
                     connectTimeout = 4500
                     readTimeout = 4500
@@ -901,7 +901,7 @@ class MathOasisAudioAndProgressEngine(
 
                 if (existingRecordExists) {
                     val fieldUrl = buildReadingStudentMathStarsFieldUrl(schoolCode, studentId) ?: return@runCatching
-                    val putConn = (URL(fieldUrl).openConnection() as HttpURLConnection).apply {
+                    val putConn = (URL(fieldUrl).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                         requestMethod = "PUT"
                         connectTimeout = 5000
                         readTimeout = 5000
@@ -934,7 +934,7 @@ class MathOasisAudioAndProgressEngine(
                         put("updatedAt", state.updatedAt)
                         put("lastUpdated", state.updatedAt)
                     }
-                    val putConn = (URL(readingStudentUrl).openConnection() as HttpURLConnection).apply {
+                    val putConn = (URL(readingStudentUrl).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                         requestMethod = "PUT"
                         connectTimeout = 5500
                         readTimeout = 5500

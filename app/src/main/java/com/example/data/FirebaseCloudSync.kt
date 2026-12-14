@@ -77,7 +77,7 @@ object FirebaseCloudSync {
         var conn: HttpURLConnection? = null
         try {
             val url = URL("https://www.gstatic.com/generate_204")
-            conn = (url.openConnection() as HttpURLConnection).apply {
+            conn = (url.let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                 requestMethod = "GET"
                 connectTimeout = timeoutMs
                 readTimeout = timeoutMs
@@ -92,7 +92,7 @@ object FirebaseCloudSync {
             var fbConn: HttpURLConnection? = null
             try {
                 val fbUrl = URL("${FirebaseConfigConstants.DATABASE_URL}/.json?shallow=true")
-                fbConn = (fbUrl.openConnection() as HttpURLConnection).apply {
+                fbConn = (fbUrl.let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                     requestMethod = "GET"
                     connectTimeout = timeoutMs
                     readTimeout = timeoutMs
@@ -517,7 +517,7 @@ object FirebaseCloudSync {
             var conn: HttpURLConnection? = null
             try {
                 val streamUrl = URL("${FirebaseConfigConstants.DATABASE_URL}/schools/$cleanSchoolId.json")
-                conn = (streamUrl.openConnection() as HttpURLConnection).apply {
+                conn = (streamUrl.let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                     requestMethod = "GET"
                     connectTimeout = 8000
                     readTimeout = 45000
@@ -1116,7 +1116,7 @@ object FirebaseCloudSync {
         var conn: HttpURLConnection? = null
         return try {
             val url = URL(urlStr)
-            conn = (url.openConnection() as HttpURLConnection).apply {
+            conn = (url.let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                 requestMethod = "DELETE"
                 connectTimeout = 6000
                 readTimeout = 6000
@@ -1137,7 +1137,7 @@ object FirebaseCloudSync {
         var conn: HttpURLConnection? = null
         return try {
             val url = URL(urlStr)
-            conn = (url.openConnection() as HttpURLConnection).apply {
+            conn = (url.let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                 if (method == "PATCH") {
                     requestMethod = "POST"
                     setRequestProperty("X-HTTP-Method-Override", "PATCH")
@@ -1605,7 +1605,7 @@ object FirebaseCloudSync {
         var conn: HttpURLConnection? = null
         return try {
             val url = URL(urlStr)
-            conn = (url.openConnection() as HttpURLConnection).apply {
+            conn = (url.let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                 requestMethod = "GET"
                 connectTimeout = 6000
                 readTimeout = 6000

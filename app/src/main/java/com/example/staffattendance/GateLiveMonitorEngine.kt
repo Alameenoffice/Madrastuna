@@ -61,7 +61,7 @@ object GateLiveMonitorEngine {
         raw.trim().replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "default_school" }
 
     private fun httpGet(urlStr: String): String? = runCatching {
-        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+        val conn = (URL(urlStr).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
             requestMethod = "GET"
             connectTimeout = 6500
             readTimeout = 6500

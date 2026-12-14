@@ -767,7 +767,7 @@ object StaffAttendanceCloudStore {
     private fun httpGetJson(urlString: String): String? {
         var conn: HttpURLConnection? = null
         return try {
-            conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
+            conn = (URL(urlString).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                 requestMethod = "GET"
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
@@ -788,7 +788,7 @@ object StaffAttendanceCloudStore {
     private fun httpPutJson(urlString: String, jsonBody: String): Boolean {
         var conn: HttpURLConnection? = null
         return try {
-            conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
+            conn = (URL(urlString).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                 requestMethod = "PUT"
                 doOutput = true
                 connectTimeout = CONNECT_TIMEOUT_MS

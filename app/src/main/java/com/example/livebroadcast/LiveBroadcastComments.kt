@@ -82,7 +82,7 @@ object LiveBroadcastCommentStore {
             val base = FirebaseConfigConstants.DATABASE_URL.trimEnd('/')
             val url = "$base/$NODE/${clean(schoolId)}/${clean(streamKey)}.json"
             val body = runCatching {
-                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                val conn = (URL(url).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                     requestMethod = "GET"
                     connectTimeout = 7000
                     readTimeout = 7000
@@ -156,7 +156,7 @@ object LiveBroadcastCommentStore {
         val base = FirebaseConfigConstants.DATABASE_URL.trimEnd('/')
         val url = "$base/$NODE/${clean(schoolId)}/${clean(streamKey)}/$cid.json"
         val ok = runCatching {
-            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            val conn = (URL(url).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                 requestMethod = "PUT"
                 connectTimeout = 8000
                 readTimeout = 8000

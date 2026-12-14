@@ -1227,7 +1227,7 @@ object LiveAudioBroadcastCloudStore {
         while (currentCoroutineContext().isActive && observedSchoolId == cleanSchoolId) {
             var conn: HttpURLConnection? = null
             try {
-                conn = (URL(sseUrl).openConnection() as HttpURLConnection).apply {
+                conn = (URL(sseUrl).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                     requestMethod = "GET"
                     connectTimeout = 5_000
                     readTimeout = 45_000
@@ -1638,7 +1638,7 @@ object LiveAudioBroadcastCloudStore {
     private fun executeHttpGet(urlStr: String): String? {
         var conn: HttpURLConnection? = null
         return try {
-            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            conn = (URL(urlStr).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                 requestMethod = "GET"
                 connectTimeout = 5_000
                 readTimeout = 5_000
@@ -1660,7 +1660,7 @@ object LiveAudioBroadcastCloudStore {
     private fun executeHttpWrite(urlStr: String, method: String, body: String): Boolean {
         var conn: HttpURLConnection? = null
         return try {
-            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            conn = (URL(urlStr).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                 requestMethod = method
                 connectTimeout = 5_000
                 readTimeout = 5_000
@@ -1680,7 +1680,7 @@ object LiveAudioBroadcastCloudStore {
     private fun executeHttpDelete(urlStr: String): Boolean {
         var conn: HttpURLConnection? = null
         return try {
-            conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            conn = (URL(urlStr).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                 requestMethod = "DELETE"
                 connectTimeout = 5_000
                 readTimeout = 5_000

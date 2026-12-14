@@ -403,7 +403,7 @@ object QuranOasisProgressStore {
     ): QuranOasisProgressState? {
         val endpoint = buildQuranSyncUrl(schoolCode, studentId) ?: return null
         return runCatching {
-            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            val conn = (URL(endpoint).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                 requestMethod = "GET"
                 connectTimeout = 5000
                 readTimeout = 5000
@@ -439,7 +439,7 @@ object QuranOasisProgressStore {
                     studentName = studentName,
                     studentGrade = studentGrade
                 )
-                val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                val conn = (URL(endpoint).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                     requestMethod = "PUT"
                     connectTimeout = 5500
                     readTimeout = 5500
@@ -462,7 +462,7 @@ object QuranOasisProgressStore {
         val readingStudentUrl = buildReadingStudentUrl(schoolCode, studentId) ?: return
         runCatching {
             var existingObj: JSONObject? = null
-            val checkConn = (URL(readingStudentUrl).openConnection() as HttpURLConnection).apply {
+            val checkConn = (URL(readingStudentUrl).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                 requestMethod = "GET"
                 connectTimeout = 4500
                 readTimeout = 4500
@@ -504,7 +504,7 @@ object QuranOasisProgressStore {
             targetObj.put("updatedAt", state.updatedAt)
             targetObj.put("lastUpdated", state.updatedAt)
 
-            val putConn = (URL(readingStudentUrl).openConnection() as HttpURLConnection).apply {
+            val putConn = (URL(readingStudentUrl).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                 requestMethod = "PUT"
                 connectTimeout = 5500
                 readTimeout = 5500

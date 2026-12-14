@@ -280,7 +280,7 @@ object BackgroundAlertPollEngine {
         var conn: HttpURLConnection? = null
         return try {
             val url = URL(urlStr)
-            conn = (url.openConnection() as HttpURLConnection).apply {
+            conn = (url.let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                 requestMethod = "GET"
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS

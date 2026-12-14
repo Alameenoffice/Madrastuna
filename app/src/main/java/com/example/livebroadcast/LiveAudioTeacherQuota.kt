@@ -59,7 +59,7 @@ object LiveAudioQuotaStore {
         val sid = InputSanitizer.sanitizeSchoolId(rawSchoolId)
         val p = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
         p.getString("q_$sid", null)?.let { runCatching { _quotaConfig.value = TeacherBroadcastQuotaConfig.fromJson(JSONObject(it)) } }
-        val raw = runCatching { (URL("$RTDB/schools/$sid/live_audio_quota.json").openConnection() as HttpURLConnection).run { connectTimeout = 7000; readTimeout = 7000; if (responseCode in 200..299) inputStream.bufferedReader().readText() else null } }.getOrNull()
+        val raw = runCatching { (URL("$RTDB/schools/$sid/live_audio_quota.json").let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).run { connectTimeout = 7000; readTimeout = 7000; if (responseCode in 200..299) inputStream.bufferedReader().readText() else null } }.getOrNull()
         if (!raw.isNullOrBlank() && raw.trim() != "null") runCatching { TeacherBroadcastQuotaConfig.fromJson(JSONObject(raw)) }.getOrNull()?.let { _quotaConfig.value = it; p.edit().putString("q_$sid", it.toJson().toString()).apply() }
         _quotaConfig.value
     }
@@ -67,7 +67,7 @@ object LiveAudioQuotaStore {
     suspend fun saveQuota(context: Context, rawSchoolId: String, cfg: TeacherBroadcastQuotaConfig): Boolean = withContext(Dispatchers.IO) {
         val sid = InputSanitizer.sanitizeSchoolId(rawSchoolId); val fresh = cfg.copy(updatedAt = System.currentTimeMillis()); val body = fresh.toJson().toString()
         _quotaConfig.value = fresh; context.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putString("q_$sid", body).apply()
-        runCatching { val c = (URL("$RTDB/schools/$sid/live_audio_quota.json").openConnection() as HttpURLConnection).apply { requestMethod = "PUT"; doOutput = true; connectTimeout = 8000; readTimeout = 8000; setRequestProperty("Content-Type", "application/json; charset=UTF-8") }; c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }; c.responseCode in 200..299 }.getOrDefault(false)
+        runCatching { val c = (URL("$RTDB/schools/$sid/live_audio_quota.json").let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply { requestMethod = "PUT"; doOutput = true; connectTimeout = 8000; readTimeout = 8000; setRequestProperty("Content-Type", "application/json; charset=UTF-8") }; c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }; c.responseCode in 200..299 }.getOrDefault(false)
     }
 
     fun computeTodayUsedSeconds(rooms: List<LiveAudioRoom>, teacherId: String, nowMs: Long = System.currentTimeMillis()): Long {

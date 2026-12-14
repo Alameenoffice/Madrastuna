@@ -142,7 +142,7 @@ object SchoolHomeLayoutStore {
     suspend fun fetchCloud(context: Context, schoolId: String): SchoolHomeLayoutConfig = withContext(Dispatchers.IO) {
         val local = loadLocal(context, schoolId)
         try {
-            val conn = (URL(endpoint(schoolId)).openConnection() as HttpURLConnection).apply {
+            val conn = (URL(endpoint(schoolId)).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                 requestMethod = "GET"
                 connectTimeout = 6000
                 readTimeout = 6000
@@ -164,7 +164,7 @@ object SchoolHomeLayoutStore {
         saveLocal(context, schoolId, stamped)
         try {
             val payload = stamped.toJsonString().toByteArray(Charsets.UTF_8)
-            val conn = (URL(endpoint(schoolId)).openConnection() as HttpURLConnection).apply {
+            val conn = (URL(endpoint(schoolId)).let { com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(it) }).apply {
                 requestMethod = "PUT"
                 doOutput = true
                 connectTimeout = 7000
