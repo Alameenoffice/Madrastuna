@@ -808,7 +808,8 @@ internal fun MathDigitTracingActivity(
             }
 
             MathPlayful3DButton(
-                onClick = {
+                onClick = checkClick@{
+                    if (showNextButton) return@checkClick
                     val userPts = strokes.flatMap { it.points } + currentStrokePoints
                     val samples = digitPathAndSamples?.second.orEmpty()
                     val ok = MathDigitStrokeGuide.evaluateTracing(

@@ -255,7 +255,7 @@ data class MathProgressState(
     val updatedAt: Long = 0L
 ) {
     val totalStars: Int
-        get() = gameStars.values.sum() + bonusStars
+        get() = MathGameId.entries.sumOf { starsForGame(it) }
 
     val mathStars: Int
         get() = totalStars
@@ -478,24 +478,31 @@ class MathOasisAudioAndProgressEngine(
     fun resumeBackgroundAudio() = soundEngine.resumeForLifecycle()
 
     fun recordGameStarWin(gameId: MathGameId, earnedStars: Int = 1): Int {
+        val safeEarned = earnedStars.coerceIn(0, 3)
+        var changed = false
         val nextState = synchronized(progressLock) {
             val current = _progress.value
             val prevForGame = current.starsForGame(gameId)
-            val nextForGame = (prevForGame + earnedStars).coerceAtMost(3)
+            val nextForGame = (prevForGame + safeEarned).coerceIn(0, 3)
+            if (nextForGame == prevForGame && current.bonusStars == 0) {
+                return@synchronized current
+            }
+            changed = true
             val updatedMap = current.gameStars.toMutableMap().apply {
                 put(gameId.name, nextForGame)
             }
-            val extraBonus = if (prevForGame >= 3) 1 else 0
             val next = current.copy(
                 gameStars = updatedMap,
-                bonusStars = current.bonusStars + extraBonus,
+                bonusStars = 0,
                 updatedAt = System.currentTimeMillis()
             )
             _progress.value = next
             next
         }
-        saveProgress(appContext, schoolCode, localProgressId, nextState)
-        syncToCloudInBackground(nextState)
+        if (changed) {
+            saveProgress(appContext, schoolCode, localProgressId, nextState)
+            syncToCloudInBackground(nextState)
+        }
         return nextState.totalStars
     }
 
@@ -727,17 +734,9 @@ class MathOasisAudioAndProgressEngine(
                     if (d in 0..9) digits.add(d)
                 }
             }
-            val parsedBonus = obj.optInt("bonusStars", 0).coerceAtLeast(0)
-            val declaredMathStars = maxOf(obj.optInt("mathStars", 0), obj.optInt("totalStars", 0)).coerceAtLeast(0)
-            val computedTotal = map.values.sum() + parsedBonus
-            val effectiveBonus = if (declaredMathStars > computedTotal) {
-                parsedBonus + (declaredMathStars - computedTotal)
-            } else {
-                parsedBonus
-            }
             return MathProgressState(
                 gameStars = map,
-                bonusStars = effectiveBonus,
+                bonusStars = 0,
                 masteredDigits = digits.toSet(),
                 island1StarsOverride = obj.optInt("mathIsland1Stars", 0).coerceIn(0, 3),
                 island2StarsOverride = obj.optInt("mathIsland2Stars", 0).coerceIn(0, 3),
@@ -794,7 +793,7 @@ class MathOasisAudioAndProgressEngine(
             }
             return MathProgressState(
                 gameStars = mergedGames,
-                bonusStars = maxOf(local.bonusStars, remote.bonusStars),
+                bonusStars = 0,
                 masteredDigits = local.masteredDigits + remote.masteredDigits,
                 island1StarsOverride = maxOf(local.mathIsland1Stars, remote.mathIsland1Stars),
                 island2StarsOverride = maxOf(local.mathIsland2Stars, remote.mathIsland2Stars),
@@ -838,9 +837,7 @@ class MathOasisAudioAndProgressEngine(
                 }
                 try {
                     if (conn.responseCode in 200..299) {
-                        val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }.trim()
-                        val stars = raw.toIntOrNull() ?: 0
-                        if (stars > 0) MathProgressState(bonusStars = stars) else null
+                        null
                     } else null
                 } finally {
                     conn.disconnect()
