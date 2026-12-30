@@ -513,6 +513,7 @@ fun ScheduleAndHomeworkScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Row(
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
@@ -526,7 +527,9 @@ fun ScheduleAndHomeworkScreen(
                                             text = "مركز الاختبارات السريعة والأرشيف (${classScopedQuickQuizzes.size})",
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = DeepForestGreen
+                                            color = DeepForestGreen,
+                                            maxLines = 2,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                         )
                                     }
                                     Surface(
@@ -551,7 +554,9 @@ fun ScheduleAndHomeworkScreen(
                                                 text = if (quizSortDescending) "الأحدث أولاً" else "الأقدم أولاً",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
-                                                color = DeepEmerald
+                                                color = DeepEmerald,
+                                                maxLines = 1,
+                                                softWrap = false
                                             )
                                         }
                                     }
