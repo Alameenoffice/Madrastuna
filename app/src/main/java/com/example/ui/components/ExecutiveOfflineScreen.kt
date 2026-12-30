@@ -1,90 +1,26 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.interaction.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.reading.ReadingMascotCanvas
-import com.example.ui.theme.DeepEmerald
-import com.example.ui.theme.EmeraldAccent
-import com.example.ui.theme.GoldAccent
-import kotlinx.coroutines.delay
+import androidx.compose.ui.unit.*
 
-/**
- * شاشة انقطاع الإنترنت بهوية المنصة الزمردية الزجاجية:
- * البصمة الخاصة: موجات اتصال زمردية هادئة (3 أقواس إشارة متدرجة) + كبسولة حالة حية
- * + بطاقة واحة القراءة الذكية الحية التي تعرض أنيميشن الواحة الحي بـ Canvas وتفتحها بدون إنترنت.
- */
 @Composable
 fun ExecutiveOfflineScreen(
     isCheckingNow: Boolean,
@@ -94,505 +30,65 @@ fun ExecutiveOfflineScreen(
     showReadingOasisOption: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    val primaryColor = colorScheme.primary
-    val primaryContainerColor = colorScheme.primaryContainer
-    val onPrimaryContainerColor = colorScheme.onPrimaryContainer
-    val tertiaryColor = colorScheme.tertiary
-    val backgroundColor = colorScheme.background
-    val surfaceColor = colorScheme.surface
-    val onSurfaceColor = colorScheme.onSurface
-    val onSurfaceVariantColor = colorScheme.onSurfaceVariant
-    val outlineColor = colorScheme.outline
-
+    val scheme = MaterialTheme.colorScheme
+    val isDark = scheme.surface.luminance() < 0.5f
+    val brand = scheme.primary
+    val sheetBg = if (isDark) Color(0xFF0E1D19) else Color.White
+    val ink = if (isDark) Color(0xFFECFDF5) else Color(0xFF0A2E24)
+    val sub = if (isDark) Color(0xFF9EB5AC) else Color(0xFF64748B)
     val haptic = LocalHapticFeedback.current
-    var retrySpinCount by remember { mutableIntStateOf(0) }
-    val retryRotation by animateFloatAsState(
-        targetValue = retrySpinCount * 360f,
-        animationSpec = tween(durationMillis = 720, easing = FastOutSlowInEasing),
-        label = "offline_exec_retry_spin"
+    val inter = remember { MutableInteractionSource() }
+    val pressed by inter.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, spring(stiffness = Spring.StiffnessMediumLow), label = "bs")
+    val drift by rememberInfiniteTransition(label = "pl").animateFloat(
+        0f, if (isCheckingNow) 0f else 4f,
+        infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pd"
     )
-
-    val retryInteraction = remember { MutableInteractionSource() }
-    val isRetryPressed by retryInteraction.collectIsPressedAsState()
-    val retryScale by animateFloatAsState(
-        targetValue = if (isRetryPressed) 0.94f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "offline_retry_spring"
-    )
-
-    val oasisInteraction = remember { MutableInteractionSource() }
-    val isOasisPressed by oasisInteraction.collectIsPressedAsState()
-    val oasisScale by animateFloatAsState(
-        targetValue = if (isOasisPressed) 0.96f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "offline_oasis_spring"
-    )
-
-    val statusPhrases = remember {
-        listOf(
-            "جارٍ فحص الاتصال تلقائياً",
-            "وضع العمل بدون إنترنت جاهز"
-        )
-    }
-    var statusPhraseIdx by remember { mutableIntStateOf(0) }
-    LaunchedEffect(isCheckingNow) {
-        if (isCheckingNow) {
-            statusPhraseIdx = 0
-        }
-        while (true) {
-            delay(2800L)
-            statusPhraseIdx = if (isCheckingNow) 0 else (statusPhraseIdx + 1) % statusPhrases.size
-        }
-    }
-
-    val statusDotTransition = rememberInfiniteTransition(label = "offline_probe_dot")
-    val probeDotAlpha by statusDotTransition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1050, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "offline_probe_dot_alpha"
-    )
-
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(backgroundColor)
-            .pointerInput(Unit) {
-                detectTapGestures { /* Intercept touches cleanly while offline */ }
-            }
-            .testTag("network_connectivity_guard_banner")
+        modifier = modifier.fillMaxSize().background(Color.Black.copy(alpha = if (isDark) 0.62f else 0.45f))
+            .pointerInput(Unit) { detectTapGestures {} }.testTag("network_connectivity_guard_banner"),
+        contentAlignment = Alignment.BottomCenter
     ) {
-        // Subtle luminous atmospheric background synced with active platform theme
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        primaryColor.copy(alpha = 0.13f),
-                        tertiaryColor.copy(alpha = 0.05f),
-                        Color.Transparent
-                    ),
-                    center = Offset(w * 0.5f, h * 0.24f),
-                    radius = w * 0.78f
-                ),
-                radius = w * 0.78f,
-                center = Offset(w * 0.5f, h * 0.24f)
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        tertiaryColor.copy(alpha = 0.10f),
-                        Color.Transparent
-                    ),
-                    center = Offset(w * 0.85f, h * 0.86f),
-                    radius = w * 0.56f
-                ),
-                radius = w * 0.56f,
-                center = Offset(w * 0.85f, h * 0.86f)
-            )
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 22.dp, vertical = 24.dp),
-            contentAlignment = Alignment.Center
+        Surface(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).pointerInput(Unit) { detectTapGestures {} },
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), color = sheetBg, shadowElevation = 18.dp
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 440.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // 1) Top Frosted Glass Signal Wave Ripple Unit (3 smooth graduated emerald signal arcs)
-                Surface(
-                    modifier = Modifier
-                        .size(164.dp)
-                        .shadow(
-                            elevation = 14.dp,
-                            shape = RoundedCornerShape(36.dp),
-                            ambientColor = primaryColor.copy(alpha = 0.22f),
-                            spotColor = primaryColor.copy(alpha = 0.18f)
-                        ),
-                    shape = RoundedCornerShape(36.dp),
-                    color = surfaceColor.copy(alpha = 0.94f),
-                    border = BorderStroke(
-                        width = 1.4.dp,
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                primaryColor.copy(alpha = 0.45f),
-                                GoldAccent.copy(alpha = 0.48f),
-                                primaryColor.copy(alpha = 0.25f)
-                            )
-                        )
-                    )
+                DisconnectedPlugIllustration(brand, ink, sheetBg, drift, Modifier.width(256.dp).height(156.dp))
+                Spacer(Modifier.height(14.dp))
+                Text("تحقق من اتصالك", color = ink, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(10.dp))
+                Text("يرجى التحقق من اتصال بيانات الهاتف\nأو Wi-Fi. والمحاولة مرة أخرى.", color = sub, fontSize = 15.sp, lineHeight = 23.sp, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(26.dp))
+                Button(
+                    onClick = { if (!isCheckingNow) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onRetryConnection() } },
+                    enabled = !isCheckingNow, interactionSource = inter, shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(brand, Color.White, brand.copy(alpha = 0.72f), Color.White),
+                    elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                    modifier = Modifier.fillMaxWidth().height(54.dp).graphicsLayer { scaleX = scale; scaleY = scale }.testTag("network_retry_sync_button")
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        primaryContainerColor.copy(alpha = 0.45f),
-                                        surfaceColor.copy(alpha = 0.95f)
-                                    )
-                                )
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        OfflineCalmSignalWavesCanvas(
-                            isCheckingNow = isCheckingNow,
-                            primaryColor = primaryColor,
-                            goldColor = GoldAccent,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(18.dp)
-                        )
-                    }
-                }
-
-                // 2) Live Animated Status Capsule ("جارٍ فحص الاتصال تلقائياً" <-> "وضع العمل بدون إنترنت جاهز")
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = if (statusPhraseIdx == 0) {
-                        primaryContainerColor.copy(alpha = 0.80f)
+                    if (isCheckingNow) {
+                        CircularProgressIndicator(color = Color.White, strokeWidth = 2.4.dp, modifier = Modifier.size(19.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text("جاري التحقق...", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     } else {
-                        colorScheme.tertiaryContainer.copy(alpha = 0.78f)
-                    },
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (statusPhraseIdx == 0) {
-                            primaryColor.copy(alpha = 0.38f)
-                        } else {
-                            tertiaryColor.copy(alpha = 0.46f)
-                        }
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(9.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    (if (statusPhraseIdx == 0) primaryColor else tertiaryColor)
-                                        .copy(alpha = probeDotAlpha)
-                                )
-                        )
-                        AnimatedContent(
-                            targetState = statusPhraseIdx,
-                            transitionSpec = {
-                                (slideInVertically(tween(380, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(320))) togetherWith
-                                    (slideOutVertically(tween(300)) { -it / 2 } + fadeOut(tween(240)))
-                            },
-                            label = "offline_status_pill_text"
-                        ) { idx ->
-                            Text(
-                                text = statusPhrases[idx],
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = if (idx == 0) onPrimaryContainerColor else colorScheme.onTertiaryContainer,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
+                        Text("لنحاول مرة أخرى", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     }
                 }
-
-                // 3) Clear Title & Concise Message + Spring Retry Button
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .shadow(
-                            elevation = 8.dp,
-                            shape = RoundedCornerShape(24.dp),
-                            ambientColor = primaryColor.copy(alpha = 0.14f)
-                        ),
-                    shape = RoundedCornerShape(24.dp),
-                    color = surfaceColor,
-                    border = BorderStroke(
-                        width = 1.1.dp,
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                primaryColor.copy(alpha = 0.30f),
-                                GoldAccent.copy(alpha = 0.28f),
-                                outlineColor.copy(alpha = 0.30f)
-                            )
-                        )
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            text = "انقطع الاتصال بالإنترنت",
-                            style = MaterialTheme.typography.headlineSmall.copy(
-                                fontSize = 22.sp,
-                                lineHeight = 30.sp
-                            ),
-                            fontWeight = FontWeight.ExtraBold,
-                            color = onSurfaceColor,
-                            textAlign = TextAlign.Center
-                        )
-
-                        Text(
-                            text = "ستعود خدمات المنصة تلقائياً فور استقرار الشبكة",
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontSize = 14.5.sp,
-                                lineHeight = 23.sp
-                            ),
-                            fontWeight = FontWeight.Medium,
-                            color = onSurfaceVariantColor,
-                            textAlign = TextAlign.Center
-                        )
-
-                        Spacer(modifier = Modifier.height(2.dp))
-
-                        // Primary Emerald Gradient Retry Button with Spring Bounce
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(54.dp)
-                                .graphicsLayer {
-                                    scaleX = retryScale
-                                    scaleY = retryScale
-                                }
-                                .shadow(
-                                    elevation = 8.dp,
-                                    shape = RoundedCornerShape(16.dp),
-                                    ambientColor = primaryColor.copy(alpha = 0.28f)
-                                )
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable(
-                                    interactionSource = retryInteraction,
-                                    indication = null
-                                ) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    retrySpinCount += 1
-                                    onRetryConnection()
-                                }
-                                .testTag("network_retry_sync_button"),
-                            shape = RoundedCornerShape(16.dp),
-                            color = Color.Transparent,
-                            border = BorderStroke(
-                                width = 1.2.dp,
-                                brush = Brush.horizontalGradient(
-                                    colors = listOf(
-                                        EmeraldAccent.copy(alpha = 0.80f),
-                                        GoldAccent.copy(alpha = 0.72f),
-                                        EmeraldAccent.copy(alpha = 0.80f)
-                                    )
-                                )
-                            )
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.horizontalGradient(
-                                            colors = listOf(
-                                                Color(0xFF059669),
-                                                DeepEmerald,
-                                                Color(0xFF065F46)
-                                            )
-                                        )
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    OfflineRefreshVectorCanvas(
-                                        tint = Color.White,
-                                        modifier = Modifier
-                                            .size(20.dp)
-                                            .graphicsLayer {
-                                                rotationZ = retryRotation
-                                            }
-                                    )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Text(
-                                        text = "إعادة المحاولة الآن",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // 4) Creative Bottom Interactive Card: Live Reading Oasis Card with Real Reading Oasis Canvas Animation
                 if (isUserLoggedIn && showReadingOasisOption) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .graphicsLayer {
-                                scaleX = oasisScale
-                                scaleY = oasisScale
-                            }
-                            .shadow(
-                                elevation = 12.dp,
-                                shape = RoundedCornerShape(24.dp),
-                                ambientColor = Color(0xFF047857).copy(alpha = 0.30f),
-                                spotColor = Color(0xFF064E3B).copy(alpha = 0.35f)
-                            )
-                            .clip(RoundedCornerShape(24.dp))
-                            .clickable(
-                                interactionSource = oasisInteraction,
-                                indication = null
-                            ) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onOpenOfflineReadingOasis()
-                            }
-                            .testTag("offline_open_reading_oasis_button"),
-                        shape = RoundedCornerShape(24.dp),
-                        color = Color.Transparent,
-                        border = BorderStroke(
-                            width = 1.4.dp,
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    Color(0xFF6EE7B7).copy(alpha = 0.78f),
-                                    GoldAccent.copy(alpha = 0.85f),
-                                    Color(0xFF34D399).copy(alpha = 0.70f)
-                                )
-                            )
-                        )
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedButton(
+                        onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onOpenOfflineReadingOasis() },
+                        shape = CircleShape, border = BorderStroke(1.dp, brand.copy(alpha = 0.35f)),
+                        colors = ButtonDefaults.outlinedButtonColors(brand.copy(alpha = if (isDark) 0.14f else 0.08f), if (isDark) Color(0xFF6EE7B7) else brand),
+                        modifier = Modifier.fillMaxWidth().height(46.dp).testTag("offline_open_reading_oasis_button")
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    Brush.linearGradient(
-                                        colors = listOf(
-                                            Color(0xFF059669),
-                                            Color(0xFF047857),
-                                            Color(0xFF064E3B)
-                                        )
-                                    )
-                                )
-                        ) {
-                            // Subtle emerald & gold internal light wave
-                            Canvas(modifier = Modifier.matchParentSize()) {
-                                val w = size.width
-                                val h = size.height
-                                drawCircle(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(
-                                            Color(0xFFFEF08A).copy(alpha = 0.22f),
-                                            Color.Transparent
-                                        ),
-                                        center = Offset(w * 0.86f, h * 0.45f),
-                                        radius = w * 0.42f
-                                    ),
-                                    radius = w * 0.42f,
-                                    center = Offset(w * 0.86f, h * 0.45f)
-                                )
-                                val wavePath = Path().apply {
-                                    moveTo(0f, h * 0.74f)
-                                    cubicTo(w * 0.32f, h * 0.56f, w * 0.68f, h * 0.92f, w, h * 0.68f)
-                                    lineTo(w, h)
-                                    lineTo(0f, h)
-                                    close()
-                                }
-                                drawPath(
-                                    path = wavePath,
-                                    color = Color(0xFF34D399).copy(alpha = 0.14f)
-                                )
-                            }
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                // Live Reading Oasis Canvas Animation (Exact mascot & floating book animation from Reading Oasis)
-                                Surface(
-                                    shape = RoundedCornerShape(18.dp),
-                                    color = Color.White.copy(alpha = 0.15f),
-                                    border = BorderStroke(1.dp, Color(0xFFFDE68A).copy(alpha = 0.55f)),
-                                    modifier = Modifier.size(66.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(4.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        ReadingMascotCanvas(
-                                            modifier = Modifier.fillMaxSize(),
-                                            isCelebrating = true
-                                        )
-                                    }
-                                }
-
-                                // Completely Unclipped Title & Subtitle
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        text = "واحة القراءة الذكية",
-                                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp),
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color.White
-                                    )
-                                    Text(
-                                        text = "تعلّم وتدرّب الآن • تعمل بدون إنترنت",
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontSize = 12.5.sp,
-                                            lineHeight = 18.sp
-                                        ),
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFFFEF9C3)
-                                    )
-                                }
-
-                                // Sleek Frosted Entry Arrow
-                                Surface(
-                                    shape = CircleShape,
-                                    color = Color.White.copy(alpha = 0.18f),
-                                    border = BorderStroke(1.dp, Color(0xFFFDE68A).copy(alpha = 0.65f)),
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                            contentDescription = "دخول واحة القراءة الذكية",
-                                            tint = Color(0xFFFEF08A),
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        Text("متابعة واحة القراءة بدون إنترنت", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(8.dp))
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -600,134 +96,66 @@ fun ExecutiveOfflineScreen(
     }
 }
 
-/**
- * 3 أقواس إشارة/موجات زمردية متدرجة تنبض بانسيابية هادئة (Calm Wave Ripple via rememberInfiniteTransition).
- */
 @Composable
-private fun OfflineCalmSignalWavesCanvas(
-    isCheckingNow: Boolean,
-    primaryColor: Color,
-    goldColor: Color,
-    modifier: Modifier = Modifier
-) {
-    val transition = rememberInfiniteTransition(label = "offline_calm_signal_waves")
-    val wavePhase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (isCheckingNow) 1500 else 2500, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "signal_wave_phase"
-    )
-    val coreBreath by transition.animateFloat(
-        initialValue = 0.92f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "signal_core_breath"
-    )
-
+private fun DisconnectedPlugIllustration(accent: Color, ink: Color, fill: Color, drift: Float, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val cx = w * 0.50f
-        val originY = h * 0.78f
-        val maxR = size.minDimension * 0.70f
-
-        // Soft glowing aura behind arcs
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    primaryColor.copy(alpha = 0.18f * coreBreath),
-                    goldColor.copy(alpha = 0.08f),
-                    Color.Transparent
-                ),
-                center = Offset(cx, originY - maxR * 0.25f),
-                radius = maxR * 0.95f
-            ),
-            radius = maxR * 0.95f,
-            center = Offset(cx, originY - maxR * 0.25f)
-        )
-
-        // 3 graduated emerald signal arcs pulsing sequentially from inner -> middle -> outer
-        val arcRadii = listOf(maxR * 0.34f, maxR * 0.58f, maxR * 0.82f)
-        arcRadii.forEachIndexed { idx, r ->
-            val phaseWindow = ((wavePhase * 3f) - idx).let { delta ->
-                val wrapped = ((delta % 3f) + 3f) % 3f
-                when {
-                    wrapped < 1f -> kotlin.math.sin(wrapped * Math.PI).toFloat()
-                    else -> 0f
-                }
+        val u = minOf(size.width / 280f, size.height / 170f)
+        val ox = (size.width - 280f * u) / 2f; val oy = (size.height - 170f * u) / 2f
+        fun px(x: Float) = ox + x * u; fun py(y: Float) = oy + y * u
+        val st = Stroke(3.1f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val sh = ink.copy(alpha = 0.14f); val shSt = Stroke(3.2f * u, cap = StrokeCap.Round)
+        val tk = Stroke(2.4f * u, cap = StrokeCap.Round)
+        fun portal(cx: Float, cy: Float, isRight: Boolean) = rotate(-16f, Offset(px(cx), py(cy))) {
+            drawOval(accent, Offset(px(cx - 14f), py(cy - 43f)), Size(28f * u, 86f * u))
+            drawOval(Color.Black.copy(alpha = 0.24f), Offset(px(cx + if (isRight) -9f else -1f), py(cy - 31f)), Size(10f * u, 62f * u))
+            drawOval(ink, Offset(px(cx - 14f), py(cy - 43f)), Size(28f * u, 86f * u), style = st)
+        }
+        portal(44f, 88f, false); portal(236f, 114f, true)
+        val lx = 116f - drift; val ly = 52f - drift * 0.4f
+        drawPath(Path().apply {
+            moveTo(px(45f), py(79.5f)); cubicTo(px(72f), py(108f), px(88f), py(32f), px(lx + 2.3f), py(ly - 5.7f))
+            lineTo(px(lx - 2.3f), py(ly + 5.7f)); cubicTo(px(85f), py(45f), px(70f), py(121f), px(45f), py(92.5f)); close()
+        }, fill)
+        drawPath(Path().apply { moveTo(px(47f), py(89.5f)); cubicTo(px(71f), py(117f), px(86f), py(41f), px(lx - 1.5f), py(ly + 3.2f)) }, sh, style = shSt)
+        drawPath(Path().apply {
+            moveTo(px(45f), py(79.5f)); cubicTo(px(72f), py(108f), px(88f), py(32f), px(lx + 2.3f), py(ly - 5.7f))
+            moveTo(px(45f), py(92.5f)); cubicTo(px(70f), py(121f), px(85f), py(45f), px(lx - 2.3f), py(ly + 5.7f))
+        }, ink, style = st)
+        rotate(22f, Offset(px(lx), py(ly))) {
+            val c = Path().apply { moveTo(px(lx - 2f), py(ly - 7.5f)); lineTo(px(lx + 8f), py(ly - 9f)); lineTo(px(lx + 8f), py(ly + 9f)); lineTo(px(lx - 2f), py(ly + 7.5f)); close() }
+            drawPath(c, fill); drawPath(c, ink, style = st)
+            val b = Path().apply { moveTo(px(lx + 7f), py(ly - 12f)); cubicTo(px(lx + 18f), py(ly - 21f), px(lx + 27f), py(ly - 20f), px(lx + 32f), py(ly - 19f)); lineTo(px(lx + 32f), py(ly + 19f)); cubicTo(px(lx + 27f), py(ly + 20f), px(lx + 18f), py(ly + 21f), px(lx + 7f), py(ly + 12f)); close() }
+            drawPath(b, fill); drawPath(Path().apply { moveTo(px(lx + 9f), py(ly + 9f)); cubicTo(px(lx + 18f), py(ly + 16f), px(lx + 26f), py(ly + 16f), px(lx + 31f), py(ly + 15f)) }, sh, style = Stroke(5f * u, cap = StrokeCap.Round)); drawPath(b, ink, style = st)
+            drawOval(fill, Offset(px(lx + 24.5f), py(ly - 19f)), Size(15f * u, 38f * u)); drawOval(ink, Offset(px(lx + 24.5f), py(ly - 19f)), Size(15f * u, 38f * u), style = st)
+            listOf(-11.5f, 5f).forEach { dy ->
+                drawRoundRect(fill, Offset(px(lx + 33f), py(ly + dy)), Size(17f * u, 6.5f * u), CornerRadius(3.2f * u))
+                drawRoundRect(ink, Offset(px(lx + 33f), py(ly + dy)), Size(17f * u, 6.5f * u), CornerRadius(3.2f * u), style = st)
+                drawCircle(ink, 1.3f * u, Offset(px(lx + 45.5f), py(ly + dy + 3.25f)))
             }
-            val arcAlpha = (0.28f + 0.68f * phaseWindow).coerceIn(0.24f, 0.96f)
-            val arcWidth = (3.4.dp.toPx() + 1.4.dp.toPx() * phaseWindow)
-            val arcBrush = Brush.horizontalGradient(
-                colors = listOf(
-                    primaryColor.copy(alpha = arcAlpha * 0.85f),
-                    if (idx == 2) goldColor.copy(alpha = arcAlpha) else EmeraldAccent.copy(alpha = arcAlpha),
-                    primaryColor.copy(alpha = arcAlpha * 0.85f)
-                )
-            )
-            drawArc(
-                brush = arcBrush,
-                startAngle = -140f,
-                sweepAngle = 100f,
-                useCenter = false,
-                topLeft = Offset(cx - r, originY - r),
-                size = Size(r * 2f, r * 2f),
-                style = Stroke(width = arcWidth, cap = StrokeCap.Round)
-            )
+            drawLine(ink, Offset(px(lx + 15f), py(ly - 6f)), Offset(px(lx + 15f), py(ly + 6f)), 2f * u, StrokeCap.Round)
+            drawLine(ink, Offset(px(lx + 20f), py(ly - 7f)), Offset(px(lx + 20f), py(ly + 7f)), 2f * u, StrokeCap.Round)
+            drawPath(Path().apply { moveTo(px(lx + 33f), py(ly - 25f)); lineTo(px(lx + 36f), py(ly - 31f)); moveTo(px(lx + 41f), py(ly - 20f)); lineTo(px(lx + 47f), py(ly - 24f)); moveTo(px(lx + 33f), py(ly + 25f)); lineTo(px(lx + 36f), py(ly + 31f)) }, ink, style = tk)
         }
-
-        // Luminous emerald & gold signal anchor node at base
-        drawCircle(
-            color = primaryColor.copy(alpha = 0.24f),
-            radius = 12.dp.toPx() * coreBreath,
-            center = Offset(cx, originY)
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(Color(0xFFFEF08A), primaryColor, DeepEmerald),
-                center = Offset(cx, originY),
-                radius = 7.dp.toPx()
-            ),
-            radius = 7.dp.toPx(),
-            center = Offset(cx, originY)
-        )
-    }
-}
-
-@Composable
-private fun OfflineRefreshVectorCanvas(
-    tint: Color,
-    modifier: Modifier = Modifier
-) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val strokeW = 2.2.dp.toPx()
-        val inset = strokeW * 1.1f
-        drawArc(
-            color = tint,
-            startAngle = -55f,
-            sweepAngle = 290f,
-            useCenter = false,
-            topLeft = Offset(inset, inset),
-            size = Size(w - inset * 2f, h - inset * 2f),
-            style = Stroke(width = strokeW, cap = StrokeCap.Round)
-        )
-        val arrowPath = Path().apply {
-            moveTo(w * 0.72f, h * 0.14f)
-            lineTo(w * 0.90f, h * 0.30f)
-            lineTo(w * 0.66f, h * 0.36f)
+        val rx = 162f + drift; val ry = 120f + drift * 0.4f
+        drawPath(Path().apply {
+            moveTo(px(rx + 2.3f), py(ry - 5.7f)); cubicTo(px(188f), py(127.8f), px(206f), py(79.8f), px(235f), py(107.8f))
+            lineTo(px(235f), py(120.2f)); cubicTo(px(206f), py(92.2f), px(188f), py(140.2f), px(rx - 2.3f), py(ry + 5.7f)); close()
+        }, fill)
+        drawPath(Path().apply { moveTo(px(rx - 1f), py(ry + 3.2f)); cubicTo(px(188f), py(136f), px(206f), py(88f), px(233f), py(117f)) }, sh, style = shSt)
+        drawPath(Path().apply {
+            moveTo(px(rx + 2.3f), py(ry - 5.7f)); cubicTo(px(188f), py(127.8f), px(206f), py(79.8f), px(235f), py(107.8f))
+            moveTo(px(rx - 2.3f), py(ry + 5.7f)); cubicTo(px(188f), py(140.2f), px(206f), py(92.2f), px(235f), py(120.2f))
+        }, ink, style = st)
+        rotate(22f, Offset(px(rx), py(ry))) {
+            val c = Path().apply { moveTo(px(rx + 2f), py(ry - 7.5f)); lineTo(px(rx - 8f), py(ry - 9f)); lineTo(px(rx - 8f), py(ry + 9f)); lineTo(px(rx + 2f), py(ry + 7.5f)); close() }
+            drawPath(c, fill); drawPath(c, ink, style = st)
+            val b = Path().apply { moveTo(px(rx - 7f), py(ry - 12f)); cubicTo(px(rx - 18f), py(ry - 21f), px(rx - 27f), py(ry - 20f), px(rx - 32f), py(ry - 19f)); lineTo(px(rx - 32f), py(ry + 19f)); cubicTo(px(rx - 27f), py(ry + 20f), px(rx - 18f), py(ry + 21f), px(rx - 7f), py(ry + 12f)); close() }
+            drawPath(b, fill); drawPath(Path().apply { moveTo(px(rx - 9f), py(ry + 9f)); cubicTo(px(rx - 18f), py(ry + 16f), px(rx - 26f), py(ry + 16f), px(rx - 31f), py(ry + 15f)) }, sh, style = Stroke(5f * u, cap = StrokeCap.Round)); drawPath(b, ink, style = st)
+            drawOval(fill, Offset(px(rx - 40.5f), py(ry - 19f)), Size(17f * u, 38f * u)); drawOval(ink, Offset(px(rx - 40.5f), py(ry - 19f)), Size(17f * u, 38f * u), style = st)
+            drawOval(accent.copy(alpha = 0.14f), Offset(px(rx - 37.5f), py(ry - 13.5f)), Size(11f * u, 27f * u))
+            drawRoundRect(ink, Offset(px(rx - 34f), py(ry - 9.5f)), Size(4.2f * u, 6.8f * u), CornerRadius(2f * u))
+            drawRoundRect(ink, Offset(px(rx - 34f), py(ry + 2.7f)), Size(4.2f * u, 6.8f * u), CornerRadius(2f * u))
+            drawPath(Path().apply { moveTo(px(rx - 37f), py(ry + 23f)); lineTo(px(rx - 41f), py(ry + 29f)); moveTo(px(rx - 45f), py(ry + 14f)); lineTo(px(rx - 51f), py(ry + 18f)); moveTo(px(rx - 37f), py(ry - 23f)); lineTo(px(rx - 40f), py(ry - 29f)) }, ink, style = tk)
         }
-        drawPath(
-            path = arrowPath,
-            color = tint,
-            style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
     }
 }
