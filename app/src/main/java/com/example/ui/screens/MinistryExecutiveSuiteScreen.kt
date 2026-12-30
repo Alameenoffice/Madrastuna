@@ -1700,7 +1700,7 @@ internal fun exportOfficialExamQuestionsPaperPdf(
             textAlign = Paint.Align.LEFT
         }
         val headerCenterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.parseColor("#042F24")
+            color = android.graphics.Color.parseColor("#0F172A")
             textSize = 12.5f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
@@ -1735,7 +1735,6 @@ internal fun exportOfficialExamQuestionsPaperPdf(
         val totalMarks = questions.sumOf { it.marks }.let { if (it > 0) it else 100 }
 
         val headerBoxRect = RectF(leftMargin, 30f, rightMargin, 122f)
-        canvas.drawRoundRect(headerBoxRect, 8f, 8f, Paint().apply { color = android.graphics.Color.parseColor("#F8FAFC"); style = Paint.Style.FILL })
         canvas.drawRoundRect(headerBoxRect, 8f, 8f, outerBorderPaint)
         val cleanSchoolHeader = if (schoolName.trim().startsWith("مدرسة") || schoolName.trim().startsWith("ثانوية") || schoolName.trim().startsWith("متوسطة") || schoolName.trim().startsWith("إعدادية") || schoolName.trim().startsWith("اعدادية")) "إدارة ${schoolName.trim()}" else "إدارة مدرسة ${schoolName.trim()}"
         canvas.drawText(cleanSchoolHeader, rightMargin - 10f, 56f, headerRightPaint)
@@ -1751,7 +1750,7 @@ internal fun exportOfficialExamQuestionsPaperPdf(
         }
         canvas.drawText("بسم الله الرحمن الرحيم", centerX, 82f, Paint(headerCenterPaint).apply { textSize = 11f })
         canvas.drawText(examRound, centerX, 98f, Paint(headerCenterPaint).apply { textSize = 10.2f })
-        canvas.drawText("للعام الدراسي (${formatMinistryAcademicYearPlain(academicYear)})", centerX, 113f, Paint(headerCenterPaint).apply { textSize = 9.2f; color = android.graphics.Color.parseColor("#065F46") })
+        canvas.drawText("للعام الدراسي (${formatMinistryAcademicYearPlain(academicYear)})", centerX, 113f, Paint(headerCenterPaint).apply { textSize = 9.2f; color = android.graphics.Color.parseColor("#0F172A") })
         canvas.drawText("التاريخ: ${formatCleanDate(examDate)}", leftMargin + 10f, 56f, headerLeftPaint)
         canvas.drawText("الزمن: $examDuration", leftMargin + 10f, 80f, headerLeftPaint)
         canvas.drawText("الدرجة الكلية: ($totalMarks) درجة", leftMargin + 10f, 104f, headerLeftPaint)
@@ -1760,14 +1759,10 @@ internal fun exportOfficialExamQuestionsPaperPdf(
         // 3. Exam Note Line under Header
         if (examInstructionNote.isNotBlank()) {
             val noteRect = RectF(leftMargin, currentY - 14f, rightMargin, currentY + 10f)
-            canvas.drawRoundRect(noteRect, 6f, 6f, Paint().apply {
-                color = android.graphics.Color.parseColor("#FFFBEB")
-                style = Paint.Style.FILL
-            })
             canvas.drawRoundRect(noteRect, 6f, 6f, innerBorderPaint)
             canvas.drawText(examInstructionNote, centerX, currentY + 2f, Paint(headerCenterPaint).apply {
                 textSize = 10.5f
-                color = android.graphics.Color.parseColor("#92400E")
+                color = android.graphics.Color.parseColor("#0F172A")
             })
             currentY += 32f
         } else {
