@@ -79,26 +79,26 @@ html,body{margin:0;padding:0;width:100%;background:#FFFFFF;color:#0F172A;directi
 <script src="contrib/auto-render.min.js"></script>
 </head><body>__BODY__
 <script>
+window.__katexMeta="";
 function runRender(){
   try{if(typeof renderMathInElement==="function"){renderMathInElement(document.body,{
     delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false},{left:"\\[",right:"\\]",display:true},{left:"\\(",right:"\\)",display:false}],
     throwOnError:false,strict:"ignore"
   });}}catch(e){}
   var report=function(){
-    if(!window.KaTeXBridge||!window.KaTeXBridge.onReady)return;
     var els=document.querySelectorAll(".blk"),rs=[];
     for(var i=0;i<els.length;i++){var r=els[i].getBoundingClientRect();rs.push({t:r.top,b:r.bottom});}
     var h=Math.max(document.documentElement.scrollHeight,document.body.scrollHeight,20);
-    window.KaTeXBridge.onReady(JSON.stringify({vw:window.innerWidth||__W__,dh:h,rects:rs}));
+    window.__katexMeta=JSON.stringify({vw:window.innerWidth||__W__,dh:h,rects:rs});
   };
   var done=false;
-  var once=function(){if(done)return;done=true;requestAnimationFrame(function(){requestAnimationFrame(function(){setTimeout(report,60);});});};
-  if(document.fonts&&document.fonts.ready){document.fonts.ready.then(once,once);setTimeout(once,900);}else{setTimeout(once,200);}
+  var once=function(){if(done)return;done=true;requestAnimationFrame(function(){requestAnimationFrame(function(){setTimeout(report,80);});});};
+  if(document.fonts&&document.fonts.ready){document.fonts.ready.then(once,once);setTimeout(once,900);}else{setTimeout(once,220);}
 }
 if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",runRender);}else{runRender();}
 </script></body></html>"""
 
-    @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
+    @SuppressLint("SetJavaScriptEnabled")
     fun renderBlocks(
         context: Context,
         items: List<Pair<String, Boolean>>,
@@ -113,89 +113,94 @@ if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded"
             return
         }
         val act = findActivity(context)
-        val root = act?.window?.decorView as? ViewGroup
-        val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
-        val viewW = (widthCssPx.coerceAtLeast(120) * density).toInt().coerceAtLeast(240)
-        val wv = runCatching { WebView(act ?: context) }.getOrNull()
-        if (wv == null) { onDone(List(items.size) { null }); return }
-        var finished = false
+        if (act != null && (act.isFinishing || act.isDestroyed)) {
+            onDone(List(items.size) { null }); return
+        }
+        val root = act?.findViewById<ViewGroup>(android.R.id.content) ?: (act?.window?.decorView as? ViewGroup)
+        val scale = context.resources.displayMetrics.density.coerceIn(1f, 2f)
+        val safeCssW = widthCssPx.coerceIn(220, 520)
+        val viewW = (safeCssW * scale).toInt()
+        val wv = runCatching { WebView(act ?: context) }.getOrElse {
+            android.util.Log.e("KaTeXRenderer", "WebView init failed", it)
+            onDone(List(items.size) { null }); return
+        }
+        var finished = false; var captured = false; var pollStarted = false; var tries = 0
         var timeoutRef: Runnable? = null
         val finish: (List<Bitmap?>) -> Unit = { res ->
             if (!finished) {
-                finished = true
-                timeoutRef?.let { main.removeCallbacks(it) }
+                finished = true; timeoutRef?.let { main.removeCallbacks(it) }
+                runCatching { wv.stopLoading() }; runCatching { wv.webViewClient = WebViewClient() }
                 runCatching { root?.removeView(wv) }
-                runCatching { wv.destroy() }
+                main.postDelayed({ runCatching { wv.destroy() } }, 1500L)
                 onDone(res)
             }
         }
-        timeoutRef = Runnable { finish(List(items.size) { null }) }.also { main.postDelayed(it, 6500L) }
-        wv.setBackgroundColor(Color.WHITE)
-        wv.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-        wv.isVerticalScrollBarEnabled = false
-        wv.isHorizontalScrollBarEnabled = false
-        wv.isClickable = false
-        wv.isFocusable = false
-        wv.alpha = 0f
-        wv.translationX = -(viewW + 1200).toFloat()
+        timeoutRef = Runnable { finish(List(items.size) { null }) }.also { main.postDelayed(it, 7000L) }
+        wv.setBackgroundColor(Color.WHITE); wv.isVerticalScrollBarEnabled = false; wv.isHorizontalScrollBarEnabled = false
+        wv.isClickable = false; wv.isFocusable = false; wv.alpha = 1f; wv.translationX = -(viewW + 1200).toFloat()
         wv.settings.apply {
-            javaScriptEnabled = true
-            allowFileAccess = true
-            allowContentAccess = false
-            useWideViewPort = false
-            loadWithOverviewMode = false
-            textZoom = 100
-            cacheMode = WebSettings.LOAD_NO_CACHE
-            setSupportZoom(false)
+            javaScriptEnabled = true; allowFileAccess = true; allowContentAccess = false
+            useWideViewPort = false; loadWithOverviewMode = false; textZoom = 100
+            cacheMode = WebSettings.LOAD_NO_CACHE; setSupportZoom(false)
         }
-        wv.addJavascriptInterface(object {
-            @JavascriptInterface
-            fun onReady(payload: String) {
-                main.post {
-                    if (finished) return@post
-                    runCatching {
-                        val obj = org.json.JSONObject(payload)
-                        val vw = obj.optDouble("vw", widthCssPx.toDouble()).toFloat().coerceAtLeast(1f)
-                        val dh = obj.optDouble("dh", 40.0).toFloat().coerceAtLeast(12f)
-                        val pxPerCss = viewW.toFloat() / vw
-                        val viewH = (dh * pxPerCss).toInt().coerceIn(24, 14000)
-                        val rects = obj.optJSONArray("rects") ?: JSONArray()
-                        wv.layoutParams = ViewGroup.LayoutParams(viewW, viewH)
-                        wv.measure(View.MeasureSpec.makeMeasureSpec(viewW, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(viewH, View.MeasureSpec.EXACTLY))
-                        wv.layout(0, 0, viewW, viewH)
-                        main.postDelayed({
-                            if (finished) return@postDelayed
-                            val out = ArrayList<Bitmap?>(items.size)
-                            for (i in items.indices) {
-                                val r = rects.optJSONObject(i)
-                                if (r == null) { out.add(null); continue }
-                                val top = (r.optDouble("t", 0.0) * pxPerCss).toInt().coerceIn(0, viewH - 1)
-                                val bot = (r.optDouble("b", 0.0) * pxPerCss).toInt().coerceIn(top + 1, viewH)
-                                val padTop = top.coerceAtMost(2)
-                                val y0 = top - padTop
-                                val h = (bot - y0 + 4).coerceIn(1, (viewH - y0).coerceAtLeast(1))
-                                val bmp = runCatching {
-                                    Bitmap.createBitmap(viewW, h, Bitmap.Config.ARGB_8888).also {
-                                        val c = Canvas(it)
-                                        c.drawColor(Color.WHITE)
-                                        c.translate(0f, -y0.toFloat())
-                                        wv.draw(c)
-                                    }
-                                }.getOrNull()
-                                out.add(bmp)
+        fun captureFromMeta(meta: String) {
+            if (finished || captured) return
+            captured = true
+            runCatching {
+                val obj = org.json.JSONObject(meta)
+                val vw = obj.optDouble("vw", safeCssW.toDouble()).toFloat().coerceAtLeast(1f)
+                val dh = obj.optDouble("dh", 40.0).toFloat().coerceAtLeast(12f)
+                val pxPerCss = viewW.toFloat() / vw
+                val viewH = (dh * pxPerCss).toInt().coerceIn(24, 3600)
+                val rects = obj.optJSONArray("rects") ?: JSONArray()
+                wv.layoutParams = android.widget.FrameLayout.LayoutParams(viewW, viewH)
+                wv.measure(View.MeasureSpec.makeMeasureSpec(viewW, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(viewH, View.MeasureSpec.EXACTLY))
+                wv.layout(0, 0, viewW, viewH)
+                main.postDelayed({
+                    if (finished) return@postDelayed
+                    val out = ArrayList<Bitmap?>(items.size)
+                    for (i in items.indices) {
+                        val r = rects.optJSONObject(i)
+                        if (r == null) { out.add(null); continue }
+                        val top = (r.optDouble("t", 0.0) * pxPerCss).toInt().coerceIn(0, viewH - 1)
+                        val bot = (r.optDouble("b", 0.0) * pxPerCss).toInt().coerceIn(top + 1, viewH)
+                        val y0 = (top - 2).coerceAtLeast(0)
+                        val h = (bot - y0 + 4).coerceIn(1, (viewH - y0).coerceAtLeast(1))
+                        val bmp = runCatching {
+                            Bitmap.createBitmap(viewW, h, Bitmap.Config.ARGB_8888).also {
+                                val c = Canvas(it); c.drawColor(Color.WHITE); c.translate(0f, -y0.toFloat()); wv.draw(c)
                             }
-                            finish(out)
-                        }, 110L)
-                    }.onFailure { finish(List(items.size) { null }) }
+                        }.onFailure { android.util.Log.e("KaTeXRenderer", "Bitmap draw failed", it) }.getOrNull()
+                        out.add(bmp)
+                    }
+                    finish(out)
+                }, 220L)
+            }.onFailure { android.util.Log.e("KaTeXRenderer", "Meta parse failed", it); finish(List(items.size) { null }) }
+        }
+        lateinit var poll: Runnable
+        poll = Runnable {
+            if (finished || captured) return@Runnable
+            if (++tries > 25) { finish(List(items.size) { null }); return@Runnable }
+            runCatching {
+                wv.evaluateJavascript("window.__katexMeta || ''") { raw ->
+                    val meta = runCatching {
+                        if (raw.isNullOrBlank() || raw == "null") "" else (org.json.JSONTokener(raw).nextValue() as? String).orEmpty()
+                    }.getOrDefault("")
+                    if (meta.contains("rects")) captureFromMeta(meta)
+                    else if (!finished && !captured) main.postDelayed(poll, 180L)
                 }
+            }.onFailure { finish(List(items.size) { null }) }
+        }
+        wv.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                if (!pollStarted) { pollStarted = true; main.postDelayed(poll, 160L) }
             }
-        }, "KaTeXBridge")
-        wv.webViewClient = object : WebViewClient() {}
-        val lp = ViewGroup.LayoutParams(viewW, 120)
-        runCatching { root?.addView(wv, lp) }
+        }
+        runCatching { root?.addView(wv, android.widget.FrameLayout.LayoutParams(viewW, 120)) }
         wv.measure(View.MeasureSpec.makeMeasureSpec(viewW, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(120, View.MeasureSpec.EXACTLY))
         wv.layout(0, 0, viewW, 120)
-        wv.loadDataWithBaseURL(BASE_URL, buildHtml(items, widthCssPx, fontSizePx), "text/html", "UTF-8", null)
+        wv.loadDataWithBaseURL(BASE_URL, buildHtml(items, safeCssW, fontSizePx), "text/html", "UTF-8", null)
+        main.postDelayed({ if (!pollStarted && !finished) { pollStarted = true; poll.run() } }, 700L)
     }
 
     fun hasAnyMath(texts: Iterable<String>): Boolean = texts.any { hasMath(it) }
