@@ -140,6 +140,7 @@ fun TeacherExamQuestionsGeneratorScreen(viewModel: SchoolViewModel) {
     var sortDesc by remember { mutableStateOf(true) }
     var preview by remember { mutableStateOf<SavedExamPaper?>(null) }
     var delTarget by remember { mutableStateOf<SavedExamPaper?>(null) }
+    var mathTarget by remember { mutableStateOf<Triple<Int, Int?, String>?>(null) }
     var editId by remember { mutableStateOf<String?>(null) }
     var editCreated by remember { mutableStateOf<Long?>(null) }
     var editOwnerId by remember { mutableStateOf(uid) }
@@ -447,11 +448,45 @@ fun TeacherExamQuestionsGeneratorScreen(viewModel: SchoolViewModel) {
                             }
                         }
                         OutlinedTextField(q.mainPrompt, { txt -> rows = rows.toMutableList().also { it[i] = row.copy(draft = q.copy(mainPrompt = txt)) } }, label = { Text("نص السؤال الرئيسي") }, minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth())
+                        val qHasMath = com.example.util.KaTeXRenderer.hasMath(q.mainPrompt)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Surface(
+                                onClick = { mathTarget = Triple(i, null, q.mainPrompt) },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (qHasMath) emerald.copy(alpha = 0.14f) else teal.copy(alpha = 0.09f),
+                                border = BorderStroke(1.dp, if (qHasMath) emerald.copy(alpha = 0.55f) else teal.copy(alpha = 0.35f))
+                            ) {
+                                Text(
+                                    text = if (qHasMath) "∑ تعديل / معاينة المعادلة" else "∑ إدراج معادلة أو رموز",
+                                    color = emerald,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                            if (qHasMath) {
+                                Text("KaTeX جاهز للطباعة", fontSize = 10.5.sp, color = teal, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                         q.branches.forEachIndexed { bIdx, bTxt ->
                             val ltr = letters.getOrElse(bIdx) { "${bIdx + 1}" }
+                            val bHasMath = com.example.util.KaTeXRenderer.hasMath(bTxt)
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 OutlinedTextField(bTxt, { nb -> val bc = q.branches.toMutableList().also { it[bIdx] = nb }; rows = rows.toMutableList().also { it[i] = row.copy(draft = q.copy(branches = bc)) } }, label = { Text("فرع ($ltr)") }, maxLines = 4, modifier = Modifier.weight(1f))
-                                IconButton(onClick = { val bc = q.branches.toMutableList().also { it.removeAt(bIdx) }; rows = rows.toMutableList().also { it[i] = row.copy(draft = q.copy(branches = bc)) } }) { Icon(Icons.Filled.Delete, "حذف الفرع", tint = Color(0xFFEF4444)) }
+                                Surface(
+                                    onClick = { mathTarget = Triple(i, bIdx, bTxt) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (bHasMath) emerald.copy(alpha = 0.14f) else teal.copy(alpha = 0.08f),
+                                    border = BorderStroke(1.dp, if (bHasMath) emerald.copy(alpha = 0.55f) else teal.copy(alpha = 0.3f)),
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text("∑", color = emerald, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                                    }
+                                }
+                                IconButton(onClick = { val bc = q.branches.toMutableList().also { it.removeAt(bIdx) }; rows = rows.toMutableList().also { it[i] = row.copy(draft = q.copy(branches = bc)) } }, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.Delete, "حذف الفرع", tint = Color(0xFFEF4444)) }
                             }
                         }
                         if (q.branches.size < letters.size) {
@@ -509,11 +544,36 @@ fun TeacherExamQuestionsGeneratorScreen(viewModel: SchoolViewModel) {
                             Text(p.note, color = Color(0xFF0F172A), fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(6.dp))
                         }
                     }
-                    p.questions.forEachIndexed { i, q ->
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("س${i + 1} / ${q.mainPrompt.ifBlank { "أجب عما يأتي:" }} (${q.marks} درجة)", color = Color(0xFF0F172A), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                            q.effectiveBranches().filter(String::isNotBlank).forEachIndexed { bi, bt ->
-                                Text("${ls.getOrElse(bi) { "${bi + 1}" }}) $bt", color = Color(0xFF1E293B), fontSize = 11.5.sp, modifier = Modifier.padding(start = 10.dp))
+                    val paperBlocks = remember(p) {
+                        buildList {
+                            p.questions.forEachIndexed { i, q ->
+                                val qTxt = q.mainPrompt.ifBlank { "أجب عما يأتي:" }
+                                add("س${i + 1} / $qTxt (${q.marks} درجة)" to true)
+                                q.effectiveBranches().filter(String::isNotBlank).forEachIndexed { bi, bt ->
+                                    val bLtr = ls.getOrElse(bi) { "${bi + 1}" }
+                                    val bLine = if (bt.startsWith("فرع") || bt.startsWith("$bLtr)") || bt.startsWith("($bLtr)")) bt else "$bLtr) $bt"
+                                    add(bLine to false)
+                                }
+                            }
+                        }
+                    }
+                    val hasMathPaper = remember(paperBlocks) {
+                        com.example.util.KaTeXRenderer.hasAnyMath(paperBlocks.map { it.first })
+                    }
+                    if (hasMathPaper) {
+                        KaTeXPaperPreview(
+                            items = paperBlocks,
+                            fontSizePx = 12.5f,
+                            widthCssPx = 300,
+                            modifier = Modifier.fillMaxWidth().height(260.dp)
+                        )
+                    } else {
+                        p.questions.forEachIndexed { i, q ->
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("س${i + 1} / ${q.mainPrompt.ifBlank { "أجب عما يأتي:" }} (${q.marks} درجة)", color = Color(0xFF0F172A), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                q.effectiveBranches().filter(String::isNotBlank).forEachIndexed { bi, bt ->
+                                    Text("${ls.getOrElse(bi) { "${bi + 1}" }}) $bt", color = Color(0xFF1E293B), fontSize = 11.5.sp, modifier = Modifier.padding(start = 10.dp))
+                                }
                             }
                         }
                     }
@@ -531,6 +591,36 @@ fun TeacherExamQuestionsGeneratorScreen(viewModel: SchoolViewModel) {
                 }
             }
         )
+    }
+    mathTarget?.let { (qIdx, bIdx, initTxt) ->
+        val row = rows.getOrNull(qIdx)
+        if (row != null) {
+            val ls = listOf("أ", "ب", "ج", "د", "هـ", "و")
+            val dlgTitle = if (bIdx == null) "معادلة ورموز — السؤال ${qIdx + 1}" else "معادلة ورموز — س${qIdx + 1} فرع (${ls.getOrElse(bIdx) { "${bIdx + 1}" }})"
+            MathFormulaEditorDialog(
+                title = dlgTitle,
+                initialText = initTxt,
+                emerald = emerald,
+                teal = teal,
+                onDismiss = { mathTarget = null },
+                onApply = { updated ->
+                    rows = rows.toMutableList().also { list ->
+                        val cur = list[qIdx]
+                        list[qIdx] = if (bIdx == null) {
+                            cur.copy(draft = cur.draft.copy(mainPrompt = updated))
+                        } else {
+                            val bc = cur.draft.branches.toMutableList().also { br ->
+                                if (bIdx in br.indices) br[bIdx] = updated
+                            }
+                            cur.copy(draft = cur.draft.copy(branches = bc))
+                        }
+                    }
+                    mathTarget = null
+                }
+            )
+        } else {
+            mathTarget = null
+        }
     }
     delTarget?.let { t ->
         AlertDialog(

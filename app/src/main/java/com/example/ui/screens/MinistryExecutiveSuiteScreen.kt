@@ -1663,9 +1663,64 @@ internal fun exportOfficialExamQuestionsPaperPdf(
     examInstructionNote: String,
     questions: List<ExamQuestionItemDraft>,
     isPrimaryStage: Boolean = false,
+    preRenderedMath: Map<String, android.graphics.Bitmap>? = null,
     onResult: (Boolean, String) -> Unit
 ) {
     try {
+        val preBranchLetters = listOf("أ", "ب", "ج", "د", "هـ", "و")
+        val preQuestions = questions.filter {
+            it.mainPrompt.isNotBlank() || it.effectiveBranches().any { b -> b.isNotBlank() }
+        }.ifEmpty { questions }
+        if (preRenderedMath == null) {
+            val renderKeys = mutableListOf<String>()
+            val renderItems = mutableListOf<Pair<String, Boolean>>()
+            preQuestions.forEachIndexed { idx, q ->
+                val pTxt = q.mainPrompt.ifBlank { "أجب عما يأتي:" }
+                val qLine = "س${idx + 1} / $pTxt   (${q.marks} درجة)"
+                if (com.example.util.KaTeXRenderer.hasMath(qLine)) {
+                    renderKeys.add("q_$idx")
+                    renderItems.add(qLine to true)
+                }
+                q.effectiveBranches().filter { it.isNotBlank() }.forEachIndexed { bIdx, bText ->
+                    val bLtr = preBranchLetters.getOrElse(bIdx) { "${bIdx + 1}" }
+                    val bLine = if (bText.startsWith("فرع") || bText.startsWith("$bLtr)") || bText.startsWith("($bLtr)")) bText else "$bLtr) $bText"
+                    if (com.example.util.KaTeXRenderer.hasMath(bLine)) {
+                        renderKeys.add("b_${idx}_$bIdx")
+                        renderItems.add(bLine to false)
+                    }
+                }
+            }
+            if (renderItems.isNotEmpty()) {
+                com.example.util.KaTeXRenderer.renderBlocks(
+                    context = context,
+                    items = renderItems,
+                    widthCssPx = 520,
+                    fontSizePx = 12f
+                ) { bitmaps ->
+                    val map = HashMap<String, android.graphics.Bitmap>(bitmaps.size)
+                    renderKeys.forEachIndexed { i, k -> bitmaps.getOrNull(i)?.let { map[k] = it } }
+                    exportOfficialExamQuestionsPaperPdf(
+                        context = context,
+                        schoolId = schoolId,
+                        schoolName = schoolName,
+                        principalName = principalName,
+                        subjectTeacherName = subjectTeacherName,
+                        academicYear = academicYear,
+                        examSubject = examSubject,
+                        examGradeClass = examGradeClass,
+                        examRound = examRound,
+                        examDuration = examDuration,
+                        examDate = examDate,
+                        examInstructionNote = examInstructionNote,
+                        questions = questions,
+                        isPrimaryStage = isPrimaryStage,
+                        preRenderedMath = map,
+                        onResult = onResult
+                    )
+                }
+                return
+            }
+        }
         val pdfDocument = PdfDocument()
         val pageWidth = 595
         val pageHeight = 842
@@ -1781,22 +1836,33 @@ internal fun exportOfficialExamQuestionsPaperPdf(
                 val promptText = q.mainPrompt.ifBlank { "أجب عما يأتي:" }
                 val fullQuestionLine = "س$qNum / $promptText   (${q.marks} درجة)"
 
-                // Wrap main question line if long
-                val words = fullQuestionLine.split(" ")
-                var lineBuf = StringBuilder()
-                for (w in words) {
-                    val candidate = if (lineBuf.isEmpty()) w else "$lineBuf $w"
-                    if (questionTitlePaint.measureText(candidate) > totalWidth - 16f) {
-                        canvas.drawText(lineBuf.toString(), rightMargin, currentY, questionTitlePaint)
-                        currentY += 18f
-                        lineBuf = StringBuilder(w)
-                    } else {
-                        lineBuf = StringBuilder(candidate)
+                val qBmp = preRenderedMath?.get("q_$idx")?.takeIf { !it.isRecycled }
+                if (qBmp != null) {
+                    val drawW = totalWidth
+                    val drawH = qBmp.height * (drawW / qBmp.width.toFloat().coerceAtLeast(1f))
+                    val topY = currentY - 11f
+                    if (topY + drawH < pageHeight - 108f) {
+                        val dst = RectF(leftMargin, topY, leftMargin + drawW, topY + drawH)
+                        canvas.drawBitmap(qBmp, null, dst, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
+                        currentY = topY + drawH + 14f
                     }
-                }
-                if (lineBuf.isNotEmpty()) {
-                    canvas.drawText(lineBuf.toString(), rightMargin, currentY, questionTitlePaint)
-                    currentY += 19f
+                } else {
+                    val words = fullQuestionLine.split(" ")
+                    var lineBuf = StringBuilder()
+                    for (w in words) {
+                        val candidate = if (lineBuf.isEmpty()) w else "$lineBuf $w"
+                        if (questionTitlePaint.measureText(candidate) > totalWidth - 16f) {
+                            canvas.drawText(lineBuf.toString(), rightMargin, currentY, questionTitlePaint)
+                            currentY += 18f
+                            lineBuf = StringBuilder(w)
+                        } else {
+                            lineBuf = StringBuilder(candidate)
+                        }
+                    }
+                    if (lineBuf.isNotEmpty()) {
+                        canvas.drawText(lineBuf.toString(), rightMargin, currentY, questionTitlePaint)
+                        currentY += 19f
+                    }
                 }
 
                 // Branches indented underneath
@@ -1809,21 +1875,33 @@ internal fun exportOfficialExamQuestionsPaperPdf(
                         } else {
                             "$bLetter) $bText"
                         }
-                        val bWords = branchLine.split(" ")
-                        var bBuf = StringBuilder()
-                        for (bw in bWords) {
-                            val cand = if (bBuf.isEmpty()) bw else "$bBuf $bw"
-                            if (branchPaint.measureText(cand) > totalWidth - 36f) {
-                                canvas.drawText(bBuf.toString(), rightMargin - 16f, currentY, branchPaint)
-                                currentY += 16f
-                                bBuf = StringBuilder(bw)
-                            } else {
-                                bBuf = StringBuilder(cand)
+                        val bBmp = preRenderedMath?.get("b_${idx}_$bIdx")?.takeIf { !it.isRecycled }
+                        if (bBmp != null) {
+                            val drawW = (totalWidth - 16f).coerceAtLeast(100f)
+                            val drawH = bBmp.height * (drawW / bBmp.width.toFloat().coerceAtLeast(1f))
+                            val topY = currentY - 10f
+                            if (topY + drawH < pageHeight - 108f) {
+                                val dst = RectF(leftMargin, topY, leftMargin + drawW, topY + drawH)
+                                canvas.drawBitmap(bBmp, null, dst, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
+                                currentY = topY + drawH + 11f
                             }
-                        }
-                        if (bBuf.isNotEmpty()) {
-                            canvas.drawText(bBuf.toString(), rightMargin - 16f, currentY, branchPaint)
-                            currentY += 17f
+                        } else {
+                            val bWords = branchLine.split(" ")
+                            var bBuf = StringBuilder()
+                            for (bw in bWords) {
+                                val cand = if (bBuf.isEmpty()) bw else "$bBuf $bw"
+                                if (branchPaint.measureText(cand) > totalWidth - 36f) {
+                                    canvas.drawText(bBuf.toString(), rightMargin - 16f, currentY, branchPaint)
+                                    currentY += 16f
+                                    bBuf = StringBuilder(bw)
+                                } else {
+                                    bBuf = StringBuilder(cand)
+                                }
+                            }
+                            if (bBuf.isNotEmpty()) {
+                                canvas.drawText(bBuf.toString(), rightMargin - 16f, currentY, branchPaint)
+                                currentY += 17f
+                            }
                         }
                     }
                 }
@@ -1873,6 +1951,7 @@ internal fun exportOfficialExamQuestionsPaperPdf(
             }
         }
         pdfDocument.close()
+        preRenderedMath?.values?.forEach { if (!it.isRecycled) it.recycle() }
 
         runCatching {
             val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
