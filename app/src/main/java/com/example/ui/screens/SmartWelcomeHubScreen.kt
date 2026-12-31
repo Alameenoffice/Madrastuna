@@ -1,142 +1,153 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.example.model.AppSection
-import com.example.model.PlatformLivePresenceSummary
-import com.example.model.UserAccount
-import com.example.model.UserRole
-import com.example.reading.ReadingMascotCanvas
-import com.example.ui.theme.DeepEmerald
-import com.example.ui.theme.EmeraldAccent
-import com.example.ui.theme.GoldAccent
-import com.example.ui.theme.GoldLight
-import com.example.ui.theme.InfoBlue
+import androidx.compose.ui.text.style.*
+import androidx.compose.ui.unit.*
+import com.example.model.*
+import com.example.ui.theme.*
 import kotlinx.coroutines.delay
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.roundToInt
-import kotlin.math.sin
+import kotlin.math.*
 
-private const val HERO_READING_OASIS_ID = "hero_reading_oasis"
-private const val HERO_SCHOOL_PORTAL_ID = "hero_school_portal"
+private enum class HubHeroArt { ADMIN_GATE, TEACHER_BOOK, STUDENT_RISE, PARENT_SHIELD, CANTEEN_STORE, DRIVER_ROUTE }
 
-private enum class BubbleArtKind {
-    READING_OASIS,
-    MANAGEMENT_CENTER,
-    SMART_ADVISOR,
-    LIVE_PRESENCE,
-    STAFF_STUDENTS,
-    CANTEEN_WALLET,
-    SCHOOL_TRANSPORT,
-    ATTENDANCE_CHECK,
-    HOMEWORK_SCHEDULE,
-    EXAMS_GRADES,
-    PARENT_CHAT,
-    INSTANT_ALERTS,
-    READING_CHAMPIONS
+private enum class HubCardIcon {
+    MGMT, ADVISOR, STAFF, PRESENCE, CANTEEN, TRANSPORT,
+    GRADES, HOMEWORK, ATTENDANCE, CHAT, CHAMPIONS, ALERTS
 }
 
-private enum class BubbleTone {
-    EMERALD,
-    GOLD,
-    SKY
-}
+private enum class HubTone { EMERALD, TEAL, GOLD, BLUE }
 
-private data class InteractiveBubbleNode(
+private data class HubActionCard(
     val id: String,
-    val bubbleLabel: String,
-    val dockTitle: String,
-    val dockDescription: String,
-    val artKind: BubbleArtKind,
-    val tone: BubbleTone,
-    val sizeScale: Float = 1f,
+    val title: String,
+    val subtitle: String,
+    val icon: HubCardIcon,
+    val tone: HubTone,
+    val hasLiveDot: Boolean = false,
     val onOpen: () -> Unit
 )
 
-/**
- * Interactive Floating Bubbles Hub ("الواجهة التفاعلية"):
- * - Full-screen organic floating bubble constellation (zero LazyColumn / vertical card stacks).
- * - Platform-native colors from MaterialTheme.colorScheme (Royal Emerald, luminous white/ivory, gold & sky accents).
- * - Zero text emojis, zero Material Icons; 100% Compose Canvas vectors + live ReadingMascotCanvas in center hero bubble.
- * - Single tap selects bubble with spring pop + haptic feedback & updates bottom dock; double tap opens directly.
- */
+private data class HubOasisItem(
+    val id: String,
+    val label: String,
+    val kind: Int,
+    val onOpen: () -> Unit
+)
+
+private data class HubPalette(
+    val isDark: Boolean,
+    val pageBg: Color,
+    val cardBg: Color,
+    val cardBorder: Color,
+    val ink: Color,
+    val subInk: Color,
+    val pillBg: Color,
+    val primaryBtn: Color,
+    val heroStart: Color,
+    val heroEnd: Color,
+    val heroBorder: Color,
+    val goldStroke: Color
+)
+
+@Composable
+private fun rememberHubPalette(): HubPalette {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    return remember(isDark) {
+        if (isDark) HubPalette(
+            isDark = true, pageBg = Color(0xFF071612), cardBg = Color(0xFF0F241E),
+            cardBorder = Color(0xFF1D3F35), ink = Color(0xFFECFDF5), subInk = Color(0xFF9EB5AC),
+            pillBg = Color(0xFF123027), primaryBtn = RoyalGreen, heroStart = Color(0xFF064E3B),
+            heroEnd = Color(0xFF042F24), heroBorder = GoldLight.copy(alpha = 0.55f), goldStroke = GoldLight
+        ) else HubPalette(
+            isDark = false, pageBg = Color(0xFFF2F7F5), cardBg = Color.White,
+            cardBorder = Color(0xFFDCE7E2), ink = Color(0xFF0A2E24), subInk = Color(0xFF64748B),
+            pillBg = Color(0xFFE3EFEA), primaryBtn = DeepForestGreen, heroStart = DeepForestGreen,
+            heroEnd = DeepEmerald, heroBorder = GoldAccent.copy(alpha = 0.72f), goldStroke = GoldLight
+        )
+    }
+}
+
+private fun HubTone.accent(isDark: Boolean): Color = when (this) {
+    HubTone.EMERALD -> if (isDark) Color(0xFF34D399) else DeepEmerald
+    HubTone.TEAL -> if (isDark) Color(0xFF5EEAD4) else Color(0xFF0F766E)
+    HubTone.GOLD -> if (isDark) GoldLight else GoldDeep
+    HubTone.BLUE -> if (isDark) Color(0xFF93C5FD) else InfoBlue
+}
+
+private fun HubTone.container(isDark: Boolean): Color = when (this) {
+    HubTone.EMERALD -> if (isDark) Color(0xFF10372B) else Color(0xFFE7F6F0)
+    HubTone.TEAL -> if (isDark) Color(0xFF113534) else Color(0xFFE6F4F3)
+    HubTone.GOLD -> if (isDark) Color(0xFF38290C) else WarmGoldLight
+    HubTone.BLUE -> if (isDark) Color(0xFF132A48) else Color(0xFFEBF3FE)
+}
+
+private fun buildHubRoleCards(
+    user: UserAccount,
+    presence: PlatformLivePresenceSummary,
+    isDriver: Boolean,
+    isCanteenOnly: Boolean,
+    isTransportSub: Boolean,
+    readingOn: Boolean,
+    onNav: (AppSection) -> Unit,
+    onAdvisor: () -> Unit,
+    onMgmt: () -> Unit,
+    onPresence: () -> Unit,
+    onCanteen: () -> Unit,
+    onWallet: () -> Unit,
+    onAlerts: () -> Unit,
+    onReading: () -> Unit,
+    onClassic: () -> Unit
+): List<HubActionCard> = when {
+    user.role == UserRole.ADMIN -> listOf(
+        HubActionCard("admin_mgmt", "مركز الإدارة", "اللوحة والتقارير", HubCardIcon.MGMT, HubTone.EMERALD, onOpen = onMgmt),
+        HubActionCard("admin_advisor", "المستشار الذكي", "تحليل وتوجيه", HubCardIcon.ADVISOR, HubTone.BLUE, onOpen = onAdvisor),
+        HubActionCard("admin_staff", "الكوادر والطلبة", "الحسابات والصفوف", HubCardIcon.STAFF, HubTone.TEAL) { onNav(AppSection.ADMIN_ACCOUNTS) },
+        HubActionCard("admin_presence", "النشاط اللحظي", if (presence.activeNowCount > 0) "${presence.activeNowCount} متصل الآن" else "المتصلون الآن", HubCardIcon.PRESENCE, HubTone.EMERALD, hasLiveDot = true, onOpen = onPresence),
+        HubActionCard("admin_canteen", "الحانوت والمحفظة", "البيع والرصيد", HubCardIcon.CANTEEN, HubTone.GOLD, onOpen = onCanteen),
+        HubActionCard("admin_transport", "النقل المدرسي", "الخطوط والحافلات", HubCardIcon.TRANSPORT, HubTone.TEAL) { onNav(AppSection.SCHOOL_TRANSPORT) }
+    )
+    isDriver -> listOf(
+        HubActionCard("driver_transport", "النقل المدرسي", "الماسح والرحلات", HubCardIcon.TRANSPORT, HubTone.EMERALD, onOpen = onClassic),
+        HubActionCard("driver_schedule", "الجدول اليومي", "مواعيد الخطوط", HubCardIcon.HOMEWORK, HubTone.TEAL, onOpen = onClassic),
+        HubActionCard("driver_alerts", "الإشعارات", "تنبيهات المدرسة", HubCardIcon.ALERTS, HubTone.GOLD, onOpen = onClassic)
+    )
+    isCanteenOnly -> listOf(
+        HubActionCard("canteen_main", "نقطة البيع", "الحانوت المدرسي", HubCardIcon.CANTEEN, HubTone.GOLD, onOpen = onCanteen),
+        HubActionCard("canteen_schedule", "الجدول", "مواعيد الدوام", HubCardIcon.HOMEWORK, HubTone.TEAL) { onNav(AppSection.SCHEDULE_HOMEWORK) },
+        HubActionCard("canteen_alerts", "الإشعارات", "تنبيهات المدرسة", HubCardIcon.ALERTS, HubTone.BLUE, onOpen = onAlerts)
+    )
+    user.role == UserRole.TEACHER -> buildList {
+        add(HubActionCard("teacher_attendance", "الحضور والغياب", "رصد اليوم", HubCardIcon.ATTENDANCE, HubTone.EMERALD) { onNav(AppSection.ATTENDANCE) })
+        add(HubActionCard("teacher_homework", "الجدول والواجبات", "الحصص والمهام", HubCardIcon.HOMEWORK, HubTone.TEAL) { onNav(AppSection.SCHEDULE_HOMEWORK) })
+        add(HubActionCard("teacher_grades", "الصفوف والدرجات", "الامتحانات والنتائج", HubCardIcon.GRADES, HubTone.GOLD) { onNav(AppSection.EXAMS_GRADES) })
+        add(HubActionCard("teacher_chat", "التواصل المدرسي", "رسائل الأهل", HubCardIcon.CHAT, HubTone.BLUE) { onNav(AppSection.REPORTS_CHAT) })
+        if (readingOn) add(HubActionCard("teacher_champions", "أبطال القراءة", "متابعة التميّز", HubCardIcon.CHAMPIONS, HubTone.GOLD, onOpen = onReading))
+        add(HubActionCard("teacher_alerts", "التنبيهات الفورية", "إشعارات المدرسة", HubCardIcon.ALERTS, HubTone.EMERALD, onOpen = onAlerts))
+    }
+    else -> buildList {
+        add(HubActionCard("stu_lessons", "الجدول والواجبات", "حصص اليوم", HubCardIcon.HOMEWORK, HubTone.TEAL) { onNav(AppSection.SCHEDULE_HOMEWORK) })
+        add(HubActionCard("stu_grades", "الدرجات والتفوق", "النتائج والتقارير", HubCardIcon.GRADES, HubTone.EMERALD) { onNav(AppSection.EXAMS_GRADES) })
+        add(HubActionCard("stu_attendance", "الحضور والمواظبة", "الدوام اليومي", HubCardIcon.ATTENDANCE, HubTone.EMERALD) { onNav(AppSection.ATTENDANCE) })
+        add(HubActionCard("stu_canteen", "المحفظة الذكية", "رصيد الحانوت", HubCardIcon.CANTEEN, HubTone.GOLD, onOpen = onWallet))
+        if (isTransportSub) add(HubActionCard("stu_transport", "النقل المدرسي", "خط الحافلة", HubCardIcon.TRANSPORT, HubTone.TEAL) { onNav(AppSection.SCHOOL_TRANSPORT) })
+        add(HubActionCard("stu_alerts", "التنبيهات الفورية", "أخبار المدرسة", HubCardIcon.ALERTS, HubTone.BLUE, onOpen = onAlerts))
+    }
+}
+
 @Composable
 fun SmartWelcomeHubScreen(
     currentUser: UserAccount,
@@ -161,1623 +172,614 @@ fun SmartWelcomeHubScreen(
     oasesConfig: com.example.model.SchoolOasesConfig = com.example.model.SchoolOasesConfig(),
     modifier: Modifier = Modifier
 ) {
-    val colorScheme = MaterialTheme.colorScheme
+    val pal = rememberHubPalette()
     val haptic = LocalHapticFeedback.current
-    val density = LocalDensity.current
-
-    val displaySchoolName = schoolName.trim().ifBlank { "مدرستي الذكية" }
-    val userFullName = currentUser.fullName.trim().ifBlank { currentUser.username.trim().ifBlank { "عضو المنصة" } }
-
-    val isBusDriver = currentUser.isBusDriverAccount
-    val isCanteenStaffOnly = canManageCanteen && currentUser.role != UserRole.ADMIN && !isBusDriver
-
-    val roleGateLabel = when {
-        isBusDriver -> "النقل المدرسي"
-        currentUser.role == UserRole.ADMIN -> "المدير"
-        isCanteenStaffOnly -> "الحانوت المدرسي"
-        currentUser.role == UserRole.TEACHER -> "المعلم"
-        currentUser.role == UserRole.STUDENT -> "الطالب"
-        currentUser.role == UserRole.PARENT -> "ولي الأمر"
-        else -> "الكادر"
+    val density = LocalDensity.current.density
+    val isDriver = currentUser.isBusDriverAccount
+    val isCanteenOnly = canManageCanteen && currentUser.role != UserRole.ADMIN && !isDriver
+    val schoolLabel = schoolName.trim().ifBlank { "مدرستي الذكية" }
+    val userLabel = currentUser.fullName.trim().ifBlank { currentUser.username.trim().ifBlank { "عضو المنصة" } }
+    val roleLabel = when {
+        isDriver -> "بوابة النقل المدرسي"
+        currentUser.role == UserRole.ADMIN -> "بوابة المدير"
+        isCanteenOnly -> "بوابة الحانوت المدرسي"
+        currentUser.role == UserRole.TEACHER -> "بوابة المعلم"
+        currentUser.role == UserRole.STUDENT -> "بوابة الطالب"
+        currentUser.role == UserRole.PARENT -> "بوابة ولي الأمر"
+        else -> "بوابة الكادر"
     }
-
-    // Center Hero Bubble — Exclusively "واحة القراءة الذكية" (never duplicated in outer ring)
-    val heroOasisNode = remember(onOpenReadingOasis) {
-        InteractiveBubbleNode(
-            id = HERO_READING_OASIS_ID,
-            bubbleLabel = "واحة القراءة",
-            dockTitle = "واحة القراءة الذكية",
-            dockDescription = "رحلة القراءة المقطعية، كتاب قراءتي الجديدة التفاعلي، ودوري أبطال الصف",
-            artKind = BubbleArtKind.READING_OASIS,
-            tone = BubbleTone.EMERALD,
-            onOpen = onOpenReadingOasis
+    val heroSpec = when {
+        currentUser.role == UserRole.ADMIN -> Triple(HubHeroArt.ADMIN_GATE, "بوابة القيادة المدرسية", "وصول موحّد ومباشر إلى جميع أنظمة المدرسة")
+        isDriver -> Triple(HubHeroArt.DRIVER_ROUTE, "بوابة النقل المدرسي", "الماسح اليومي ومتابعة الخطوط والتنبيهات")
+        isCanteenOnly -> Triple(HubHeroArt.CANTEEN_STORE, "بوابة الحانوت الذكي", "إدارة المبيعات اليومية والمقصف المدرسي")
+        currentUser.role == UserRole.TEACHER -> Triple(HubHeroArt.TEACHER_BOOK, "بوابة المعلم الذكية", "حصصك وطلبتك وأدواتك التعليمية في مكان واحد")
+        currentUser.role == UserRole.STUDENT -> Triple(HubHeroArt.STUDENT_RISE, "رحلتك التعليمية الذكية", "دروسك ومهامك اليومية وإنجازاتك في مكان واحد")
+        currentUser.role == UserRole.PARENT -> Triple(HubHeroArt.PARENT_SHIELD, "بوابة متابعة الأبناء", "الحضور والدرجات والتواصل المدرسي المباشر")
+        else -> Triple(HubHeroArt.ADMIN_GATE, "بوابة مدرستي الذكية", "وصول موحّد إلى خدمات المنصة التعليمية")
+    }
+    val cards = remember(currentUser, presenceSummary.activeNowCount, isDriver, isCanteenOnly, isStudentSubscribedToTransport, oasesConfig.readingOasisEnabled) {
+        buildHubRoleCards(
+            currentUser, presenceSummary, isDriver, isCanteenOnly, isStudentSubscribedToTransport, oasesConfig.readingOasisEnabled,
+            onNavigateSection, onOpenSmartAdvisor, onOpenManagementCenter, onOpenLivePresence,
+            onOpenCanteenPos, onOpenStudentWallet, onOpenNotifications, onOpenReadingOasis, onGoToClassicHome
         )
     }
-
-    val heroSchoolPortalNode = remember(displaySchoolName, onGoToClassicHome) {
-        InteractiveBubbleNode(
-            id = HERO_SCHOOL_PORTAL_ID,
-            bubbleLabel = "بوابة المدرسة",
-            dockTitle = displaySchoolName,
-            dockDescription = "الدخول المباشر إلى اللوحة الرئيسية ومتابعة كافة الأقسام والخدمات المدرسية",
-            artKind = BubbleArtKind.MANAGEMENT_CENTER,
-            tone = BubbleTone.EMERALD,
-            onOpen = onGoToClassicHome
-        )
-    }
-    val centerHeroNode = if (oasesConfig.anyEnabled) heroOasisNode else heroSchoolPortalNode
-
-    // Role-based surrounding floating bubbles (each appears once, short crisp 1-2 word labels)
-    val outerBubbles = remember(
-        currentUser.id,
-        currentUser.role,
-        isBusDriver,
-        isCanteenStaffOnly,
-        isStudentSubscribedToTransport,
-        presenceSummary.activeNowCount,
-        presenceSummary.activeTodayCount
-    ) {
-        when {
-            currentUser.role == UserRole.ADMIN -> listOf(
-                InteractiveBubbleNode(
-                    id = "admin_mgmt",
-                    bubbleLabel = "مركز الإدارة",
-                    dockTitle = "مركز الإدارة",
-                    dockDescription = "التحليلات والتقارير التنفيذية ومؤشرات الأداء المدرسي الشاملة",
-                    artKind = BubbleArtKind.MANAGEMENT_CENTER,
-                    tone = BubbleTone.GOLD,
-                    sizeScale = 1.04f,
-                    onOpen = onOpenManagementCenter
-                ),
-                InteractiveBubbleNode(
-                    id = "admin_advisor",
-                    bubbleLabel = "المستشار الذكي",
-                    dockTitle = "المستشار الذكي",
-                    dockDescription = "قراءة فورية لمؤشرات المدرسة وتوصيات إدارية وتربوية عملية",
-                    artKind = BubbleArtKind.SMART_ADVISOR,
-                    tone = BubbleTone.SKY,
-                    sizeScale = 1.02f,
-                    onOpen = onOpenSmartAdvisor
-                ),
-                InteractiveBubbleNode(
-                    id = "admin_presence",
-                    bubbleLabel = "النشاط اللحظي",
-                    dockTitle = "النشاط اللحظي للمنصة",
-                    dockDescription = "متواجدون الآن: ${presenceSummary.activeNowCount} متصل • الفعّالون اليوم: ${presenceSummary.activeTodayCount}",
-                    artKind = BubbleArtKind.LIVE_PRESENCE,
-                    tone = BubbleTone.EMERALD,
-                    sizeScale = 0.98f,
-                    onOpen = onOpenLivePresence
-                ),
-                InteractiveBubbleNode(
-                    id = "admin_staff",
-                    bubbleLabel = "الكوادر والطلبة",
-                    dockTitle = "الكوادر والطلبة",
-                    dockDescription = "إدارة سجلات الكادر التدريسي وحسابات الطلبة والصفوف والشعب",
-                    artKind = BubbleArtKind.STAFF_STUDENTS,
-                    tone = BubbleTone.SKY,
-                    sizeScale = 1.00f,
-                    onOpen = { onNavigateSection(AppSection.ADMIN_ACCOUNTS) }
-                ),
-                InteractiveBubbleNode(
-                    id = "admin_canteen",
-                    bubbleLabel = "الحانوت والمحفظة",
-                    dockTitle = "الحانوت والمحفظة الذكية",
-                    dockDescription = "نقطة البيع السريعة وشحن ومتابعة محافظ الطلبة الإلكترونية",
-                    artKind = BubbleArtKind.CANTEEN_WALLET,
-                    tone = BubbleTone.GOLD,
-                    sizeScale = 0.98f,
-                    onOpen = onOpenCanteenPos
-                ),
-                InteractiveBubbleNode(
-                    id = "admin_transport",
-                    bubbleLabel = "النقل المدرسي",
-                    dockTitle = "النقل المدرسي",
-                    dockDescription = "تنظيم خطوط النقل والمركبات والطلبة المشتركين بمتابعة دقيقة",
-                    artKind = BubbleArtKind.SCHOOL_TRANSPORT,
-                    tone = BubbleTone.EMERALD,
-                    sizeScale = 0.96f,
-                    onOpen = { onNavigateSection(AppSection.SCHOOL_TRANSPORT) }
-                )
-            )
-
-            isBusDriver -> listOf(
-                InteractiveBubbleNode(
-                    id = "driver_transport",
-                    bubbleLabel = "النقل",
-                    dockTitle = "إدارة خط النقل المدرسي",
-                    dockDescription = "تسجيل صعود ونزول الطلبة وإرسال إشعارات تحرك المركبة للخط",
-                    artKind = BubbleArtKind.SCHOOL_TRANSPORT,
-                    tone = BubbleTone.EMERALD,
-                    sizeScale = 1.05f,
-                    onOpen = onGoToClassicHome
-                ),
-                InteractiveBubbleNode(
-                    id = "driver_schedule",
-                    bubbleLabel = "الجدول",
-                    dockTitle = "جدول الرحلات اليومية",
-                    dockDescription = "استعراض مواعيد الرحلات وقائمة الطلبة المشتركين في خطك",
-                    artKind = BubbleArtKind.HOMEWORK_SCHEDULE,
-                    tone = BubbleTone.GOLD,
-                    sizeScale = 0.98f,
-                    onOpen = onGoToClassicHome
-                ),
-                InteractiveBubbleNode(
-                    id = "driver_alerts",
-                    bubbleLabel = "الإشعارات",
-                    dockTitle = "الإشعارات والتبليغات",
-                    dockDescription = "متابعة تنبيهات الإدارة المدرسية ومستجدات خطوط النقل",
-                    artKind = BubbleArtKind.INSTANT_ALERTS,
-                    tone = BubbleTone.SKY,
-                    sizeScale = 0.96f,
-                    onOpen = onGoToClassicHome
-                )
-            )
-
-            isCanteenStaffOnly -> listOf(
-                InteractiveBubbleNode(
-                    id = "canteen_main",
-                    bubbleLabel = "الحانوت",
-                    dockTitle = "الحانوت الذكي",
-                    dockDescription = "تنفيذ المشتريات السريعة وشحن أرصدة الطلبة بالبطاقة الرقمية",
-                    artKind = BubbleArtKind.CANTEEN_WALLET,
-                    tone = BubbleTone.GOLD,
-                    sizeScale = 1.05f,
-                    onOpen = onOpenCanteenPos
-                ),
-                InteractiveBubbleNode(
-                    id = "canteen_schedule",
-                    bubbleLabel = "الجدول",
-                    dockTitle = "الجدول والدوام اليومي",
-                    dockDescription = "متابعة مواعيد الحصص والفرص والجدول المدرسي اليومي",
-                    artKind = BubbleArtKind.HOMEWORK_SCHEDULE,
-                    tone = BubbleTone.EMERALD,
-                    sizeScale = 0.98f,
-                    onOpen = { onNavigateSection(AppSection.SCHEDULE_HOMEWORK) }
-                ),
-                InteractiveBubbleNode(
-                    id = "canteen_alerts",
-                    bubbleLabel = "الإشعارات",
-                    dockTitle = "الإشعارات الفورية",
-                    dockDescription = "الاطلاع على التبليغات المدرسية والتنبيهات الحديثة",
-                    artKind = BubbleArtKind.INSTANT_ALERTS,
-                    tone = BubbleTone.SKY,
-                    sizeScale = 0.96f,
-                    onOpen = onOpenNotifications
-                )
-            )
-
-            currentUser.role == UserRole.TEACHER -> listOf(
-                InteractiveBubbleNode(
-                    id = "teacher_grades",
-                    bubbleLabel = "الصفوف والدرجات",
-                    dockTitle = "الصفوف والدرجات",
-                    dockDescription = "رصد درجات الامتحانات وتقييم مستوى الطلبة في صفوفك",
-                    artKind = BubbleArtKind.EXAMS_GRADES,
-                    tone = BubbleTone.GOLD,
-                    sizeScale = 1.04f,
-                    onOpen = { onNavigateSection(AppSection.EXAMS_GRADES) }
-                ),
-                InteractiveBubbleNode(
-                    id = "teacher_homework",
-                    bubbleLabel = "الواجبات",
-                    dockTitle = "الواجبات والجدول",
-                    dockDescription = "نشر الواجبات اليومية ومتابعة الجدول الأسبوعي والتحضير",
-                    artKind = BubbleArtKind.HOMEWORK_SCHEDULE,
-                    tone = BubbleTone.SKY,
-                    sizeScale = 1.00f,
-                    onOpen = { onNavigateSection(AppSection.SCHEDULE_HOMEWORK) }
-                ),
-                InteractiveBubbleNode(
-                    id = "teacher_attendance",
-                    bubbleLabel = "الحضور",
-                    dockTitle = "سجل الحضور والغياب",
-                    dockDescription = "رصد المواظبة اليومية لصفوفك وشعبك المسندة بسهولة",
-                    artKind = BubbleArtKind.ATTENDANCE_CHECK,
-                    tone = BubbleTone.EMERALD,
-                    sizeScale = 1.00f,
-                    onOpen = { onNavigateSection(AppSection.ATTENDANCE) }
-                ),
-                InteractiveBubbleNode(
-                    id = "teacher_chat",
-                    bubbleLabel = "التواصل",
-                    dockTitle = "التواصل مع أولياء الأمور",
-                    dockDescription = "إرسال التبليغات التربوية والتواصل المباشر مع العائلات",
-                    artKind = BubbleArtKind.PARENT_CHAT,
-                    tone = BubbleTone.SKY,
-                    sizeScale = 0.98f,
-                    onOpen = { onNavigateSection(AppSection.REPORTS_CHAT) }
-                ),
-                InteractiveBubbleNode(
-                    id = "teacher_champions",
-                    bubbleLabel = "أبطال القراءة",
-                    dockTitle = "أبطال القراءة",
-                    dockDescription = "متابعة تميّز طلبتك وتقدمهم في دوري أبطال القراءة بالصف",
-                    artKind = BubbleArtKind.READING_CHAMPIONS,
-                    tone = BubbleTone.GOLD,
-                    sizeScale = 1.02f,
-                    onOpen = onOpenReadingOasis
-                )
-            )
-
-            else -> buildList {
-                add(
-                    InteractiveBubbleNode(
-                        id = "stu_lessons",
-                        bubbleLabel = "الدروس والواجبات",
-                        dockTitle = "الدروس والواجبات",
-                        dockDescription = "الجدول الأسبوعي والواجبات البيتية والمناهج الدراسية اليومية",
-                        artKind = BubbleArtKind.HOMEWORK_SCHEDULE,
-                        tone = BubbleTone.SKY,
-                        sizeScale = 1.04f,
-                        onOpen = { onNavigateSection(AppSection.SCHEDULE_HOMEWORK) }
-                    )
-                )
-                add(
-                    InteractiveBubbleNode(
-                        id = "stu_grades",
-                        bubbleLabel = "الدرجات والتفوق",
-                        dockTitle = "الدرجات والتفوق",
-                        dockDescription = "متابعة نتائج الامتحانات والشهادات ومستوى التقدم العلمي",
-                        artKind = BubbleArtKind.EXAMS_GRADES,
-                        tone = BubbleTone.GOLD,
-                        sizeScale = 1.02f,
-                        onOpen = { onNavigateSection(AppSection.EXAMS_GRADES) }
-                    )
-                )
-                add(
-                    InteractiveBubbleNode(
-                        id = "stu_attendance",
-                        bubbleLabel = "الحضور",
-                        dockTitle = "الحضور والمواظبة",
-                        dockDescription = "متابعة سجل الدوام اليومي وحركة الدخول والانصراف والإجازات",
-                        artKind = BubbleArtKind.ATTENDANCE_CHECK,
-                        tone = BubbleTone.EMERALD,
-                        sizeScale = 0.98f,
-                        onOpen = { onNavigateSection(AppSection.ATTENDANCE) }
-                    )
-                )
-                add(
-                    InteractiveBubbleNode(
-                        id = "stu_canteen",
-                        bubbleLabel = "البطاقة والحانوت",
-                        dockTitle = "البطاقة والحانوت الذكي",
-                        dockDescription = "عرض الهوية الرقمية ورصيد المحفظة وحركة المشتريات في الحانوت",
-                        artKind = BubbleArtKind.CANTEEN_WALLET,
-                        tone = BubbleTone.GOLD,
-                        sizeScale = 1.00f,
-                        onOpen = onOpenStudentWallet
-                    )
-                )
-                if (isStudentSubscribedToTransport) {
-                    add(
-                        InteractiveBubbleNode(
-                            id = "stu_transport",
-                            bubbleLabel = "النقل المدرسي",
-                            dockTitle = "النقل المدرسي",
-                            dockDescription = "متابعة حالة الرحلة والمركبة المدرسية المشترك بها",
-                            artKind = BubbleArtKind.SCHOOL_TRANSPORT,
-                            tone = BubbleTone.EMERALD,
-                            sizeScale = 0.96f,
-                            onOpen = { onNavigateSection(AppSection.SCHOOL_TRANSPORT) }
-                        )
-                    )
-                }
-                add(
-                    InteractiveBubbleNode(
-                        id = "stu_alerts",
-                        bubbleLabel = "الإشعارات",
-                        dockTitle = "الإشعارات الفورية",
-                        dockDescription = "جميع التنبيهات المدرسية والتبليغات الرسمية في مكان واحد",
-                        artKind = BubbleArtKind.INSTANT_ALERTS,
-                        tone = BubbleTone.SKY,
-                        sizeScale = 0.96f,
-                        onOpen = onOpenNotifications
-                    )
-                )
-            }
+    val oases = remember(oasesConfig, isDriver, isCanteenOnly, onOpenQuranOasis, onOpenReadingOasis, onOpenMathOasis, onOpenEnglishOasis) {
+        if (isDriver || isCanteenOnly) emptyList() else buildList {
+            if (oasesConfig.quranOasisEnabled) add(HubOasisItem("quran", "القرآن", 0, onOpenQuranOasis))
+            if (oasesConfig.readingOasisEnabled) add(HubOasisItem("reading", "القراءة", 1, onOpenReadingOasis))
+            if (oasesConfig.mathOasisEnabled) add(HubOasisItem("math", "الرياضيات", 2, onOpenMathOasis))
+            if (oasesConfig.englishOasisEnabled) add(HubOasisItem("english", "الإنكليزية", 3, onOpenEnglishOasis))
         }
     }
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+    val enterA by animateFloatAsState(if (entered) 1f else 0f, tween(520, easing = FastOutSlowInEasing), label = "ea")
+    val heroRise by animateFloatAsState(if (entered) 0f else 22f, spring(0.82f, Spring.StiffnessLow), label = "hr")
+    val gridRise by animateFloatAsState(if (entered) 0f else 30f, spring(0.84f, Spring.StiffnessVeryLow), label = "gr")
+    val inf = rememberInfiniteTransition(label = "hub_inf")
+    val pulse by inf.animateFloat(0.45f, 1f, infiniteRepeatable(tween(1500, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "hp")
+    val drift by inf.animateFloat(-1f, 1f, infiniteRepeatable(tween(3400, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "hd")
+    val shimmer by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Restart), label = "hs")
+    val liveText = if (presenceSummary.activeNowCount > 0) "${presenceSummary.activeNowCount} متصل الآن" else "متصل الآن"
+    val (heroArt, heroTitle, heroSub) = heroSpec
 
-    var selectedBubbleId by remember(currentUser.id, oasesConfig.anyEnabled) { mutableStateOf(centerHeroNode.id) }
-    var lastTappedId by remember { mutableStateOf("") }
-    var lastTapTimestampMs by remember { mutableLongStateOf(0L) }
-    var popTriggerId by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(popTriggerId) {
-        if (popTriggerId != null) {
-            delay(220)
-            popTriggerId = null
-        }
-    }
-
-    val selectedNode = remember(selectedBubbleId, centerHeroNode, outerBubbles) {
-        if (selectedBubbleId == centerHeroNode.id) {
-            centerHeroNode
-        } else {
-            outerBubbles.firstOrNull { it.id == selectedBubbleId } ?: centerHeroNode
-        }
-    }
-
-    fun handleBubbleTap(node: InteractiveBubbleNode) {
-        val now = System.currentTimeMillis()
-        val isDoubleTap = lastTappedId == node.id && (now - lastTapTimestampMs) <= 460L
-        lastTappedId = node.id
-        lastTapTimestampMs = now
-        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        selectedBubbleId = node.id
-        popTriggerId = node.id
-        if (isDoubleTap) {
-            node.onOpen()
-        }
-    }
-
-    // Continuous smooth organic floating phase (independent per bubble via angle offsets)
-    val floatTransition = rememberInfiniteTransition(label = "bubbles_organic_constellation")
-    val phaseVertical by floatTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 6800, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "bubble_phase_y"
-    )
-    val phaseHorizontal by floatTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 8600, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "bubble_phase_x"
-    )
-    val heroHaloPulse by floatTransition.animateFloat(
-        initialValue = 0.92f,
-        targetValue = 1.09f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "hero_bubble_halo_pulse"
-    )
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colorScheme.background)
-            .testTag("smart_welcome_hub_screen")
-    ) {
-        SmartHubEnhancedAtmosphereCanvas(modifier = Modifier.fillMaxSize())
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing),
-            contentAlignment = Alignment.TopCenter
+    Box(modifier = modifier.fillMaxSize().background(pal.pageBg).testTag("smart_welcome_hub_screen")) {
+        Column(
+            modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = 600.dp)
+                modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // =========================================================================
-                // 1. LIGHT, CLEAN TOP HEADER (NO GIANT BOX, NO EXTRA BADGES)
-                // =========================================================================
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = enterA },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = "أهلاً بك، $userFullName",
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontSize = 20.sp,
-                                lineHeight = 26.sp
-                            ),
-                            fontWeight = FontWeight.ExtraBold,
-                            color = colorScheme.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "$displaySchoolName • بوابة $roleGateLabel",
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
-                            fontWeight = FontWeight.SemiBold,
-                            color = colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("أهلاً بك، $userLabel", color = pal.ink, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Surface(shape = CircleShape, color = pal.pillBg) {
+                            Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(Modifier.size(7.dp).clip(CircleShape).background(GoldAccent))
+                                Text("$schoolLabel • $roleLabel", color = if (pal.isDark) GoldLight else DeepForestGreen, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                     }
-
-                    // Sleek Pill Button: "الرئيسية"
-                    Surface(
-                        modifier = Modifier
-                            .height(42.dp)
-                            .shadow(
-                                elevation = 4.dp,
-                                shape = RoundedCornerShape(50),
-                                ambientColor = colorScheme.primary.copy(alpha = 0.14f)
-                            )
-                            .clip(RoundedCornerShape(50))
-                            .clickable(onClick = onGoToClassicHome)
-                            .testTag("welcome_hub_header_classic_btn"),
-                        shape = RoundedCornerShape(50),
-                        color = colorScheme.surface,
-                        border = BorderStroke(1.2.dp, colorScheme.primary.copy(alpha = 0.40f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(
+                            modifier = Modifier.clip(CircleShape).clickable { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onOpenLivePresence() },
+                            shape = CircleShape, color = pal.cardBg, border = BorderStroke(1.dp, pal.cardBorder)
                         ) {
-                            HubClassicGridVectorCanvas(
-                                tint = colorScheme.primary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = "الرئيسية",
-                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
-                                fontWeight = FontWeight.ExtraBold,
-                                color = colorScheme.primary,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-
-                // =========================================================================
-                // 2. INTERACTIVE FLOATING BUBBLES CANVAS AREA (CENTERPIECE)
-                // =========================================================================
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(horizontal = 6.dp)
-                ) {
-                    val areaW = maxWidth
-                    val areaH = maxHeight
-                    val minDim = minOf(areaW, areaH)
-
-                    // Responsive, strictly non-overlapping diameters
-                    val heroSize = (minDim * 0.415f).coerceIn(140.dp, 156.dp)
-                    val outerBaseSize = (minDim * 0.258f).coerceIn(86.dp, 102.dp)
-
-                    val areaWPx = with(density) { areaW.toPx() }
-                    val areaHPx = with(density) { areaH.toPx() }
-                    val centerXPx = areaWPx * 0.5f
-                    val centerYPx = areaHPx * 0.5f
-
-                    val heroSizePx = with(density) { heroSize.toPx() }
-                    val outerMaxPx = with(density) { (outerBaseSize * 1.05f).toPx() }
-                    val edgePadPx = with(density) { 10.dp.toPx() }
-
-                    // Guarantee zero overlap between Hero Center Bubble and Outer Orbit Ring
-                    val minSafeOrbitPx = (heroSizePx + outerMaxPx) * 0.5f + with(density) { 12.dp.toPx() }
-                    val maxRxPx = ((areaWPx - outerMaxPx) * 0.5f - edgePadPx).coerceAtLeast(minSafeOrbitPx * 0.86f)
-                    val maxRyPx = ((areaHPx - outerMaxPx) * 0.5f - edgePadPx).coerceAtLeast(minSafeOrbitPx * 0.96f)
-
-                    // Smooth elliptical orbit fitting phone aspect ratios cleanly
-                    val orbitRxPx = minOf(maxRxPx, maxOf(minSafeOrbitPx * 0.96f, areaWPx * 0.345f))
-                    val orbitRyPx = minOf(maxRyPx, maxOf(minSafeOrbitPx * 1.06f, areaHPx * 0.365f))
-
-                    // Hero organic floating displacement
-                    val heroFloatXPx = with(density) { (sin(phaseHorizontal + 0.4f) * 3.5f).dp.toPx() }
-                    val heroFloatYPx = with(density) { (sin(phaseVertical) * 5.2f).dp.toPx() }
-                    val heroLiveCenter = Offset(centerXPx + heroFloatXPx, centerYPx + heroFloatYPx)
-
-                    // Precompute exact angles & live centers for outer bubbles
-                    val count = outerBubbles.size
-                    val angleDegrees = remember(count) {
-                        when (count) {
-                            6 -> listOf(-90f, -30f, 30f, 90f, 150f, 210f)
-                            5 -> listOf(-90f, -18f, 54f, 126f, 198f)
-                            4 -> listOf(-45f, 45f, 135f, 225f)
-                            3 -> listOf(-90f, 30f, 150f)
-                            2 -> listOf(-90f, 90f)
-                            else -> listOf(-90f)
-                        }
-                    }
-
-                    val outerPositionsPx = outerBubbles.mapIndexed { idx, _ ->
-                        val deg = angleDegrees.getOrElse(idx) { idx * (360f / count.coerceAtLeast(1)) }
-                        val rad = deg * PI / 180.0
-                        val phaseOffsetY = idx * 1.18f + 0.7f
-                        val phaseOffsetX = idx * 1.45f + 0.3f
-                        val ampY = (4.5f + (idx % 3) * 1.3f)
-                        val ampX = (3.4f + ((idx + 1) % 3) * 1.1f)
-
-                        val floatY = with(density) { (sin(phaseVertical + phaseOffsetY) * ampY).dp.toPx() }
-                        val floatX = with(density) { (cos(phaseHorizontal + phaseOffsetX) * ampX).dp.toPx() }
-
-                        val rawX = centerXPx + (orbitRxPx * cos(rad)).toFloat() + floatX
-                        val rawY = centerYPx + (orbitRyPx * sin(rad)).toFloat() + floatY
-                        Offset(
-                            x = rawX.coerceIn(outerMaxPx * 0.5f + 4f, areaWPx - outerMaxPx * 0.5f - 4f),
-                            y = rawY.coerceIn(outerMaxPx * 0.5f + 4f, areaHPx - outerMaxPx * 0.5f - 4f)
-                        )
-                    }
-
-                    // Background Orbital Rings + Translucent Luminous Connectors to Center
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        // Subtle concentric orbital guide circles
-                        drawOval(
-                            color = colorScheme.primary.copy(alpha = 0.085f),
-                            topLeft = Offset(centerXPx - orbitRxPx, centerYPx - orbitRyPx),
-                            size = Size(orbitRxPx * 2f, orbitRyPx * 2f),
-                            style = Stroke(width = 1.2.dp.toPx())
-                        )
-                        drawCircle(
-                            color = GoldAccent.copy(alpha = 0.09f),
-                            radius = heroSizePx * 0.68f * heroHaloPulse,
-                            center = heroLiveCenter,
-                            style = Stroke(width = 1.1.dp.toPx())
-                        )
-
-                        // Soft luminous connecting threads between center & each floating bubble
-                        outerPositionsPx.forEachIndexed { idx, pos ->
-                            val isSelected = outerBubbles[idx].id == selectedBubbleId
-                            val threadColor = when (outerBubbles[idx].tone) {
-                                BubbleTone.EMERALD -> colorScheme.primary
-                                BubbleTone.GOLD -> GoldAccent
-                                BubbleTone.SKY -> InfoBlue
+                            Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(Modifier.size(7.dp).graphicsLayer { val s = 0.85f + 0.3f * pulse; scaleX = s; scaleY = s; alpha = pulse }.clip(CircleShape).background(EmeraldAccent))
+                                Text(liveText, color = pal.ink, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                             }
-                            drawLine(
-                                brush = Brush.linearGradient(
-                                    colors = listOf(
-                                        colorScheme.primary.copy(alpha = if (isSelected) 0.34f else 0.11f),
-                                        threadColor.copy(alpha = if (isSelected) 0.42f else 0.13f)
-                                    ),
-                                    start = heroLiveCenter,
-                                    end = pos
-                                ),
-                                start = heroLiveCenter,
-                                end = pos,
-                                strokeWidth = if (isSelected) 2.dp.toPx() else 1.1.dp.toPx(),
-                                cap = StrokeCap.Round
-                            )
-                        }
-                    }
-
-                    // Outer Surrounding Role-Based Floating Bubbles
-                    outerBubbles.forEachIndexed { idx, node ->
-                        val bubbleDiameter = (outerBaseSize * node.sizeScale).coerceIn(86.dp, 106.dp)
-                        val bubblePx = with(density) { bubbleDiameter.toPx() }
-                        val livePos = outerPositionsPx[idx]
-                        val isSelected = selectedBubbleId == node.id
-                        val isPopping = popTriggerId == node.id
-
-                        SurroundingFloatingBubble(
-                            node = node,
-                            diameter = bubbleDiameter,
-                            isSelected = isSelected,
-                            isPopping = isPopping,
-                            onTap = { handleBubbleTap(node) },
-                            modifier = Modifier.offset {
-                                IntOffset(
-                                    x = (livePos.x - bubblePx * 0.5f).roundToInt(),
-                                    y = (livePos.y - bubblePx * 0.5f).roundToInt()
-                                )
-                            }
-                        )
-                    }
-
-                    if (oasesConfig.anyEnabled) {
-                        // Hero Center Bubble ("واحة القراءة الذكية") featuring live ReadingMascotCanvas!
-                        HeroReadingOasisCenterBubble(
-                            diameter = heroSize,
-                            isSelected = selectedBubbleId == HERO_READING_OASIS_ID,
-                            isPopping = popTriggerId == HERO_READING_OASIS_ID,
-                            haloPulse = heroHaloPulse,
-                            onTap = { handleBubbleTap(heroOasisNode) },
-                            modifier = Modifier.offset {
-                                IntOffset(
-                                    x = (heroLiveCenter.x - heroSizePx * 0.5f).roundToInt(),
-                                    y = (heroLiveCenter.y - heroSizePx * 0.5f).roundToInt()
-                                )
-                            }
-                        )
-                    } else {
-                        HeroSchoolPortalCenterBubble(
-                            diameter = heroSize,
-                            schoolName = displaySchoolName,
-                            isSelected = selectedBubbleId == HERO_SCHOOL_PORTAL_ID,
-                            isPopping = popTriggerId == HERO_SCHOOL_PORTAL_ID,
-                            haloPulse = heroHaloPulse,
-                            onTap = { handleBubbleTap(heroSchoolPortalNode) },
-                            modifier = Modifier.offset {
-                                IntOffset(
-                                    x = (heroLiveCenter.x - heroSizePx * 0.5f).roundToInt(),
-                                    y = (heroLiveCenter.y - heroSizePx * 0.5f).roundToInt()
-                                )
-                            }
-                        )
-                    }
-                }
-
-                // =========================================================================
-                // 3. INTERACTIVE BOTTOM FLOATING DOCK + LIGHTWEIGHT CONTROL ROW
-                // =========================================================================
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = 12.dp, top = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    SmartHubFourOasesBar(oasesConfig = oasesConfig, onOpenQuran = onOpenQuranOasis, onOpenReading = onOpenReadingOasis, onOpenMath = onOpenMathOasis, onOpenEnglish = onOpenEnglishOasis)
-                    InteractiveSelectedBubbleDock(
-                        node = selectedNode,
-                        onEnterNow = selectedNode.onOpen
-                    )
-
-                    // Responsive Control Row: Pin Switch + Crisp Single-Line Classic Home Pill
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(50))
-                                .clickable { onTogglePinAsDefault(!isSmartHubPinned) }
-                                .padding(horizontal = 4.dp, vertical = 2.dp)
-                                .testTag("welcome_hub_pin_default_card"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Switch(
-                                checked = isSmartHubPinned,
-                                onCheckedChange = onTogglePinAsDefault,
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = colorScheme.primary),
-                                modifier = Modifier.graphicsLayer { scaleX = 0.78f; scaleY = 0.78f }.testTag("welcome_hub_pin_default_switch")
-                            )
-                            Text(
-                                text = "تثبيت كرئيسية",
-                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
-                                fontWeight = FontWeight.Bold,
-                                color = colorScheme.onSurface,
-                                maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis
-                            )
                         }
                         Surface(
-                            modifier = Modifier.clip(RoundedCornerShape(50))
-                                .clickable(onClick = onGoToClassicHome)
-                                .testTag("welcome_hub_go_classic_home_button"),
-                            shape = RoundedCornerShape(50),
-                            color = colorScheme.primaryContainer.copy(alpha = 0.65f),
-                            border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.25f))
+                            modifier = Modifier.size(38.dp).clip(CircleShape).clickable { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onOpenNotifications() },
+                            shape = CircleShape, color = pal.cardBg, border = BorderStroke(1.dp, pal.cardBorder)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Text(
-                                    text = "الانتقال إلى الرئيسية",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = colorScheme.onPrimaryContainer,
-                                    maxLines = 1, softWrap = false
-                                )
-                                HubChevronLeftVectorCanvas(tint = colorScheme.primary, modifier = Modifier.size(12.dp))
+                            Box(contentAlignment = Alignment.Center) {
+                                HubCardIconCanvas(HubCardIcon.ALERTS, pal.ink, Modifier.size(18.dp))
+                                Box(Modifier.align(Alignment.TopEnd).padding(7.dp).size(7.dp).clip(CircleShape).background(GoldAccent))
                             }
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-/**
- * Centerpiece Hero Bubble (~146-156dp) dedicated exclusively to "واحة القراءة الذكية",
- * reusing the live animated ReadingMascotCanvas ("فصيح") from the reading/ module.
- */
-@Composable
-private fun HeroSchoolPortalCenterBubble(
-    diameter: androidx.compose.ui.unit.Dp,
-    schoolName: String,
-    isSelected: Boolean,
-    isPopping: Boolean,
-    haloPulse: Float,
-    onTap: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    val interaction = remember { MutableInteractionSource() }
-    val isPressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = when { isPressed -> 0.91f; isPopping -> 1.08f; isSelected -> 1.03f; else -> 1f },
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "hero_portal_scale"
-    )
-    Box(
-        modifier = modifier.size(diameter).graphicsLayer { scaleX = scale; scaleY = scale },
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.size(diameter + 24.dp)) {
-            val c = Offset(size.width / 2f, size.height / 2f)
-            val baseR = size.minDimension * 0.48f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(colorScheme.primary.copy(alpha = if (isSelected) 0.26f else 0.14f), GoldAccent.copy(alpha = 0.10f), Color.Transparent),
-                    center = c, radius = baseR * haloPulse
-                ),
-                radius = baseR * haloPulse, center = c
-            )
-        }
-        Surface(
-            modifier = Modifier.size(diameter).shadow(if (isSelected) 16.dp else 10.dp, CircleShape, ambientColor = colorScheme.primary.copy(alpha = 0.25f)).clip(CircleShape).clickable(interactionSource = interaction, indication = null, onClick = onTap),
-            shape = CircleShape,
-            color = colorScheme.surface,
-            border = BorderStroke(if (isSelected) 2.5.dp else 1.8.dp, Brush.linearGradient(listOf(colorScheme.primary, GoldAccent, InfoBlue, colorScheme.primary)))
-        ) {
-            Box(
-                modifier = Modifier.fillMaxSize().background(Brush.radialGradient(listOf(colorScheme.surface, colorScheme.primaryContainer.copy(alpha = 0.42f), InfoBlue.copy(alpha = 0.12f)))),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                    modifier = Modifier.padding(12.dp)
-                ) {
-                    BubbleFeatureVectorCanvas(
-                        kind = BubbleArtKind.MANAGEMENT_CENTER,
-                        primaryColor = colorScheme.primary,
-                        secondaryColor = GoldAccent,
-                        modifier = Modifier.size(diameter * 0.34f)
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "بوابة المدرسة",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
-                        color = colorScheme.primary,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = schoolName,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colorScheme.onSurfaceVariant,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HeroReadingOasisCenterBubble(
-    diameter: Dp,
-    isSelected: Boolean,
-    isPopping: Boolean,
-    haloPulse: Float,
-    onTap: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    val interaction = remember { MutableInteractionSource() }
-    val isPressed by interaction.collectIsPressedAsState()
-
-    val scale by animateFloatAsState(
-        targetValue = when {
-            isPressed -> 0.91f
-            isPopping -> 1.09f
-            isSelected -> 1.03f
-            else -> 1f
-        },
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "hero_bubble_spring_scale"
-    )
-
-    Box(
-        modifier = modifier
-            .size(diameter)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        // Soft pulsing ambient glow ring around the Hero Center Bubble
-        Canvas(modifier = Modifier.size(diameter + 26.dp)) {
-            val c = Offset(size.width / 2f, size.height / 2f)
-            val baseR = size.minDimension * 0.48f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        colorScheme.primary.copy(alpha = if (isSelected) 0.28f else 0.16f),
-                        GoldAccent.copy(alpha = if (isSelected) 0.16f else 0.08f),
-                        Color.Transparent
-                    ),
-                    center = c,
-                    radius = baseR * haloPulse
-                ),
-                radius = baseR * haloPulse,
-                center = c
-            )
-        }
-
-        Surface(
-            modifier = Modifier
-                .size(diameter)
-                .shadow(
-                    elevation = if (isSelected) 16.dp else 10.dp,
-                    shape = CircleShape,
-                    ambientColor = colorScheme.primary.copy(alpha = 0.28f),
-                    spotColor = GoldAccent.copy(alpha = 0.24f)
-                )
-                .clip(CircleShape)
-                .clickable(
-                    interactionSource = interaction,
-                    indication = null,
-                    onClick = onTap
-                )
-                .testTag("welcome_hub_reading_oasis_spotlight"),
-            shape = CircleShape,
-            color = colorScheme.surface,
-            border = BorderStroke(
-                width = if (isSelected) 2.6.dp else 1.8.dp,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        colorScheme.primary,
-                        GoldAccent,
-                        InfoBlue,
-                        colorScheme.primary
-                    )
-                )
-            )
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                colorScheme.surface,
-                                colorScheme.primaryContainer.copy(alpha = 0.45f),
-                                InfoBlue.copy(alpha = 0.14f)
-                            )
-                        )
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                // Soft 3D Specular Glass Highlight along top arc
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val w = size.width
-                    val h = size.height
-                    drawOval(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.58f),
-                                Color.White.copy(alpha = 0.0f)
-                            ),
-                            startY = h * 0.04f,
-                            endY = h * 0.42f
-                        ),
-                        topLeft = Offset(w * 0.16f, h * 0.05f),
-                        size = Size(w * 0.68f, h * 0.34f)
-                    )
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = 10.dp, bottom = 12.dp, start = 8.dp, end = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    // Authentic Live Animation from reading/ module ("فصيح")
-                    ReadingMascotCanvas(
-                        modifier = Modifier.size(diameter * 0.58f),
-                        isCelebrating = isSelected || isPopping
-                    )
-
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = colorScheme.primary.copy(alpha = 0.92f),
-                        shadowElevation = 2.dp
-                    ) {
-                        Text(
-                            text = "واحة القراءة",
-                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.5.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * 3D Glossy Surrounding Floating Bubble (86-106dp) with specular top sheen,
- * colored soft shadow, custom Canvas vector icon, short crisp Arabic title,
- * and glowing selection halo + spring pop on tap.
- */
-@Composable
-private fun SurroundingFloatingBubble(
-    node: InteractiveBubbleNode,
-    diameter: Dp,
-    isSelected: Boolean,
-    isPopping: Boolean,
-    onTap: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    val interaction = remember { MutableInteractionSource() }
-    val isPressed by interaction.collectIsPressedAsState()
-
-    val accentColor = when (node.tone) {
-        BubbleTone.EMERALD -> colorScheme.primary
-        BubbleTone.GOLD -> GoldAccent
-        BubbleTone.SKY -> InfoBlue
-    }
-    val softTint = when (node.tone) {
-        BubbleTone.EMERALD -> colorScheme.primaryContainer
-        BubbleTone.GOLD -> colorScheme.tertiaryContainer
-        BubbleTone.SKY -> colorScheme.secondaryContainer
-    }
-
-    val scale by animateFloatAsState(
-        targetValue = when {
-            isPressed -> 0.89f
-            isPopping -> 1.13f
-            isSelected -> 1.07f
-            else -> 1f
-        },
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "outer_bubble_spring_${node.id}"
-    )
-
-    Box(
-        modifier = modifier
-            .size(diameter)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        if (isSelected) {
-            Canvas(modifier = Modifier.size(diameter + 16.dp)) {
-                val c = Offset(size.width / 2f, size.height / 2f)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            accentColor.copy(alpha = 0.28f),
-                            Color.Transparent
-                        ),
-                        center = c,
-                        radius = size.minDimension * 0.50f
-                    ),
-                    radius = size.minDimension * 0.50f,
-                    center = c
-                )
-            }
-        }
-
-        Surface(
-            modifier = Modifier
-                .size(diameter)
-                .shadow(
-                    elevation = if (isSelected) 12.dp else 6.dp,
-                    shape = CircleShape,
-                    ambientColor = accentColor.copy(alpha = 0.24f),
-                    spotColor = accentColor.copy(alpha = 0.24f)
-                )
-                .clip(CircleShape)
-                .clickable(
-                    interactionSource = interaction,
-                    indication = null,
-                    onClick = onTap
-                )
-                .testTag("welcome_hub_feature_${node.id}"),
-            shape = CircleShape,
-            color = colorScheme.surface,
-            border = BorderStroke(
-                width = if (isSelected) 2.3.dp else 1.25.dp,
-                brush = Brush.linearGradient(
-                    colors = if (isSelected) {
-                        listOf(accentColor, GoldAccent, accentColor)
-                    } else {
-                        listOf(accentColor.copy(alpha = 0.52f), accentColor.copy(alpha = 0.22f))
-                    }
-                )
-            )
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                colorScheme.surface,
-                                softTint.copy(alpha = if (isSelected) 0.62f else 0.42f)
-                            )
-                        )
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                // Glossy Specular Highlight Arc
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val w = size.width
-                    val h = size.height
-                    drawOval(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.62f),
-                                Color.White.copy(alpha = 0f)
-                            ),
-                            startY = h * 0.05f,
-                            endY = h * 0.42f
-                        ),
-                        topLeft = Offset(w * 0.18f, h * 0.06f),
-                        size = Size(w * 0.64f, h * 0.32f)
-                    )
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 7.dp, vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    BubbleFeatureVectorCanvas(
-                        kind = node.artKind,
-                        primaryColor = accentColor,
-                        secondaryColor = if (node.tone == BubbleTone.GOLD) colorScheme.primary else GoldAccent,
-                        modifier = Modifier.size((diameter * 0.30f).coerceIn(26.dp, 32.dp))
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = node.bubbleLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.5.sp,
-                            lineHeight = 13.sp
-                        ),
-                        fontWeight = FontWeight.ExtraBold,
-                        color = colorScheme.onSurface,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * Interactive Floating Dock at the bottom of the screen.
- * Smoothly crossfades & slides via AnimatedContent whenever a bubble is tapped.
- */
-@Composable
-private fun InteractiveSelectedBubbleDock(
-    node: InteractiveBubbleNode,
-    onEnterNow: () -> Unit
-) {
-    val colorScheme = MaterialTheme.colorScheme
-    val accentColor = when (node.tone) {
-        BubbleTone.EMERALD -> colorScheme.primary
-        BubbleTone.GOLD -> GoldAccent
-        BubbleTone.SKY -> InfoBlue
-    }
-
-    val ctaInteraction = remember { MutableInteractionSource() }
-    val isCtaPressed by ctaInteraction.collectIsPressedAsState()
-    val ctaScale by animateFloatAsState(
-        targetValue = if (isCtaPressed) 0.95f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "dock_cta_spring"
-    )
-
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .shadow(
-                elevation = 10.dp,
-                shape = RoundedCornerShape(24.dp),
-                ambientColor = accentColor.copy(alpha = 0.16f),
-                spotColor = colorScheme.primary.copy(alpha = 0.14f)
-            )
-            .testTag("welcome_hub_interactive_dock"),
-        shape = RoundedCornerShape(24.dp),
-        color = colorScheme.surface,
-        border = BorderStroke(
-            width = 1.3.dp,
-            brush = Brush.horizontalGradient(
-                colors = listOf(
-                    accentColor.copy(alpha = 0.48f),
-                    GoldAccent.copy(alpha = 0.36f),
-                    colorScheme.primary.copy(alpha = 0.32f)
-                )
-            )
-        )
-    ) {
-        AnimatedContent(
-            targetState = node,
-            transitionSpec = {
-                (fadeIn(tween(220)) + slideInVertically(tween(240)) { it / 5 })
-                    .togetherWith(fadeOut(tween(150)) + slideOutVertically(tween(160)) { -it / 6 })
-            },
-            label = "selected_bubble_dock_content"
-        ) { activeNode ->
-            val activeAccent = when (activeNode.tone) {
-                BubbleTone.EMERALD -> colorScheme.primary
-                BubbleTone.GOLD -> GoldAccent
-                BubbleTone.SKY -> InfoBlue
-            }
-            val activeTint = when (activeNode.tone) {
-                BubbleTone.EMERALD -> colorScheme.primaryContainer
-                BubbleTone.GOLD -> colorScheme.tertiaryContainer
-                BubbleTone.SKY -> colorScheme.secondaryContainer
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 13.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+                val heroInter = remember { MutableInteractionSource() }
+                val heroPressed by heroInter.collectIsPressedAsState()
+                val heroScale by animateFloatAsState(if (heroPressed) 0.98f else 1f, spring(stiffness = Spring.StiffnessMediumLow), label = "hcs")
                 Surface(
-                    shape = CircleShape,
-                    color = activeTint.copy(alpha = 0.65f),
-                    border = BorderStroke(1.dp, activeAccent.copy(alpha = 0.30f)),
-                    modifier = Modifier.size(46.dp)
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        cards.firstOrNull()?.onOpen?.invoke()
+                    },
+                    interactionSource = heroInter,
+                    shape = RoundedCornerShape(22.dp),
+                    border = BorderStroke(1.2.dp, pal.heroBorder),
+                    color = pal.heroStart,
+                    modifier = Modifier.fillMaxWidth()
+                        .graphicsLayer { alpha = enterA; translationY = heroRise * density; scaleX = heroScale; scaleY = heroScale }
+                        .testTag("welcome_hub_hero_card")
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        if (activeNode.id == HERO_READING_OASIS_ID) {
-                            ReadingMascotCanvas(
-                                modifier = Modifier.size(36.dp),
-                                isCelebrating = false
-                            )
-                        } else {
-                            BubbleFeatureVectorCanvas(
-                                kind = activeNode.artKind,
-                                primaryColor = activeAccent,
-                                secondaryColor = GoldAccent,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                    }
-                }
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = activeNode.dockTitle,
-                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp),
-                        fontWeight = FontWeight.ExtraBold,
-                        color = colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = activeNode.dockDescription,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 11.8.sp,
-                            lineHeight = 16.5.sp
-                        ),
-                        fontWeight = FontWeight.Medium,
-                        color = colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Surface(
-                    modifier = Modifier
-                        .height(44.dp)
-                        .graphicsLayer {
-                            scaleX = ctaScale
-                            scaleY = ctaScale
-                        }
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable(
-                            interactionSource = ctaInteraction,
-                            indication = null,
-                            onClick = onEnterNow
-                        )
-                        .testTag("welcome_hub_dock_enter_now_btn"),
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color.Transparent
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .background(
-                                Brush.horizontalGradient(
-                                    colors = listOf(colorScheme.primary, DeepEmerald)
+                    Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(pal.heroStart, pal.heroEnd)))) {
+                        Canvas(Modifier.matchParentSize()) {
+                            val sx = size.width * (-0.35f + 1.7f * shimmer)
+                            drawRect(
+                                Brush.linearGradient(
+                                    listOf(Color.Transparent, pal.goldStroke.copy(alpha = 0.11f), Color.Transparent),
+                                    start = Offset(sx - 90f, 0f), end = Offset(sx + 90f, size.height)
                                 )
                             )
-                            .padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        }
+                        Column(
+                            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = "دخول الآن",
-                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp),
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White,
-                                maxLines = 1
-                            )
-                            HubChevronLeftVectorCanvas(
-                                tint = GoldLight,
-                                modifier = Modifier.size(13.dp)
-                            )
+                            HubHeroArtCanvas(heroArt, pal.goldStroke, drift, pulse, Modifier.fillMaxWidth().height(104.dp))
+                            Text(heroTitle, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+                            Text(heroSub, color = Color(0xFFD1FAE5), fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 2)
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-// =========================================================================
-// BESPOKE COMPOSE CANVAS VECTOR ARTWORK (ZERO EMOJIS / ZERO MATERIAL ICONS)
-// =========================================================================
-
-@Composable
-private fun BubbleFeatureVectorCanvas(
-    kind: BubbleArtKind,
-    primaryColor: Color,
-    secondaryColor: Color,
-    modifier: Modifier = Modifier
-) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val stroke = Stroke(width = 2.1.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-
-        when (kind) {
-            BubbleArtKind.MANAGEMENT_CENTER -> {
-                val barW = w * 0.16f
-                drawRoundRect(
-                    color = primaryColor,
-                    topLeft = Offset(w * 0.12f, h * 0.56f),
-                    size = Size(barW, h * 0.32f),
-                    cornerRadius = CornerRadius(4f, 4f)
-                )
-                drawRoundRect(
-                    color = secondaryColor,
-                    topLeft = Offset(w * 0.42f, h * 0.36f),
-                    size = Size(barW, h * 0.52f),
-                    cornerRadius = CornerRadius(4f, 4f)
-                )
-                drawRoundRect(
-                    color = primaryColor,
-                    topLeft = Offset(w * 0.72f, h * 0.20f),
-                    size = Size(barW, h * 0.68f),
-                    cornerRadius = CornerRadius(4f, 4f)
-                )
-                drawArc(
-                    color = secondaryColor,
-                    startAngle = 195f,
-                    sweepAngle = 120f,
-                    useCenter = false,
-                    topLeft = Offset(w * 0.08f, h * 0.06f),
-                    size = Size(w * 0.84f, h * 0.48f),
-                    style = stroke
-                )
-            }
-
-            BubbleArtKind.SMART_ADVISOR -> {
-                val cx = w / 2f
-                val cy = h / 2f
-                drawCircle(color = primaryColor, radius = w * 0.42f, center = Offset(cx, cy), style = stroke)
-                val wave = Path().apply {
-                    moveTo(w * 0.18f, cy)
-                    cubicTo(w * 0.35f, h * 0.22f, w * 0.65f, h * 0.78f, w * 0.82f, cy)
+                Row(
+                    Modifier.fillMaxWidth().graphicsLayer { alpha = enterA; translationY = gridRise * density * 0.5f },
+                    horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("الوصول السريع", color = pal.ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("${cards.size} ${if (currentUser.role == UserRole.ADMIN) "أنظمة متاحة" else "خدمات متاحة"}", color = pal.subInk, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                 }
-                drawPath(path = wave, color = secondaryColor, style = stroke)
-                drawCircle(color = primaryColor, radius = w * 0.10f, center = Offset(cx, cy))
-            }
-
-            BubbleArtKind.LIVE_PRESENCE -> {
-                val cx = w / 2f
-                val cy = h / 2f
-                drawCircle(color = primaryColor.copy(alpha = 0.22f), radius = w * 0.44f, center = Offset(cx, cy))
-                drawCircle(color = primaryColor, radius = w * 0.44f, center = Offset(cx, cy), style = stroke)
-                drawCircle(color = secondaryColor, radius = w * 0.26f, center = Offset(cx, cy), style = stroke)
-                drawCircle(color = EmeraldAccent, radius = w * 0.12f, center = Offset(cx, cy))
-            }
-
-            BubbleArtKind.STAFF_STUDENTS -> {
-                drawCircle(color = primaryColor, radius = w * 0.15f, center = Offset(w * 0.36f, h * 0.30f), style = stroke)
-                val body1 = Path().apply {
-                    moveTo(w * 0.12f, h * 0.82f)
-                    cubicTo(w * 0.14f, h * 0.56f, w * 0.58f, h * 0.56f, w * 0.60f, h * 0.82f)
-                }
-                drawPath(path = body1, color = primaryColor, style = stroke)
-                drawCircle(color = secondaryColor, radius = w * 0.12f, center = Offset(w * 0.70f, h * 0.36f), style = stroke)
-                val body2 = Path().apply {
-                    moveTo(w * 0.56f, h * 0.82f)
-                    cubicTo(w * 0.60f, h * 0.62f, w * 0.86f, h * 0.62f, w * 0.90f, h * 0.82f)
-                }
-                drawPath(path = body2, color = secondaryColor, style = stroke)
-            }
-
-            BubbleArtKind.CANTEEN_WALLET -> {
-                drawRoundRect(
-                    color = primaryColor,
-                    topLeft = Offset(w * 0.10f, h * 0.22f),
-                    size = Size(w * 0.80f, h * 0.56f),
-                    cornerRadius = CornerRadius(w * 0.14f, w * 0.14f),
-                    style = stroke
-                )
-                drawLine(
-                    color = primaryColor,
-                    start = Offset(w * 0.10f, h * 0.42f),
-                    end = Offset(w * 0.90f, h * 0.42f),
-                    strokeWidth = 2.dp.toPx()
-                )
-                drawRoundRect(
-                    color = secondaryColor,
-                    topLeft = Offset(w * 0.60f, h * 0.54f),
-                    size = Size(w * 0.19f, h * 0.14f),
-                    cornerRadius = CornerRadius(4f, 4f)
-                )
-            }
-
-            BubbleArtKind.SCHOOL_TRANSPORT -> {
-                drawRoundRect(
-                    color = primaryColor,
-                    topLeft = Offset(w * 0.14f, h * 0.16f),
-                    size = Size(w * 0.72f, h * 0.58f),
-                    cornerRadius = CornerRadius(w * 0.14f, w * 0.14f),
-                    style = stroke
-                )
-                drawLine(
-                    color = secondaryColor,
-                    start = Offset(w * 0.14f, h * 0.46f),
-                    end = Offset(w * 0.86f, h * 0.46f),
-                    strokeWidth = 2.dp.toPx()
-                )
-                drawCircle(color = primaryColor, radius = w * 0.08f, center = Offset(w * 0.30f, h * 0.80f))
-                drawCircle(color = primaryColor, radius = w * 0.08f, center = Offset(w * 0.70f, h * 0.80f))
-            }
-
-            BubbleArtKind.READING_OASIS,
-            BubbleArtKind.READING_CHAMPIONS -> {
-                // Golden crown / trophy star for Reading Champions
-                val crown = Path().apply {
-                    moveTo(w * 0.16f, h * 0.72f)
-                    lineTo(w * 0.12f, h * 0.30f)
-                    lineTo(w * 0.36f, h * 0.48f)
-                    lineTo(w * 0.50f, h * 0.18f)
-                    lineTo(w * 0.64f, h * 0.48f)
-                    lineTo(w * 0.88f, h * 0.30f)
-                    lineTo(w * 0.84f, h * 0.72f)
-                    close()
-                }
-                drawPath(path = crown, color = secondaryColor.copy(alpha = 0.24f))
-                drawPath(path = crown, color = primaryColor, style = stroke)
-                drawLine(
-                    color = secondaryColor,
-                    start = Offset(w * 0.22f, h * 0.84f),
-                    end = Offset(w * 0.78f, h * 0.84f),
-                    strokeWidth = 2.2.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-            }
-
-            BubbleArtKind.ATTENDANCE_CHECK -> {
-                drawCircle(color = primaryColor, radius = w * 0.42f, center = Offset(w / 2f, h / 2f), style = stroke)
-                val check = Path().apply {
-                    moveTo(w * 0.28f, h * 0.52f)
-                    lineTo(w * 0.44f, h * 0.68f)
-                    lineTo(w * 0.74f, h * 0.34f)
-                }
-                drawPath(path = check, color = secondaryColor, style = stroke)
-            }
-
-            BubbleArtKind.HOMEWORK_SCHEDULE -> {
-                drawRoundRect(
-                    color = primaryColor,
-                    topLeft = Offset(w * 0.14f, h * 0.18f),
-                    size = Size(w * 0.72f, h * 0.68f),
-                    cornerRadius = CornerRadius(w * 0.12f, w * 0.12f),
-                    style = stroke
-                )
-                drawLine(
-                    color = primaryColor,
-                    start = Offset(w * 0.14f, h * 0.38f),
-                    end = Offset(w * 0.86f, h * 0.38f),
-                    strokeWidth = 2.dp.toPx()
-                )
-                drawLine(
-                    color = secondaryColor,
-                    start = Offset(w * 0.28f, h * 0.56f),
-                    end = Offset(w * 0.72f, h * 0.56f),
-                    strokeWidth = 2.2.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                drawLine(
-                    color = primaryColor,
-                    start = Offset(w * 0.28f, h * 0.70f),
-                    end = Offset(w * 0.56f, h * 0.70f),
-                    strokeWidth = 2.2.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-            }
-
-            BubbleArtKind.EXAMS_GRADES -> {
-                val cx = w / 2f
-                val cy = h * 0.48f
-                val outerR = w * 0.38f
-                val innerR = w * 0.17f
-                val star = Path().apply {
-                    for (i in 0 until 10) {
-                        val r = if (i % 2 == 0) outerR else innerR
-                        val angle = (-90.0 + i * 36.0) * PI / 180.0
-                        val px = cx + (r * cos(angle)).toFloat()
-                        val py = cy + (r * sin(angle)).toFloat()
-                        if (i == 0) moveTo(px, py) else lineTo(px, py)
+                Column(
+                    Modifier.fillMaxWidth().graphicsLayer { alpha = enterA; translationY = gridRise * density },
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    cards.chunked(2).forEach { pair ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            pair.forEach { card ->
+                                HubQuickCard(card, pal, pulse, Modifier.weight(1f)) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    card.onOpen()
+                                }
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
                     }
-                    close()
                 }
-                drawPath(path = star, color = secondaryColor.copy(alpha = 0.24f))
-                drawPath(path = star, color = primaryColor, style = stroke)
+                if (oases.isNotEmpty()) {
+                    HubOasesStrip(
+                        oases = oases,
+                        pal = pal,
+                        modifier = Modifier.graphicsLayer { alpha = enterA; translationY = gridRise * density }
+                    ) { item ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        item.onOpen()
+                    }
+                }
             }
-
-            BubbleArtKind.PARENT_CHAT -> {
-                val bubble = Path().apply {
-                    moveTo(w * 0.22f, h * 0.18f)
-                    lineTo(w * 0.78f, h * 0.18f)
-                    cubicTo(w * 0.88f, h * 0.18f, w * 0.88f, h * 0.68f, w * 0.78f, h * 0.68f)
-                    lineTo(w * 0.46f, h * 0.68f)
-                    lineTo(w * 0.24f, h * 0.86f)
-                    lineTo(w * 0.28f, h * 0.68f)
-                    lineTo(w * 0.22f, h * 0.68f)
-                    cubicTo(w * 0.12f, h * 0.68f, w * 0.12f, h * 0.18f, w * 0.22f, h * 0.18f)
-                    close()
+            val goInter = remember { MutableInteractionSource() }
+            val goPressed by goInter.collectIsPressedAsState()
+            val goScale by animateFloatAsState(if (goPressed) 0.97f else 1f, spring(stiffness = Spring.StiffnessMediumLow), label = "gs")
+            Column(
+                modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = enterA },
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Surface(
+                    onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onGoToClassicHome() },
+                    interactionSource = goInter,
+                    shape = CircleShape,
+                    color = pal.primaryBtn,
+                    modifier = Modifier.fillMaxWidth().height(50.dp)
+                        .graphicsLayer { scaleX = goScale; scaleY = goScale }
+                        .testTag("welcome_hub_go_classic_home_button")
+                ) {
+                    Row(
+                        Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                    ) {
+                        Text("الانتقال إلى الرئيسية", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                        HubChevronLeftVectorCanvas(tint = GoldLight, modifier = Modifier.size(14.dp))
+                    }
                 }
-                drawPath(path = bubble, color = primaryColor, style = stroke)
-                drawLine(
-                    color = secondaryColor,
-                    start = Offset(w * 0.30f, h * 0.38f),
-                    end = Offset(w * 0.70f, h * 0.38f),
-                    strokeWidth = 2.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                drawLine(
-                    color = primaryColor,
-                    start = Offset(w * 0.30f, h * 0.52f),
-                    end = Offset(w * 0.56f, h * 0.52f),
-                    strokeWidth = 2.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-            }
-
-            BubbleArtKind.INSTANT_ALERTS -> {
-                val bell = Path().apply {
-                    moveTo(w * 0.50f, h * 0.14f)
-                    cubicTo(w * 0.28f, h * 0.16f, w * 0.24f, h * 0.42f, w * 0.20f, h * 0.68f)
-                    lineTo(w * 0.80f, h * 0.68f)
-                    cubicTo(w * 0.76f, h * 0.42f, w * 0.72f, h * 0.16f, w * 0.50f, h * 0.14f)
-                    close()
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.clip(CircleShape)
+                            .clickable { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onTogglePinAsDefault(!isSmartHubPinned) }
+                            .padding(end = 6.dp)
+                            .testTag("welcome_hub_pin_default_card"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Switch(
+                            checked = isSmartHubPinned,
+                            onCheckedChange = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onTogglePinAsDefault(it) },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = GoldLight,
+                                checkedTrackColor = pal.primaryBtn,
+                                uncheckedThumbColor = pal.subInk,
+                                uncheckedTrackColor = pal.pillBg
+                            ),
+                            modifier = Modifier.graphicsLayer { scaleX = 0.78f; scaleY = 0.78f }
+                                .testTag("welcome_hub_pin_default_switch")
+                        )
+                        Text("تثبيت كرئيسية", color = pal.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    }
+                    Text("بوابة الافتتاح", color = pal.subInk, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
                 }
-                drawPath(path = bell, color = primaryColor, style = stroke)
-                drawCircle(color = secondaryColor, radius = w * 0.08f, center = Offset(w * 0.50f, h * 0.80f))
             }
         }
     }
 }
 
 @Composable
-private fun HubChevronLeftVectorCanvas(
-    tint: Color,
-    modifier: Modifier = Modifier
+private fun HubQuickCard(
+    card: HubActionCard,
+    pal: HubPalette,
+    pulse: Float,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
 ) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val path = Path().apply {
-            moveTo(w * 0.64f, h * 0.20f)
-            lineTo(w * 0.32f, h * 0.50f)
-            lineTo(w * 0.64f, h * 0.80f)
+    val inter = remember { MutableInteractionSource() }
+    val pressed by inter.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, spring(stiffness = Spring.StiffnessMediumLow), label = "qcs")
+    val accent = card.tone.accent(pal.isDark)
+    val tintBg = card.tone.container(pal.isDark)
+    Surface(
+        onClick = onClick,
+        interactionSource = inter,
+        shape = RoundedCornerShape(16.dp),
+        color = pal.cardBg,
+        border = BorderStroke(1.dp, pal.cardBorder),
+        modifier = modifier.heightIn(min = 66.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .testTag("welcome_hub_feature_${card.id}")
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Box(
+                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(tintBg),
+                contentAlignment = Alignment.Center
+            ) {
+                HubCardIconCanvas(card.icon, accent, Modifier.size(19.dp))
+                if (card.hasLiveDot) {
+                    Box(
+                        Modifier.align(Alignment.TopEnd).padding(4.dp).size(6.dp)
+                            .graphicsLayer { alpha = pulse }.clip(CircleShape).background(EmeraldAccent)
+                    )
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(card.title, color = pal.ink, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(card.subtitle, color = pal.subInk, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
-        drawPath(
-            path = path,
-            color = tint,
-            style = Stroke(width = 2.1.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
     }
 }
 
 @Composable
-private fun HubPinStarVectorCanvas(
-    tint: Color,
-    modifier: Modifier = Modifier
+private fun HubOasesStrip(
+    oases: List<HubOasisItem>,
+    pal: HubPalette,
+    modifier: Modifier = Modifier,
+    onSelect: (HubOasisItem) -> Unit
 ) {
+    Surface(
+        modifier = modifier.fillMaxWidth().testTag("welcome_hub_oases_strip"),
+        shape = RoundedCornerShape(16.dp),
+        color = pal.cardBg,
+        border = BorderStroke(1.dp, pal.heroBorder.copy(alpha = 0.5f))
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text("الواحات", color = pal.ink, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+            Box(Modifier.width(1.dp).height(26.dp).background(pal.cardBorder))
+            oases.forEach { item ->
+                val accent = when (item.kind) {
+                    0 -> if (pal.isDark) Color(0xFF34D399) else DeepEmerald
+                    1 -> if (pal.isDark) Color(0xFF5EEAD4) else Color(0xFF0F766E)
+                    2 -> if (pal.isDark) GoldLight else GoldDeep
+                    else -> if (pal.isDark) Color(0xFF93C5FD) else InfoBlue
+                }
+                val bg = when (item.kind) {
+                    0 -> HubTone.EMERALD.container(pal.isDark)
+                    1 -> HubTone.TEAL.container(pal.isDark)
+                    2 -> HubTone.GOLD.container(pal.isDark)
+                    else -> HubTone.BLUE.container(pal.isDark)
+                }
+                val inter = remember { MutableInteractionSource() }
+                val pressed by inter.collectIsPressedAsState()
+                val scale by animateFloatAsState(if (pressed) 0.94f else 1f, spring(stiffness = Spring.StiffnessMediumLow), label = "os")
+                Surface(
+                    onClick = { onSelect(item) },
+                    interactionSource = inter,
+                    shape = RoundedCornerShape(11.dp),
+                    color = bg,
+                    border = BorderStroke(0.8.dp, accent.copy(alpha = 0.28f)),
+                    modifier = Modifier.weight(1f).graphicsLayer { scaleX = scale; scaleY = scale }
+                        .testTag("welcome_hub_oasis_${item.id}")
+                ) {
+                    Column(
+                        Modifier.padding(horizontal = 2.dp, vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        HubOasisMiniIconCanvas(item.kind, accent, Modifier.size(14.dp))
+                        Text(item.label, color = pal.ink, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HubOasisMiniIconCanvas(kind: Int, tint: Color, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        val outerR = size.minDimension * 0.44f
-        val innerR = size.minDimension * 0.20f
-        val path = Path().apply {
+        val w = size.width; val h = size.height
+        val st = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        when (kind) {
+            0 -> {
+                drawArc(tint, 35f, 290f, false, Offset(w * 0.14f, h * 0.12f), Size(w * 0.72f, h * 0.76f), style = st)
+                drawLine(tint, Offset(w * 0.62f, h * 0.30f), Offset(w * 0.62f, h * 0.44f), st.width, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.55f, h * 0.37f), Offset(w * 0.69f, h * 0.37f), st.width, StrokeCap.Round)
+            }
+            1 -> {
+                val p = Path().apply {
+                    moveTo(w * 0.5f, h * 0.26f); quadraticTo(w * 0.26f, h * 0.14f, w * 0.1f, h * 0.26f)
+                    lineTo(w * 0.1f, h * 0.78f); quadraticTo(w * 0.28f, h * 0.68f, w * 0.5f, h * 0.80f)
+                    quadraticTo(w * 0.72f, h * 0.68f, w * 0.9f, h * 0.78f); lineTo(w * 0.9f, h * 0.26f)
+                    quadraticTo(w * 0.74f, h * 0.14f, w * 0.5f, h * 0.26f); lineTo(w * 0.5f, h * 0.80f)
+                }
+                drawPath(p, tint, style = st)
+            }
+            2 -> {
+                drawLine(tint, Offset(w * 0.16f, h * 0.30f), Offset(w * 0.42f, h * 0.30f), st.width, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.29f, h * 0.17f), Offset(w * 0.29f, h * 0.43f), st.width, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.58f, h * 0.30f), Offset(w * 0.84f, h * 0.30f), st.width, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.16f, h * 0.70f), Offset(w * 0.42f, h * 0.70f), st.width, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.58f, h * 0.63f), Offset(w * 0.84f, h * 0.63f), st.width, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.58f, h * 0.79f), Offset(w * 0.84f, h * 0.79f), st.width, StrokeCap.Round)
+            }
+            else -> {
+                val p = Path().apply {
+                    moveTo(w * 0.5f, h * 0.16f); lineTo(w * 0.20f, h * 0.84f)
+                    moveTo(w * 0.5f, h * 0.16f); lineTo(w * 0.80f, h * 0.84f)
+                    moveTo(w * 0.31f, h * 0.60f); lineTo(w * 0.69f, h * 0.60f)
+                }
+                drawPath(p, tint, style = st)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HubHeroArtCanvas(art: HubHeroArt, gold: Color, drift: Float, pulse: Float, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val u = minOf(size.width / 220f, size.height / 104f)
+        val cx = size.width / 2f; val cy = size.height / 2f + 4f * u
+        val st = Stroke(2.0f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val faint = Stroke(1.2f * u, cap = StrokeCap.Round)
+        val soft = gold.copy(alpha = 0.28f + 0.16f * pulse); val wht = Color.White.copy(alpha = 0.88f)
+        for (i in -1..1) {
+            val ry = cy + i * 13f * u; val reach = (16f + (if (i == 0) 6f else 0f) + drift * 2f) * u
+            drawLine(soft, Offset(cx - 64f * u, ry), Offset(cx - 64f * u - reach, ry + i * 5f * u), faint.width, StrokeCap.Round)
+            drawLine(soft, Offset(cx + 64f * u, ry), Offset(cx + 64f * u + reach, ry + i * 5f * u), faint.width, StrokeCap.Round)
+        }
+        when (art) {
+            HubHeroArt.ADMIN_GATE -> {
+                val baseY = cy + 36f * u; val open = (4f + drift * 2.2f) * u
+                drawLine(gold, Offset(cx - 50f * u, baseY), Offset(cx + 50f * u, baseY), st.width, StrokeCap.Round)
+                drawArc(gold, 180f, 180f, false, Offset(cx - 32f * u, baseY - 62f * u), Size(64f * u, 64f * u), style = st)
+                drawArc(wht, 180f, 180f, false, Offset(cx - 24f * u, baseY - 54f * u), Size(48f * u, 48f * u), style = faint)
+                listOf(-1f, 1f).forEach { s ->
+                    drawLine(gold, Offset(cx + s * 32f * u, baseY - 30f * u), Offset(cx + s * 32f * u, baseY), st.width, StrokeCap.Round)
+                    val dx = cx + s * (22f * u - open * 0.4f); val ix = cx + s * (6f * u + open * 0.6f)
+                    val p = Path().apply { moveTo(dx, baseY); lineTo(dx, baseY - 38f * u); lineTo(ix, baseY - 30f * u); lineTo(ix, baseY - 2f * u); close() }
+                    drawPath(p, Color(0xFF064E3B).copy(alpha = 0.55f)); drawPath(p, gold, style = st)
+                    drawCircle(gold, 1.8f * u, Offset(cx + s * (12f * u + open * 0.35f), baseY - 17f * u))
+                }
+                drawRoundRect(gold, Offset(cx - 6f * u, baseY - 68f * u), Size(12f * u, 7f * u), CornerRadius(2f * u), style = st)
+            }
+            HubHeroArt.TEACHER_BOOK -> {
+                val by = cy + 32f * u; val ny = cy - 22f * u + drift * 2.5f * u
+                val book = Path().apply {
+                    moveTo(cx, by - 22f * u); cubicTo(cx - 18f * u, by - 30f * u, cx - 34f * u, by - 24f * u, cx - 38f * u, by - 20f * u)
+                    lineTo(cx - 38f * u, by + 4f * u); cubicTo(cx - 28f * u, by - 2f * u, cx - 12f * u, by + 2f * u, cx, by + 6f * u)
+                    cubicTo(cx + 12f * u, by + 2f * u, cx + 28f * u, by - 2f * u, cx + 38f * u, by + 4f * u)
+                    lineTo(cx + 38f * u, by - 20f * u); cubicTo(cx + 34f * u, by - 24f * u, cx + 18f * u, by - 30f * u, cx, by - 22f * u); lineTo(cx, by + 6f * u)
+                }
+                drawPath(book, gold, style = st)
+                for (i in 0..2) {
+                    val ly = by - (15f - i * 6f) * u
+                    drawLine(soft, Offset(cx - 30f * u, ly), Offset(cx - 8f * u, ly - 1.5f * u), faint.width, StrokeCap.Round)
+                    drawLine(soft, Offset(cx + 8f * u, ly - 1.5f * u), Offset(cx + 30f * u, ly), faint.width, StrokeCap.Round)
+                }
+                val nib = Path().apply { moveTo(cx, ny - 16f * u); lineTo(cx + 9f * u, ny); lineTo(cx + 5f * u, ny + 9f * u); lineTo(cx - 5f * u, ny + 9f * u); lineTo(cx - 9f * u, ny); close() }
+                drawPath(nib, wht, style = st); drawCircle(gold, 2.0f * u, Offset(cx, ny - 3f * u))
+                drawArc(soft, 210f, 120f, false, Offset(cx - 48f * u, cy - 34f * u), Size(96f * u, 52f * u), style = faint)
+            }
+            HubHeroArt.STUDENT_RISE -> {
+                val by = cy + 34f * u; val sy = cy - 22f * u + drift * 2.2f * u
+                val book = Path().apply {
+                    moveTo(cx, by - 14f * u); cubicTo(cx - 18f * u, by - 22f * u, cx - 34f * u, by - 16f * u, cx - 40f * u, by - 12f * u)
+                    lineTo(cx - 40f * u, by + 2f * u); cubicTo(cx - 26f * u, by - 4f * u, cx - 12f * u, by - 1f * u, cx, by + 3f * u)
+                    cubicTo(cx + 12f * u, by - 1f * u, cx + 26f * u, by - 4f * u, cx + 40f * u, by + 2f * u)
+                    lineTo(cx + 40f * u, by - 12f * u); cubicTo(cx + 34f * u, by - 16f * u, cx + 18f * u, by - 22f * u, cx, by - 14f * u); lineTo(cx, by + 3f * u)
+                }
+                drawPath(book, gold, style = st)
+                listOf(-18f, 0f, 18f).forEach { dx -> drawLine(soft, Offset(cx + dx * u, by - 14f * u), Offset(cx + dx * 0.35f * u, cy - 10f * u), faint.width, StrokeCap.Round) }
+                val star = Path().apply {
+                    for (i in 0..7) {
+                        val r = if (i % 2 == 0) (11f + 2f * pulse) * u else 3.8f * u
+                        val a = (-90.0 + i * 45.0) * PI / 180.0
+                        val px = cx + (r * cos(a)).toFloat(); val py = sy + (r * sin(a)).toFloat()
+                        if (i == 0) moveTo(px, py) else lineTo(px, py)
+                    }; close()
+                }
+                drawPath(star, wht, style = st)
+            }
+            HubHeroArt.PARENT_SHIELD -> {
+                val sh = Path().apply {
+                    moveTo(cx, cy - 34f * u); lineTo(cx + 32f * u, cy - 22f * u); lineTo(cx + 28f * u, cy + 8f * u)
+                    cubicTo(cx + 24f * u, cy + 26f * u, cx + 10f * u, cy + 34f * u, cx, cy + 38f * u)
+                    cubicTo(cx - 10f * u, cy + 34f * u, cx - 24f * u, cy + 26f * u, cx - 28f * u, cy + 8f * u)
+                    lineTo(cx - 32f * u, cy - 22f * u); close()
+                }
+                drawPath(sh, gold, style = st)
+                drawCircle(wht, 6f * u, Offset(cx - 8f * u, cy - 2f * u + drift * 1.5f * u), style = faint)
+                drawCircle(wht, 4.5f * u, Offset(cx + 9f * u, cy + 2f * u + drift * 1.5f * u), style = faint)
+                drawArc(wht, 180f, 180f, false, Offset(cx - 17f * u, cy + 6f * u), Size(18f * u, 16f * u), style = st)
+                drawArc(wht, 180f, 180f, false, Offset(cx + 2f * u, cy + 9f * u), Size(14f * u, 13f * u), style = st)
+            }
+            HubHeroArt.CANTEEN_STORE -> {
+                drawRoundRect(gold, Offset(cx - 34f * u, cy - 2f * u), Size(68f * u, 34f * u), CornerRadius(6f * u), style = st)
+                val roof = Path().apply { moveTo(cx - 42f * u, cy - 2f * u); lineTo(cx - 32f * u, cy - 24f * u); lineTo(cx + 32f * u, cy - 24f * u); lineTo(cx + 42f * u, cy - 2f * u); close() }
+                drawPath(roof, wht, style = st); drawCircle(gold, (10f + 1.5f * pulse) * u, Offset(cx, cy + 15f * u), style = st)
+                drawLine(gold, Offset(cx - 4f * u, cy + 15f * u), Offset(cx + 4f * u, cy + 15f * u), faint.width, StrokeCap.Round)
+            }
+            HubHeroArt.DRIVER_ROUTE -> {
+                drawRoundRect(gold, Offset(cx - 28f * u, cy - 26f * u), Size(56f * u, 38f * u), CornerRadius(8f * u), style = st)
+                drawRoundRect(wht, Offset(cx - 20f * u, cy - 18f * u), Size(40f * u, 16f * u), CornerRadius(4f * u), style = faint)
+                drawCircle(gold, 4f * u, Offset(cx - 15f * u, cy + 14f * u), style = st); drawCircle(gold, 4f * u, Offset(cx + 15f * u, cy + 14f * u), style = st)
+                drawArc(soft, 200f, 140f, false, Offset(cx - 46f * u, cy + 18f * u), Size(92f * u, 28f * u), style = st)
+                drawCircle(EmeraldAccent, (3.2f + pulse * 1.4f) * u, Offset(cx + drift * 22f * u, cy + 20f * u))
+            }
+        }
+    }
+}
+
+@Composable
+private fun HubCardIconCanvas(icon: HubCardIcon, tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width; val h = size.height; val sw = 1.7.dp.toPx()
+        val st = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        when (icon) {
+            HubCardIcon.MGMT -> {
+                drawRoundRect(tint, Offset(w * 0.14f, h * 0.14f), Size(w * 0.72f, h * 0.72f), CornerRadius(w * 0.14f), style = st)
+                drawLine(tint, Offset(w * 0.32f, h * 0.68f), Offset(w * 0.32f, h * 0.50f), sw, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.50f, h * 0.68f), Offset(w * 0.50f, h * 0.34f), sw, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.68f, h * 0.68f), Offset(w * 0.68f, h * 0.44f), sw, StrokeCap.Round)
+            }
+            HubCardIcon.ADVISOR -> {
+                val p = Path().apply {
+                    moveTo(w * 0.46f, h * 0.14f); lineTo(w * 0.55f, h * 0.41f); lineTo(w * 0.82f, h * 0.50f)
+                    lineTo(w * 0.55f, h * 0.59f); lineTo(w * 0.46f, h * 0.86f); lineTo(w * 0.37f, h * 0.59f)
+                    lineTo(w * 0.10f, h * 0.50f); lineTo(w * 0.37f, h * 0.41f); close()
+                }
+                drawPath(p, tint, style = st)
+                drawCircle(tint, sw * 0.75f, Offset(w * 0.80f, h * 0.22f))
+            }
+            HubCardIcon.STAFF -> {
+                drawCircle(tint, w * 0.15f, Offset(w * 0.38f, h * 0.32f), style = st)
+                drawArc(tint, 180f, 180f, false, Offset(w * 0.12f, h * 0.54f), Size(w * 0.52f, h * 0.42f), style = st)
+                drawCircle(tint, w * 0.11f, Offset(w * 0.70f, h * 0.38f), style = st)
+                drawArc(tint, 200f, 140f, false, Offset(w * 0.54f, h * 0.58f), Size(w * 0.34f, h * 0.32f), style = st)
+            }
+            HubCardIcon.PRESENCE -> {
+                drawCircle(tint, w * 0.09f, Offset(w * 0.50f, h * 0.50f))
+                drawArc(tint, 130f, 100f, false, Offset(w * 0.26f, h * 0.26f), Size(w * 0.48f, h * 0.48f), style = st)
+                drawArc(tint, -50f, 100f, false, Offset(w * 0.26f, h * 0.26f), Size(w * 0.48f, h * 0.48f), style = st)
+                drawArc(tint, 135f, 90f, false, Offset(w * 0.10f, h * 0.10f), Size(w * 0.80f, h * 0.80f), style = st)
+                drawArc(tint, -45f, 90f, false, Offset(w * 0.10f, h * 0.10f), Size(w * 0.80f, h * 0.80f), style = st)
+            }
+            HubCardIcon.CANTEEN -> {
+                drawRoundRect(tint, Offset(w * 0.12f, h * 0.26f), Size(w * 0.76f, h * 0.54f), CornerRadius(w * 0.14f), style = st)
+                drawLine(tint, Offset(w * 0.20f, h * 0.26f), Offset(w * 0.72f, h * 0.16f), sw, StrokeCap.Round)
+                drawRoundRect(tint, Offset(w * 0.58f, h * 0.44f), Size(w * 0.30f, h * 0.20f), CornerRadius(w * 0.07f), style = st)
+                drawCircle(tint, sw * 0.65f, Offset(w * 0.68f, h * 0.54f))
+            }
+            HubCardIcon.TRANSPORT -> {
+                drawRoundRect(tint, Offset(w * 0.18f, h * 0.16f), Size(w * 0.64f, h * 0.60f), CornerRadius(w * 0.14f), style = st)
+                drawRoundRect(tint, Offset(w * 0.26f, h * 0.26f), Size(w * 0.48f, h * 0.22f), CornerRadius(w * 0.06f), style = st)
+                drawCircle(tint, sw * 0.7f, Offset(w * 0.32f, h * 0.62f))
+                drawCircle(tint, sw * 0.7f, Offset(w * 0.68f, h * 0.62f))
+                drawLine(tint, Offset(w * 0.30f, h * 0.76f), Offset(w * 0.30f, h * 0.86f), sw, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.70f, h * 0.76f), Offset(w * 0.70f, h * 0.86f), sw, StrokeCap.Round)
+            }
+            HubCardIcon.GRADES -> {
+                drawRoundRect(tint, Offset(w * 0.20f, h * 0.12f), Size(w * 0.60f, h * 0.76f), CornerRadius(w * 0.10f), style = st)
+                drawLine(tint, Offset(w * 0.34f, h * 0.34f), Offset(w * 0.66f, h * 0.34f), sw, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.34f, h * 0.52f), Offset(w * 0.66f, h * 0.52f), sw, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.34f, h * 0.70f), Offset(w * 0.54f, h * 0.70f), sw, StrokeCap.Round)
+            }
+            HubCardIcon.HOMEWORK -> {
+                drawRoundRect(tint, Offset(w * 0.14f, h * 0.22f), Size(w * 0.72f, h * 0.64f), CornerRadius(w * 0.12f), style = st)
+                drawLine(tint, Offset(w * 0.14f, h * 0.42f), Offset(w * 0.86f, h * 0.42f), sw, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.34f, h * 0.14f), Offset(w * 0.34f, h * 0.28f), sw, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.66f, h * 0.14f), Offset(w * 0.66f, h * 0.28f), sw, StrokeCap.Round)
+                drawCircle(tint, sw * 0.65f, Offset(w * 0.36f, h * 0.60f))
+                drawCircle(tint, sw * 0.65f, Offset(w * 0.64f, h * 0.60f))
+            }
+            HubCardIcon.ATTENDANCE -> {
+                drawRoundRect(tint, Offset(w * 0.18f, h * 0.18f), Size(w * 0.64f, h * 0.68f), CornerRadius(w * 0.11f), style = st)
+                drawRoundRect(tint, Offset(w * 0.35f, h * 0.11f), Size(w * 0.30f, h * 0.13f), CornerRadius(w * 0.05f), style = st)
+                val ck = Path().apply { moveTo(w * 0.33f, h * 0.56f); lineTo(w * 0.45f, h * 0.68f); lineTo(w * 0.69f, h * 0.42f) }
+                drawPath(ck, tint, style = st)
+            }
+            HubCardIcon.CHAT -> {
+                val b = Path().apply {
+                    moveTo(w * 0.18f, h * 0.20f); lineTo(w * 0.82f, h * 0.20f); lineTo(w * 0.82f, h * 0.66f)
+                    lineTo(w * 0.42f, h * 0.66f); lineTo(w * 0.22f, h * 0.84f); lineTo(w * 0.22f, h * 0.66f)
+                    lineTo(w * 0.18f, h * 0.66f); close()
+                }
+                drawPath(b, tint, style = st)
+                drawLine(tint, Offset(w * 0.34f, h * 0.38f), Offset(w * 0.66f, h * 0.38f), sw, StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.34f, h * 0.52f), Offset(w * 0.54f, h * 0.52f), sw, StrokeCap.Round)
+            }
+            HubCardIcon.CHAMPIONS -> {
+                drawCircle(tint, w * 0.24f, Offset(w * 0.50f, h * 0.38f), style = st)
+                drawCircle(tint, sw * 0.7f, Offset(w * 0.50f, h * 0.38f))
+                val r = Path().apply {
+                    moveTo(w * 0.36f, h * 0.58f); lineTo(w * 0.28f, h * 0.88f); lineTo(w * 0.44f, h * 0.78f)
+                    moveTo(w * 0.64f, h * 0.58f); lineTo(w * 0.72f, h * 0.88f); lineTo(w * 0.56f, h * 0.78f)
+                }
+                drawPath(r, tint, style = st)
+            }
+            HubCardIcon.ALERTS -> {
+                val bl = Path().apply {
+                    moveTo(w * 0.20f, h * 0.68f); lineTo(w * 0.28f, h * 0.38f)
+                    cubicTo(w * 0.30f, h * 0.16f, w * 0.70f, h * 0.16f, w * 0.72f, h * 0.38f)
+                    lineTo(w * 0.80f, h * 0.68f); close()
+                }
+                drawPath(bl, tint, style = st)
+                drawArc(tint, 10f, 160f, false, Offset(w * 0.40f, h * 0.70f), Size(w * 0.20f, h * 0.16f), style = st)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HubChevronLeftVectorCanvas(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width; val h = size.height
+        val p = Path().apply { moveTo(w * 0.64f, h * 0.20f); lineTo(w * 0.32f, h * 0.50f); lineTo(w * 0.64f, h * 0.80f) }
+        drawPath(p, tint, style = Stroke(2.1.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+@Composable
+private fun HubPinStarVectorCanvas(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val cx = size.width / 2f; val cy = size.height / 2f
+        val outerR = size.minDimension * 0.44f; val innerR = size.minDimension * 0.20f
+        val p = Path().apply {
             for (i in 0 until 10) {
                 val r = if (i % 2 == 0) outerR else innerR
-                val angle = (-90.0 + i * 36.0) * PI / 180.0
-                val px = cx + (r * cos(angle)).toFloat()
-                val py = cy + (r * sin(angle)).toFloat()
+                val a = (-90.0 + i * 36.0) * PI / 180.0
+                val px = cx + (r * cos(a)).toFloat(); val py = cy + (r * sin(a)).toFloat()
                 if (i == 0) moveTo(px, py) else lineTo(px, py)
-            }
-            close()
+            }; close()
         }
-        drawPath(
-            path = path,
-            color = tint,
-            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
+        drawPath(p, tint, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 
 @Composable
-private fun HubClassicGridVectorCanvas(
-    tint: Color,
-    modifier: Modifier = Modifier
-) {
+private fun HubClassicGridVectorCanvas(tint: Color, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val cell = w * 0.36f
-        val gap = w * 0.14f
-        val start = w * 0.07f
-        val stroke = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        val positions = listOf(
-            Offset(start, start),
-            Offset(start + cell + gap, start),
-            Offset(start, start + cell + gap),
-            Offset(start + cell + gap, start + cell + gap)
-        )
-        positions.forEach { pos ->
-            drawRoundRect(
-                color = tint,
-                topLeft = pos,
-                size = Size(cell, cell),
-                cornerRadius = CornerRadius(4f, 4f),
-                style = stroke
-            )
+        val w = size.width; val cell = w * 0.36f; val gap = w * 0.14f; val start = w * 0.07f
+        val st = Stroke(1.9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        listOf(Offset(start, start), Offset(start + cell + gap, start), Offset(start, start + cell + gap), Offset(start + cell + gap, start + cell + gap)).forEach {
+            drawRoundRect(tint, it, Size(cell, cell), CornerRadius(4f, 4f), style = st)
         }
     }
 }
 
-/**
- * Account Settings Card: "تخصيص واجهة المنصة"
- * Allows opening "الواجهة التفاعلية" anytime and toggling it as startup screen.
- */
 @Composable
 fun PlatformInterfaceCustomizationCard(
     isSmartHubDefault: Boolean,
