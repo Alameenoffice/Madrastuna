@@ -99,6 +99,7 @@ internal fun MathFormulaEditorDialog(
     onApply: (String) -> Unit
 ) {
     var tabIdx by remember { mutableStateOf(0) }
+    var ltrInput by remember { mutableStateOf(true) }
     var tfv by remember(initialText) {
         mutableStateOf(
             androidx.compose.ui.text.input.TextFieldValue(
@@ -116,12 +117,15 @@ internal fun MathFormulaEditorDialog(
         val t = tfv.text
         val start = tfv.selection.min.coerceIn(0, t.length)
         val end = tfv.selection.max.coerceIn(0, t.length)
-        val next = t.substring(0, start) + snippet + t.substring(end)
-        val cur = start + snippet.length
-        tfv = androidx.compose.ui.text.input.TextFieldValue(
-            text = next,
-            selection = androidx.compose.ui.text.TextRange(cur)
-        )
+        val before = t.substring(0, start)
+        val after = t.substring(end)
+        val isBlock = snippet.startsWith("\$\$")
+        val pre = if (before.isEmpty() || before.last().isWhitespace()) "" else if (isBlock) "\n" else " "
+        val post = if (after.isEmpty() || after.first().isWhitespace()) "" else if (isBlock) "\n" else " "
+        val next = before + pre + snippet + post + after
+        val off = when (snippet) { "\$  \$" -> 2; "\$\$  \$\$" -> 3; else -> snippet.length }
+        val cur = (before.length + pre.length + off).coerceIn(0, next.length)
+        tfv = androidx.compose.ui.text.input.TextFieldValue(next, androidx.compose.ui.text.TextRange(cur))
     }
     val items = remember(tabIdx) { MathFormulaCatalog.itemsFor(tabIdx) }
     val splitAt = (items.size + 1) / 2
@@ -202,25 +206,34 @@ internal fun MathFormulaEditorDialog(
                 OutlinedTextField(
                     value = tfv,
                     onValueChange = { tfv = it },
-                    label = { Text("النص والمعادلة (صيغة \$...\$ أو \$\$...\$\$)", fontSize = 12.sp) },
-                    minLines = 2,
-                    maxLines = 5,
-                    modifier = Modifier.fillMaxWidth()
+                    label = { Text("النص والمعادلة", fontSize = 12.sp) },
+                    placeholder = { Text("مثال: حل المعادلة \$x^2 = 9\$", fontSize = 11.5.sp) },
+                    textStyle = androidx.compose.ui.text.TextStyle(
+                        fontSize = 13.5.sp, lineHeight = 20.sp,
+                        textDirection = if (ltrInput) androidx.compose.ui.text.style.TextDirection.Ltr else androidx.compose.ui.text.style.TextDirection.Rtl,
+                        fontFamily = if (ltrInput) androidx.compose.ui.text.font.FontFamily.Monospace else androidx.compose.ui.text.font.FontFamily.Default
+                    ),
+                    minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth()
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     OutlinedButton(
-                        onClick = { insertSnippet(" \$  \$ ") },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        modifier = Modifier.height(34.dp)
-                    ) { Text("\$...\$ سطر", fontSize = 11.sp, maxLines = 1, softWrap = false) }
+                        onClick = { insertSnippet("\$  \$") },
+                        contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp),
+                        modifier = Modifier.height(32.dp)
+                    ) { Text("\$...\$", fontSize = 11.sp, maxLines = 1, softWrap = false) }
                     OutlinedButton(
-                        onClick = { insertSnippet("\n\$\$  \$\$\n") },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        modifier = Modifier.height(34.dp)
-                    ) { Text("\$\$...\$\$ منفصل", fontSize = 11.sp, maxLines = 1, softWrap = false) }
+                        onClick = { insertSnippet("\$\$  \$\$") },
+                        contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp),
+                        modifier = Modifier.height(32.dp)
+                    ) { Text("\$\$...\$\$", fontSize = 11.sp, maxLines = 1, softWrap = false) }
+                    OutlinedButton(
+                        onClick = { ltrInput = !ltrInput },
+                        contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp),
+                        modifier = Modifier.height(32.dp)
+                    ) { Text(if (ltrInput) "LTR كود" else "RTL عربي", fontSize = 10.5.sp, maxLines = 1, softWrap = false) }
                     Spacer(Modifier.weight(1f))
                     TextButton(
                         onClick = { tfv = androidx.compose.ui.text.input.TextFieldValue("") },
