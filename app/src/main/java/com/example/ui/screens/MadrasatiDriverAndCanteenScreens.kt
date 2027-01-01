@@ -32,7 +32,7 @@ import com.example.staffattendance.StaffAttendanceDateUtils
 import com.example.ui.components.ArabicCalendarDateHelper
 import com.example.ui.components.DeveloperServiceLockedScreen
 import com.example.ui.components.isDeveloperServiceLockedNow
-import com.example.util.FirebaseConfigConstants
+import com.example.model.FirebaseConfigConstants
 import com.example.util.StandardQrCodeHelper
 import com.example.viewmodel.SchoolViewModel
 import java.util.Locale
