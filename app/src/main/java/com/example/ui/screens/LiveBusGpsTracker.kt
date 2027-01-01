@@ -1,4 +1,13 @@
 package com.example.ui.screens
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceError
+import android.webkit.WebChromeClient
+import android.webkit.ConsoleMessage
+import android.view.ViewGroup
+import android.view.View
+import android.view.MotionEvent
+import android.os.Handler
+import android.graphics.Color as AndroidColor
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -266,16 +275,26 @@ class DriverLiveGpsController(context: Context) {
     }
 }
 
-private fun buildLeafletMapHtml(): String = """
+private fun loadBundledAssetText(context: Context, path: String): String {
+    return runCatching {
+        context.assets.open(path).bufferedReader(Charsets.UTF_8).use { it.readText() }
+    }.getOrDefault("")
+}
+
+private fun buildLeafletMapHtml(context: Context): String {
+    val css = loadBundledAssetText(context, "leaflet/leaflet.css")
+    val js = loadBundledAssetText(context, "leaflet/leaflet.js")
+        .replace("</script>", "<\\/script>", ignoreCase = true)
+    if (css.isBlank() || js.isBlank()) return "MISSING:assets/leaflet"
+    val tpl = """
 <!DOCTYPE html>
 <html dir="rtl" lang="ar">
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no"/>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>__LEAFLET_CSS__</style>
 <style>
-  html,body,#map{margin:0;padding:0;width:100%;height:100%;background:#e2e8f0;font-family:sans-serif;}
+  html,body,#map{margin:0;padding:0;width:100%;height:100vh;min-height:180px;background:#e6eef4;font-family:sans-serif;overflow:hidden;}
   .bus-wrap{position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center;}
   .pulse{position:absolute;width:42px;height:42px;border-radius:50%;background:rgba(5,150,105,.28);animation:p 1.8s infinite;}
   .car-badge{position:relative;width:32px;height:32px;border-radius:50%;background:#064E3B;border:2.5px solid #FDE68A;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,.35);}
@@ -286,55 +305,93 @@ private fun buildLeafletMapHtml(): String = """
 </head>
 <body>
 <div id="map"></div>
+<script>__LEAFLET_JS__</script>
 <script>
-  var map = L.map('map',{zoomControl:true}).setView([33.3152, 44.3661], 6);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OSM'}).addTo(map);
-  var busMarker = null, destMarker = null, routeLine = null, trailLine = null;
-  var trailPts = [];
-  var autoFollow = true;
-  map.on('dragstart', function(){ autoFollow = false; });
-  map.on('click', function(e){
-    if(window.AndroidBridge && window.AndroidBridge.onMapTap){
-      window.AndroidBridge.onMapTap(e.latlng.lat, e.latlng.lng);
+(function(){
+  function reportErr(m){
+    if(window.AndroidBridge && window.AndroidBridge.onMapError){
+      window.AndroidBridge.onMapError(String(m || 'خطأ غير معروف'));
     }
-  });
-  function busIcon(deg){
-    var svg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="#FDE68A" style="transform:rotate('+(deg||0)+'deg)"><path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/></svg>';
-    return L.divIcon({className:'',html:'<div class="bus-wrap"><div class="pulse"></div><div class="car-badge">'+svg+'</div></div>',iconSize:[44,44],iconAnchor:[22,22]});
   }
-  var schoolIcon = L.divIcon({className:'',html:'<div class="school-pin">م</div>',iconSize:[28,28],iconAnchor:[14,14]});
-  window.updateBus = function(lat, lng, deg, dLat, dLng, label, forceCenter){
-    if(!lat || !lng) return;
-    if(!busMarker){
-      busMarker = L.marker([lat,lng],{icon:busIcon(deg)}).addTo(map);
-      if(label) busMarker.bindPopup(label);
-      map.setView([lat,lng],15);
-    } else {
-      busMarker.setLatLng([lat,lng]);
-      busMarker.setIcon(busIcon(deg));
-      if(label) busMarker.setPopupContent(label);
-      if(autoFollow || forceCenter) map.panTo([lat,lng],{animate:true,duration:0.8});
+  try {
+    if(typeof L === 'undefined'){ reportErr('Leaflet غير محمّل'); return; }
+    var map = L.map('map',{zoomControl:true}).setView([36.3489, 43.1577], 8);
+    var osmLayer = L.tileLayer(
+      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      {maxZoom:19, attribution:'© OpenStreetMap'}
+    );
+    var cartoLayer = L.tileLayer(
+      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+      {maxZoom:19, attribution:'© OSM © CARTO'}
+    );
+    var tileErr = 0, loadedAny = false, switched = false;
+    osmLayer.on('tileload', function(){ loadedAny = true; });
+    osmLayer.on('tileerror', function(){
+      tileErr++;
+      if(tileErr === 4 && !loadedAny && !switched){
+        switched = true;
+        map.removeLayer(osmLayer);
+        cartoLayer.addTo(map);
+      }
+    });
+    osmLayer.addTo(map);
+    var busMarker = null, destMarker = null, routeLine = null, trailLine = null;
+    var trailPts = [], autoFollow = true, didFirstFocus = false;
+    map.on('dragstart', function(){ autoFollow = false; });
+    map.on('click', function(e){
+      if(window.AndroidBridge && window.AndroidBridge.onMapTap){
+        window.AndroidBridge.onMapTap(e.latlng.lat, e.latlng.lng);
+      }
+    });
+    function busIcon(deg){
+      var svg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="#FDE68A" style="transform:rotate('+(deg||0)+'deg)"><path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/></svg>';
+      return L.divIcon({className:'',html:'<div class="bus-wrap"><div class="pulse"></div><div class="car-badge">'+svg+'</div></div>',iconSize:[44,44],iconAnchor:[22,22]});
     }
-    var last = trailPts[trailPts.length-1];
-    if(!last || Math.abs(last[0]-lat)>0.00005 || Math.abs(last[1]-lng)>0.00005){
-      trailPts.push([lat,lng]); if(trailPts.length>120) trailPts.shift();
-      if(!trailLine) trailLine = L.polyline(trailPts,{color:'#059669',weight:4,opacity:0.85}).addTo(map);
-      else trailLine.setLatLngs(trailPts);
-    }
-    if(dLat && dLng){
+    var schoolIcon = L.divIcon({className:'',html:'<div class="school-pin">م</div>',iconSize:[28,28],iconAnchor:[14,14]});
+    window.refreshMapSize = function(){ try { map.invalidateSize(true); } catch(e){} };
+    window.setSchoolDest = function(dLat, dLng){
+      if(!dLat || !dLng) return;
       if(!destMarker) destMarker = L.marker([dLat,dLng],{icon:schoolIcon}).addTo(map).bindPopup('المدرسة');
       else destMarker.setLatLng([dLat,dLng]);
-      if(!routeLine) routeLine = L.polyline([[lat,lng],[dLat,dLng]],{color:'#0F3D5E',weight:3,dashArray:'7,7',opacity:0.75}).addTo(map);
-      else routeLine.setLatLngs([[lat,lng],[dLat,dLng]]);
-    }
-  };
-  window.centerBus = function(lat,lng){ autoFollow = true; if(lat && lng) map.setView([lat,lng],16,{animate:true}); };
+      if(!busMarker && !didFirstFocus){ didFirstFocus = true; map.setView([dLat,dLng],15); }
+    };
+    window.updateBus = function(lat, lng, deg, dLat, dLng, label, forceCenter){
+      if(!lat || !lng) return;
+      if(!busMarker){
+        busMarker = L.marker([lat,lng],{icon:busIcon(deg)}).addTo(map);
+        if(label) busMarker.bindPopup(label);
+        map.setView([lat,lng],15); didFirstFocus = true;
+      } else {
+        busMarker.setLatLng([lat,lng]); busMarker.setIcon(busIcon(deg));
+        if(label) busMarker.setPopupContent(label);
+        if(autoFollow || forceCenter) map.panTo([lat,lng],{animate:true,duration:0.6});
+      }
+      var last = trailPts[trailPts.length-1];
+      if(!last || Math.abs(last[0]-lat)>0.00005 || Math.abs(last[1]-lng)>0.00005){
+        trailPts.push([lat,lng]); if(trailPts.length > 120) trailPts.shift();
+        if(!trailLine) trailLine = L.polyline(trailPts,{color:'#059669',weight:4,opacity:0.88}).addTo(map);
+        else trailLine.setLatLngs(trailPts);
+      }
+      if(dLat && dLng){
+        window.setSchoolDest(dLat, dLng);
+        if(!routeLine) routeLine = L.polyline([[lat,lng],[dLat,dLng]],{color:'#0F3D5E',weight:3,dashArray:'7,7',opacity:0.78}).addTo(map);
+        else routeLine.setLatLngs([[lat,lng],[dLat,dLng]]);
+      }
+      setTimeout(window.refreshMapSize, 120);
+    };
+    window.centerBus = function(lat,lng){ autoFollow = true; if(lat && lng) map.setView([lat,lng],16,{animate:true}); };
+    setTimeout(window.refreshMapSize, 150); setTimeout(window.refreshMapSize, 700);
+    if(window.AndroidBridge && window.AndroidBridge.onMapReady){ window.AndroidBridge.onMapReady(); }
+  } catch(err){ reportErr(err); }
+})();
 </script>
 </body>
 </html>
 """.trimIndent()
+    return tpl.replace("__LEAFLET_CSS__", css).replace("__LEAFLET_JS__", js)
+}
 
-@SuppressLint("SetJavaScriptEnabled")
+@SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
 fun LiveBusTrackingMapView(
     schoolId: String,
@@ -343,15 +400,26 @@ fun LiveBusTrackingMapView(
     canSetSchoolLocation: Boolean = false,
     onMapPickedSchoolDest: ((Double, Double) -> Unit)? = null,
     overrideLocation: LiveBusLocation? = null,
+    fillMaxHeight: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val ctx = LocalContext.current
+    val uiScope = rememberCoroutineScope()
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val mapHtml = remember(ctx) { buildLeafletMapHtml(ctx) }
+    val hasBundled = remember(mapHtml) { mapHtml.isNotBlank() && !mapHtml.startsWith("MISSING:") }
     var liveList by remember { mutableStateOf<List<LiveBusLocation>>(emptyList()) }
     var sharedDest by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     var isFullScreen by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    var mapReady by remember { mutableStateOf(false) }
+    var mapError by remember { mutableStateOf<String?>(if (hasBundled) null else "ملفات الخريطة غير مضمّنة") }
     var pickMode by remember { mutableStateOf(false) }
     var pickBanner by remember { mutableStateOf<String?>(null) }
+    val currentPickMode by rememberUpdatedState(pickMode)
+    val currentCanSet by rememberUpdatedState(canSetSchoolLocation)
+    val currentOnPicked by rememberUpdatedState(onMapPickedSchoolDest)
+    val currentSchoolId by rememberUpdatedState(schoolId)
 
     LaunchedEffect(schoolId, overrideLocation) {
         if (overrideLocation != null) {
@@ -366,47 +434,39 @@ fun LiveBusTrackingMapView(
             delay(4500L)
         }
     }
-
     val activeLoc = remember(overrideLocation, liveList, preferredRouteId) {
-        overrideLocation ?: run {
-            if (preferredRouteId.isNotBlank()) {
-                liveList.firstOrNull { it.routeId.equals(preferredRouteId, true) && it.hasValidCoords }
-            } else null
-        } ?: liveList.firstOrNull { it.isTrackingActive && it.hasValidCoords }
-          ?: liveList.firstOrNull { it.hasValidCoords }
+        val byRoute = if (preferredRouteId.isNotBlank()) liveList.firstOrNull { it.routeId.equals(preferredRouteId, true) && it.hasValidCoords } else null
+        overrideLocation ?: byRoute ?: liveList.firstOrNull { it.isTrackingActive && it.hasValidCoords } ?: liveList.firstOrNull { it.hasValidCoords }
     }
-
     val effectiveDestLat = activeLoc?.destLat?.takeIf { it != 0.0 } ?: sharedDest?.first ?: 0.0
     val effectiveDestLng = activeLoc?.destLng?.takeIf { it != 0.0 } ?: sharedDest?.second ?: 0.0
     val distanceLabel = remember(activeLoc, effectiveDestLat, effectiveDestLng) {
         if (activeLoc != null && activeLoc.hasValidCoords && effectiveDestLat != 0.0 && effectiveDestLng != 0.0) {
             val km = LiveBusGpsCloudStore.distanceKm(activeLoc.latitude, activeLoc.longitude, effectiveDestLat, effectiveDestLng)
-            val etaMin = (km / 0.42).roundToInt().coerceAtLeast(1) // ~25 كم/س متوسط باص مدرسي
-            if (km < 0.15) "وصلت المركبة إلى الوجهة تقريباً"
-            else "%.1f كم • %d د تقريباً".format(Locale.US, km, etaMin)
+            val etaMin = (km / 0.42).roundToInt().coerceAtLeast(1)
+            if (km < 0.15) "وصلت المركبة إلى الوجهة تقريباً" else "%.1f كم • %d د تقريباً".format(Locale.US, km, etaMin)
         } else null
     }
-
-    LaunchedEffect(activeLoc, effectiveDestLat, effectiveDestLng, webViewRef) {
+    LaunchedEffect(activeLoc, effectiveDestLat, effectiveDestLng, webViewRef, mapReady) {
         val wv = webViewRef ?: return@LaunchedEffect
-        val loc = activeLoc ?: return@LaunchedEffect
-        if (!loc.hasValidCoords) return@LaunchedEffect
-        val popup = (loc.driverName.ifBlank { "الكابتن" } + " • " + "%.0f كم/س".format(Locale.US, loc.speedKmh)).replace("'", "")
-        wv.evaluateJavascript("window.updateBus && window.updateBus(${loc.latitude},${loc.longitude},${loc.bearing},$effectiveDestLat,$effectiveDestLng,'$popup',false);", null)
+        if (!mapReady) return@LaunchedEffect
+        val loc = activeLoc
+        if (loc != null && loc.hasValidCoords) {
+            val rawPopup = loc.driverName.ifBlank { "الكابتن" } + " • " + "%.0f كم/س".format(Locale.US, loc.speedKmh)
+            val q = JSONObject.quote(rawPopup)
+            wv.evaluateJavascript("window.updateBus && window.updateBus(${loc.latitude},${loc.longitude},${loc.bearing},$effectiveDestLat,$effectiveDestLng,$q,false);", null)
+        } else if (effectiveDestLat != 0.0 && effectiveDestLng != 0.0) {
+            wv.evaluateJavascript("window.setSchoolDest && window.setSchoolDest($effectiveDestLat,$effectiveDestLng);", null)
+        }
     }
-
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, if (activeLoc?.isTrackingActive == true) Color(0xFF059669).copy(0.45f) else MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Column(Modifier.fillMaxWidth()) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+        Column(modifier = if (fillMaxHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(shape = CircleShape, color = if (activeLoc?.isTrackingActive == true) Color(0xFF059669) else Color(0xFF64748B), modifier = Modifier.size(10.dp)) {}
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -419,67 +479,115 @@ fun LiveBusTrackingMapView(
                     )
                     Text(
                         text = when {
-                            activeLoc?.hasValidCoords == true ->
-                                "${LiveBusGpsCloudStore.formatAgo(activeLoc.updatedAtMillis)} • ${"%.0f".format(Locale.US, activeLoc.speedKmh)} كم/س${if (distanceLabel != null) " • $distanceLabel" else ""}"
+                            activeLoc?.hasValidCoords == true -> "${LiveBusGpsCloudStore.formatAgo(activeLoc.updatedAtMillis)} • ${"%.0f".format(Locale.US, activeLoc.speedKmh)} كم/س${if (distanceLabel != null) " • $distanceLabel" else ""}"
                             else -> "بانتظار تشغيل الكابتن لبث الموقع من هاتفه"
                         },
                         fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
                 if (activeLoc?.hasValidCoords == true) {
-                    IconButton(onClick = {
-                        webViewRef?.evaluateJavascript("window.centerBus && window.centerBus(${activeLoc.latitude},${activeLoc.longitude});", null)
-                    }, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Filled.MyLocation, "تركيز على الباص", tint = Color(0xFF059669), modifier = Modifier.size(18.dp))
+                    IconButton(onClick = { webViewRef?.evaluateJavascript("window.centerBus && window.centerBus(${activeLoc.latitude},${activeLoc.longitude});", null) }, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Filled.MyLocation, "تركيز", tint = Color(0xFF059669), modifier = Modifier.size(18.dp))
                     }
                 }
                 if (canSetSchoolLocation) {
-                    IconButton(onClick = {
-                        pickMode = !pickMode
-                        pickBanner = if (pickMode) "اضغط على موقع المدرسة داخل الخريطة لتثبيته" else null
-                    }, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Filled.School, "تحديد موقع المدرسة", tint = if (pickMode) Color(0xFFD97706) else Color(0xFF0F3D5E), modifier = Modifier.size(18.dp))
+                    IconButton(onClick = { pickMode = !pickMode; pickBanner = if (pickMode) "اضغط على موقع المدرسة داخل الخريطة لتثبيته" else null }, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Filled.School, "موقع المدرسة", tint = if (pickMode) Color(0xFFD97706) else Color(0xFF0F3D5E), modifier = Modifier.size(18.dp))
                     }
                 }
-                IconButton(onClick = { isFullScreen = true }, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Filled.OpenInFull, "تكبير الخريطة", tint = Color(0xFF0F3D5E), modifier = Modifier.size(17.dp))
+                if (!fillMaxHeight) {
+                    IconButton(onClick = { isFullScreen = true }, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Filled.OpenInFull, "تكبير", tint = Color(0xFF0F3D5E), modifier = Modifier.size(17.dp))
+                    }
                 }
             }
-            pickBanner?.let {
-                Text(it, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF92400E), modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
-            }
-            Box(Modifier.fillMaxWidth().height(heightDp.dp).clip(RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp))) {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { c ->
-                        WebView(c).apply {
-                            settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
-                            settings.cacheMode = WebSettings.LOAD_DEFAULT
-                            webViewClient = WebViewClient()
-                            addJavascriptInterface(object {
-                                @JavascriptInterface
-                                fun onMapTap(lat: Double, lng: Double) {
-                                    if (pickMode && canSetSchoolLocation) {
-                                        pickMode = false
-                                        sharedDest = lat to lng
-                                        pickBanner = "تم تثبيت موقع المدرسة ✓"
-                                        onMapPickedSchoolDest?.invoke(lat, lng)
-                                        kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
-                                            LiveBusGpsCloudStore.saveSchoolDestination(schoolId, lat, lng, "المدرسة")
+            pickBanner?.let { Text(it, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF92400E), modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) }
+            Box(modifier = (if (fillMaxHeight) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().height(heightDp.dp)).clip(RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp))) {
+                if (hasBundled) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { c ->
+                            WebView(c).apply {
+                                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                                setBackgroundColor(AndroidColor.parseColor("#E6EEF4"))
+                                setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                                settings.javaScriptEnabled = true
+                                settings.domStorageEnabled = true
+                                settings.databaseEnabled = true
+                                settings.cacheMode = WebSettings.LOAD_DEFAULT
+                                settings.loadsImagesAutomatically = true
+                                settings.blockNetworkImage = false
+                                settings.blockNetworkLoads = false
+                                settings.useWideViewPort = true
+                                settings.loadWithOverviewMode = true
+                                settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                                settings.userAgentString = "MadrasatiSchoolApp/1.0 (Android WebView)"
+                                setOnTouchListener { v, ev ->
+                                    when (ev.actionMasked) {
+                                        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> v.parent?.requestDisallowInterceptTouchEvent(true)
+                                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.parent?.requestDisallowInterceptTouchEvent(false)
+                                    }
+                                    false
+                                }
+                                webChromeClient = object : WebChromeClient() {
+                                    override fun onConsoleMessage(cm: ConsoleMessage?): Boolean {
+                                        if (cm?.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                                            val m = cm.message() ?: ""
+                                            if (m.contains("Leaflet", true) || m.contains("SyntaxError", true) || m.contains("ReferenceError", true)) mainHandler.post { mapError = m.take(110) }
                                         }
+                                        return true
                                     }
                                 }
-                            }, "AndroidBridge")
-                            loadDataWithBaseURL("https://tile.openstreetmap.org", buildLeafletMapHtml(), "text/html", "UTF-8", null)
-                            webViewRef = this
+                                webViewClient = object : WebViewClient() {
+                                    override fun onPageFinished(view: WebView?, url: String?) {
+                                        mainHandler.post { mapReady = true; view?.evaluateJavascript("window.refreshMapSize && window.refreshMapSize();", null) }
+                                    }
+                                    override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                                        if (request?.isForMainFrame == true) mainHandler.post { mapError = "تعذّر تحميل صفحة الخريطة" }
+                                    }
+                                }
+                                addJavascriptInterface(object {
+                                    @JavascriptInterface fun onMapReady() { mainHandler.post { mapReady = true; mapError = null } }
+                                    @JavascriptInterface fun onMapError(msg: String) { mainHandler.post { mapError = msg.take(110) } }
+                                    @JavascriptInterface fun onMapTap(lat: Double, lng: Double) {
+                                        mainHandler.post {
+                                            if (currentPickMode && currentCanSet) {
+                                                pickMode = false; sharedDest = lat to lng; pickBanner = "تم تثبيت موقع المدرسة ✓"
+                                                currentOnPicked?.invoke(lat, lng)
+                                                if (currentSchoolId.isNotBlank()) uiScope.launch(Dispatchers.IO) { LiveBusGpsCloudStore.saveSchoolDestination(currentSchoolId, lat, lng, "المدرسة") }
+                                            }
+                                        }
+                                    }
+                                }, "AndroidBridge")
+                                loadDataWithBaseURL("https://madrasati-app.local/", mapHtml, "text/html", "UTF-8", null)
+                                webViewRef = this
+                            }
+                        }
+                    )
+                }
+                if (!mapReady && mapError == null) {
+                    Surface(Modifier.align(Alignment.Center), shape = RoundedCornerShape(12.dp), color = Color.White.copy(0.92f)) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Color(0xFF059669))
+                            Text("جارٍ تحميل الخريطة...", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F3D5E))
                         }
                     }
-                )
+                }
+                mapError?.let { err ->
+                    Surface(Modifier.align(Alignment.Center).padding(12.dp), shape = RoundedCornerShape(12.dp), color = Color(0xFFFEF2F2), border = BorderStroke(1.dp, Color(0xFFDC2626).copy(0.4f))) {
+                        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("تعذّر عرض الخريطة: $err", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB91C1C))
+                            TextButton(onClick = { mapError = null; mapReady = false; webViewRef?.loadDataWithBaseURL("https://madrasati-app.local/", mapHtml, "text/html", "UTF-8", null) }) {
+                                Icon(Icons.Filled.Refresh, null, Modifier.size(14.dp), tint = Color(0xFF0F3D5E))
+                                Spacer(Modifier.width(4.dp))
+                                Text("إعادة المحاولة", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F3D5E))
+                            }
+                        }
+                    }
+                }
             }
         }
     }
-
     if (isFullScreen) {
         Dialog(onDismissRequest = { isFullScreen = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -489,12 +597,9 @@ fun LiveBusTrackingMapView(
                         IconButton(onClick = { isFullScreen = false }) { Icon(Icons.Filled.Close, "إغلاق") }
                     }
                     LiveBusTrackingMapView(
-                        schoolId = schoolId,
-                        preferredRouteId = preferredRouteId,
-                        heightDp = 620,
-                        canSetSchoolLocation = canSetSchoolLocation,
-                        onMapPickedSchoolDest = onMapPickedSchoolDest,
-                        overrideLocation = overrideLocation,
+                        schoolId = schoolId, preferredRouteId = preferredRouteId,
+                        canSetSchoolLocation = canSetSchoolLocation, onMapPickedSchoolDest = onMapPickedSchoolDest,
+                        overrideLocation = overrideLocation, fillMaxHeight = true,
                         modifier = Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }

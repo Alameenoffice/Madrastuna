@@ -5808,14 +5808,24 @@ private fun CompactTransportControlButtonsRow(
         }
 
         if (resolvedStatus.isActivelyRunning) {
-            Text(
-                text = "انقر مجدداً على الزر النشط لإنهاء الرحلة وإعادة الخط إلى وضع الاستعداد فوراً",
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Color(0xFF047857),
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
+            OutlinedButton(
+                onClick = onEndTrip,
+                modifier = Modifier.fillMaxWidth().height(40.dp),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.2.dp, Color(0xFFDC2626)),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = Color(0xFFFEF2F2),
+                    contentColor = Color(0xFFB91C1C)
+                )
+            ) {
+                Icon(Icons.Filled.Stop, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "إنهاء الرحلة الحالية والعودة للاستعداد",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
         }
     }
 
