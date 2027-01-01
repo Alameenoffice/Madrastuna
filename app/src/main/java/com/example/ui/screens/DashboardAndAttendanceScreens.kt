@@ -2651,12 +2651,14 @@ fun DailyAttendanceScreen(
                                         AttendanceStatus.HOLIDAY -> GoldFoil.copy(alpha = 0.18f)
                                         AttendanceStatus.ABSENT -> DangerRed.copy(alpha = 0.15f)
                                         AttendanceStatus.EXCUSED -> InfoBlue.copy(alpha = 0.15f)
+                                        AttendanceStatus.ESCAPED -> Color(0xFF991B1B).copy(alpha = 0.16f)
                                         else -> SuccessGreen.copy(alpha = 0.15f)
                                     },
                                     contentColor = when (effectiveStatus) {
                                         AttendanceStatus.HOLIDAY -> DeepForestGreen
                                         AttendanceStatus.ABSENT -> DangerRed
                                         AttendanceStatus.EXCUSED -> InfoBlue
+                                        AttendanceStatus.ESCAPED -> Color(0xFF991B1B)
                                         else -> SuccessGreen
                                     }
                                 )
@@ -4088,6 +4090,7 @@ fun DailyAttendanceScreen(
                                         AttendanceStatus.ABSENT -> DangerRed
                                         AttendanceStatus.LATE -> WarningAmber
                                         AttendanceStatus.EXCUSED -> InfoBlue
+                                        AttendanceStatus.ESCAPED -> Color(0xFF991B1B)
                                         AttendanceStatus.HOLIDAY -> GoldAccent
                                         AttendanceStatus.UNRECORDED -> Color(0xFF64748B)
                                     }
@@ -4096,6 +4099,7 @@ fun DailyAttendanceScreen(
                                         AttendanceStatus.ABSENT -> Icons.Filled.Cancel
                                         AttendanceStatus.LATE -> Icons.Filled.Schedule
                                         AttendanceStatus.EXCUSED -> Icons.Filled.AssignmentLate
+                                        AttendanceStatus.ESCAPED -> Icons.Filled.DirectionsRun
                                         AttendanceStatus.HOLIDAY -> Icons.Filled.EventAvailable
                                         AttendanceStatus.UNRECORDED -> Icons.Filled.Schedule
                                     }
@@ -10977,6 +10981,7 @@ fun LiveOperationsRadarScreen(
                                                     AttendanceStatus.PRESENT -> SuccessGreen
                                                     AttendanceStatus.ABSENT -> DangerRed
                                                     AttendanceStatus.EXCUSED -> InfoBlue
+                                                    AttendanceStatus.ESCAPED -> Color(0xFF991B1B)
                                                     AttendanceStatus.UNRECORDED -> Color(0xFF64748B)
                                                     else -> WarningAmber
                                                 },

@@ -288,7 +288,7 @@ object GateLiveMonitorEngine {
                     att.status == AttendanceStatus.LATE -> GatePersonStatus.LATE
                     att.status == AttendanceStatus.PRESENT -> GatePersonStatus.PRESENT
                     att.status == AttendanceStatus.EXCUSED -> GatePersonStatus.EXCUSED
-                    att.status == AttendanceStatus.ABSENT -> GatePersonStatus.ABSENT
+                    att.status == AttendanceStatus.ABSENT || att.status == AttendanceStatus.ESCAPED -> GatePersonStatus.ABSENT
                     else -> GatePersonStatus.PENDING
                 }
                 val times = Regex("(\\d{1,2}:\\d{2})").findAll(att.note).map { it.value }.toList()

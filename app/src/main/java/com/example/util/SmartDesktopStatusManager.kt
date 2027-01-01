@@ -158,14 +158,14 @@ object SmartDesktopStatusManager {
             isTodayDate(e.date) && (e.studentId in ids || e.studentName.trim() in names)
         }
         val priority = mapOf(
-            AttendanceStatus.ABSENT to 5, AttendanceStatus.LATE to 4, AttendanceStatus.EXCUSED to 3,
+            AttendanceStatus.ESCAPED to 6, AttendanceStatus.ABSENT to 5, AttendanceStatus.LATE to 4, AttendanceStatus.EXCUSED to 3,
             AttendanceStatus.PRESENT to 2, AttendanceStatus.HOLIDAY to 1, AttendanceStatus.UNRECORDED to 0
         )
         val topEntry = todayEntries.maxByOrNull { priority[it.status] ?: 0 }
         val targetStatus = topEntry?.status
 
         val targetAlias = when (targetStatus) {
-            AttendanceStatus.ABSENT -> ".MainActivityAbsent"
+            AttendanceStatus.ABSENT, AttendanceStatus.ESCAPED -> ".MainActivityAbsent"
             AttendanceStatus.LATE -> ".MainActivityLate"
             AttendanceStatus.EXCUSED -> ".MainActivityExcused"
             else -> if (ny) ".MainActivityNewYear" else ".MainActivityDefault"
@@ -180,6 +180,7 @@ object SmartDesktopStatusManager {
             else -> "متابعة الدوام والحضور اليومي"
         }
         val badge = when (targetStatus) {
+            AttendanceStatus.ESCAPED -> "هروب اليوم"
             AttendanceStatus.ABSENT -> "غائب اليوم"
             AttendanceStatus.LATE -> "متأخر اليوم"
             AttendanceStatus.EXCUSED -> "مجاز اليوم"

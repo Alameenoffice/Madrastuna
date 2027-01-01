@@ -5895,18 +5895,25 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         val feat = _featureSettings.value
         if (!feat.autoAbsenceEnabled && !forceNow) return 0
 
+        val shiftCfg = com.example.staffattendance.StaffAttendanceCloudStore.shiftScheduleState.value
+        if (shiftCfg.isConfigured && com.example.staffattendance.StaffAttendanceDateUtils.isWeekend(cleanDate, shiftCfg.weekendDays)) return 0
         val firstTs = repo.getFirstAttendanceTimestampForDate(cleanDate, sid)
-        val delayMs = feat.autoAbsenceDelayMinutes.coerceIn(15, 720) * 60_000L
+        val effectiveDelayMins = if (shiftCfg.isConfigured) {
+            shiftCfg.absenceAfterHours.coerceIn(1, 8) * 60
+        } else {
+            feat.autoAbsenceDelayMinutes.coerceIn(15, 720)
+        }
+        val delayMs = effectiveDelayMins * 60_000L
         val now = System.currentTimeMillis()
         val todayCanonical = normalizeCanonicalDateKey(
             java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(now))
         )
         val calNow = java.util.Calendar.getInstance().apply { timeInMillis = now }
         val minsOfDay = calNow.get(java.util.Calendar.HOUR_OF_DAY) * 60 + calNow.get(java.util.Calendar.MINUTE)
-        val isPastDate = todayCanonical.isNotBlank() && cleanDate < todayCanonical
-        val isAfterMorningCutoff = (cleanDate == todayCanonical) && minsOfDay >= (10 * 60 + 30)
+        val isPastDate = todayCanonical.isNotBlank() && cleanDate < todayCanonical && shiftCfg.isConfigured
+        val isAfterSchoolDeadline = shiftCfg.isConfigured && cleanDate == todayCanonical && minsOfDay >= shiftCfg.absenceDeadlineMinutes
         val isDelayElapsed = firstTs > 0L && (now - firstTs) >= delayMs
-        if (!forceNow && !isPastDate && !isAfterMorningCutoff && !isDelayElapsed) return 0
+        if (!forceNow && !isPastDate && !isAfterSchoolDeadline && !isDelayElapsed) return 0
 
         val activeStudents = _students.value.filter {
             (it.schoolId.isEmpty() || it.schoolId == sid) &&
