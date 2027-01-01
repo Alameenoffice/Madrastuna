@@ -1014,7 +1014,6 @@ fun DashboardScreen(
                     ?: myStudent.busDriverPhone
 
                 val isHolidayTodayForBus = todayHolidayLabel != null ||
-                    isDashboardUnifiedHoliday ||
                     myTodayStatus == AttendanceStatus.HOLIDAY ||
                     viewModel.isDateHoliday(todayIso)
 
@@ -1469,7 +1468,7 @@ fun DashboardScreen(
                         SchoolBusQuickAlertsCard(
                             busSubscribersCount = busSubscribersCount,
                             schoolConfig = schoolConfig,
-                            todayHolidayLabel = todayHolidayLabel ?: if (isDashboardUnifiedHoliday) "عطلة أسبوعية - جدول الدوام" else null,
+                            todayHolidayLabel = todayHolidayLabel,
                             canControlTrip = canManageTransportOnDashboard,
                             onSendBusAlert = { eventType, isHolidayOverride ->
                                 viewModel.sendBusTrackingAlert(eventType = eventType, isHolidayOverride = isHolidayOverride)
@@ -5673,7 +5672,7 @@ private fun CompactTransportControlButtonsRow(
                     )
                     Text(
                         text = if (resolvedStatus.isHolidayOverrideActive) {
-                            "تم تفعيل رحلة استثنائية اليوم (${resolvedStatus.holidayLabel ?: "عطلة رسمية"}) — انقر مجدداً على الزر النشط لإنهائها"
+                            "تم تفعيل رحلة استثنائية اليوم (${resolvedStatus.holidayLabel ?: "عطلة رسمية"}) — يمكنك إنهاؤها من الزر أدناه"
                         } else {
                             "اليوم ${resolvedStatus.holidayLabel ?: "عطلة رسمية"} — الخط متوقف تلقائياً، ويمكن تفعيل رحلة استثنائية عند الحاجة"
                         },
@@ -5904,14 +5903,7 @@ private fun SchoolBusQuickAlertsCard(
     val busTodayIso = remember(clockTickMillis) {
         java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(clockTickMillis))
     }
-    val effectiveTodayHoliday = remember(todayHolidayLabel, shiftSchedule, busTodayIso) {
-        when {
-            !todayHolidayLabel.isNullOrBlank() -> todayHolidayLabel
-            shiftSchedule.isConfigured && StaffAttendanceDateUtils.isWeekend(busTodayIso, shiftSchedule.weekendDays) ->
-                "عطلة أسبوعية - جدول الدوام"
-            else -> null
-        }
-    }
+    val effectiveTodayHoliday = remember(todayHolidayLabel) { todayHolidayLabel?.takeIf { it.isNotBlank() } }
     val resolvedStatus = remember(
         localBusEvent, localLastUpdatedDate, localLastUpdatedTimestamp,
         localHolidayOverride, localManualOverride, schoolConfig.activeBusEventDateIso,
@@ -5996,7 +5988,7 @@ private fun SchoolBusQuickAlertsCard(
                             Text("اليوم عطلة (${resolvedStatus.holidayLabel ?: "عطلة رسمية"}) — الرحلات متوقفة تلقائياً ويمكنك تفعيل رحلة استثنائية فقط عند الحاجة.", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF92400E), modifier = Modifier.padding(10.dp))
                         }
                     }
-                    FullWidthBezierWaveRoadTrack(resolvedStatus = resolvedStatus, lastUpdatedTimestamp = if (resolvedStatus.isActivelyRunning) formatBusTimestampPretty(localBusTimestampText) else "")
+                    FullWidthBezierWaveRoadTrack(resolvedStatus = resolvedStatus, lastUpdatedTimestamp = if (resolvedStatus.isActivelyRunning) formatBusTimestampPretty(localBusTimestampText) else "", schoolId = schoolConfig.schoolId, canSetSchoolLocation = canControlTrip)
                     if (canControlTrip) {
                         CompactTransportControlButtonsRow(
                             resolvedStatus = resolvedStatus,
@@ -6032,434 +6024,47 @@ private fun SchoolBusQuickAlertsCard(
 @Composable
 private fun FullWidthBezierWaveRoadTrack(
     resolvedStatus: ResolvedTransportStatus,
-    lastUpdatedTimestamp: String
+    lastUpdatedTimestamp: String,
+    schoolId: String = "",
+    canSetSchoolLocation: Boolean = false
 ) {
     val isActive = resolvedStatus.isActivelyRunning
-    val activeBusState = resolvedStatus.activeEvent
-    val activeStationIndex = when (activeBusState) {
+    val activeIdx = when (resolvedStatus.activeEvent) {
         BusEventType.MORNING_DEPARTURE -> 1
         BusEventType.ARRIVED_AT_SCHOOL -> 2
         BusEventType.RETURN_HOME_DEPARTURE -> 0
-        null -> 0
+        null -> -1
     }
-
-    // Target route progress (0f = منزل الطالب, 0.5f = في الطريق السريع, 1f = بوابة المدرسة)
-    val targetProgress = when {
-        !isActive -> 0f
-        activeBusState == BusEventType.MORNING_DEPARTURE -> 0.5f
-        activeBusState == BusEventType.ARRIVED_AT_SCHOOL -> 1f
-        activeBusState == BusEventType.RETURN_HOME_DEPARTURE -> 0f
-        else -> 0f
+    val accent = when {
+        resolvedStatus.isHoliday && !resolvedStatus.isHolidayOverrideActive -> Color(0xFFD97706)
+        isActive -> Color(0xFF059669)
+        else -> Color(0xFF0F3D5E)
     }
-    val animatedProgress by animateFloatAsState(
-        targetValue = targetProgress,
-        animationSpec = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
-        label = "panoramic_bus_route_progress"
-    )
-    // Map route progress [0f..1f] to RTL track X [0.82f (Right/Home) -> 0.50f (Road) -> 0.18f (Left/School)]
-    val animatedBusT = 0.82f - animatedProgress * 0.64f
-    val isBusGliding = kotlin.math.abs(animatedProgress - targetProgress) > 0.005f
-
-    val infiniteTransition = rememberInfiniteTransition(label = "bezier_wave_road_track_anim")
-    val busSuspensionFloat by infiniteTransition.animateFloat(
-        initialValue = -2.8f,
-        targetValue = 2.8f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "bus_suspension_float"
-    )
-    val wheelSpinDeg by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "bus_wheel_spin_deg"
-    )
-    val stationPulse by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "station_node_pulse"
-    )
-
-    val effectiveSuspension = if (isActive || isBusGliding) busSuspensionFloat else 0f
-    val effectiveWheelSpin = if (isActive || isBusGliding) wheelSpinDeg else 0f
-
-    val statusDotColor = when (resolvedStatus.operationalState) {
-        TransportOperationalState.ACTIVE -> Color(0xFFFBBF24)
-        TransportOperationalState.HOLIDAY_STOPPED -> Color(0xFFF59E0B)
-        TransportOperationalState.STANDBY_OFF_HOURS -> Color(0xFF94A3B8)
-    }
-    val statusLineText = when {
-        !isActive -> resolvedStatus.statusHeadline
-        activeBusState == BusEventType.MORNING_DEPARTURE -> "حالة الخط الآن: انطلاق صباحي في الطريق السريع نحو المدرسة"
-        activeBusState == BusEventType.ARRIVED_AT_SCHOOL -> "حالة الخط الآن: وصل الباص بأمان إلى بوابة المدرسة"
-        activeBusState == BusEventType.RETURN_HOME_DEPARTURE -> "حالة الخط الآن: انطلاق رحلة العودة نحو منزل الطالب"
-        else -> resolvedStatus.statusHeadline
-    }
-    val rightBadgeText = if (isActive) {
-        lastUpdatedTimestamp.takeIf { it.isNotBlank() }?.let { formatBusTimestampPretty(it) }
-            ?: resolvedStatus.shortBadgeText
-    } else {
-        resolvedStatus.shortBadgeText
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFF064E3B),
-                        Color(0xFF042F24),
-                        Color(0xFF022C22)
-                    )
-                )
-            )
-            .padding(vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        // Top Status Bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = statusDotColor,
-                    modifier = Modifier.size(10.dp)
-                ) {}
-                Text(
-                    text = statusLineText,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color.White
-                )
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = if (isActive) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.08f),
-                border = BorderStroke(
-                    1.dp,
-                    if (isActive) Color(0xFFFDE68A).copy(alpha = 0.55f) else Color(0xFF94A3B8).copy(alpha = 0.45f)
-                )
-            ) {
-                Text(
-                    text = rightBadgeText,
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = if (isActive) Color(0xFFFDE68A) else Color(0xFFD1FAE5),
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-        }
-
-        // Full-Width Panoramic Bezier Wave Road & 3D Vector Bus Canvas
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(112.dp)
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val w = size.width
-                val h = size.height
-
-                fun roadYAt(normX: Float): Float {
-                    val baseLineY = h * 0.64f
-                    val waveAmp = h * 0.11f
-                    return baseLineY + sin(normX * Math.PI.toFloat() * 2.0f) * waveAmp
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = accent.copy(alpha = 0.08f), border = BorderStroke(1.dp, accent.copy(alpha = 0.25f))) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                    Text(resolvedStatus.statusHeadline, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (lastUpdatedTimestamp.isNotBlank()) Text(lastUpdatedTimestamp, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-
-                // 1) Panoramic Wavy Road Ribbon (Full Width 0f..w)
-                val roadRibbonPath = Path().apply {
-                    moveTo(0f, roadYAt(0f))
-                    val steps = 36
-                    for (i in 1..steps) {
-                        val nx = i.toFloat() / steps.toFloat()
-                        lineTo(w * nx, roadYAt(nx))
-                    }
-                }
-                drawPath(
-                    path = roadRibbonPath,
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            Color(0xFF10B981).copy(alpha = if (isActive) 0.35f else 0.18f),
-                            Color(0xFF059669).copy(alpha = if (isActive) 0.55f else 0.28f),
-                            Color(0xFF10B981).copy(alpha = if (isActive) 0.35f else 0.18f)
-                        )
-                    ),
-                    style = Stroke(width = 18.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                )
-                drawPath(
-                    path = roadRibbonPath,
-                    color = Color(0xFF0F172A).copy(alpha = 0.85f),
-                    style = Stroke(width = 12.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                )
-                drawPath(
-                    path = roadRibbonPath,
-                    brush = Brush.horizontalGradient(
-                        colors = if (isActive) {
-                            listOf(Color(0xFF34D399), Color(0xFFFDE68A), Color(0xFF34D399))
-                        } else {
-                            listOf(Color(0xFF64748B), Color(0xFF94A3B8), Color(0xFF64748B))
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                    listOf(0 to "منزل الطالب", 1 to "في الطريق", 2 to "بوابة المدرسة").forEach { (idx, lbl) ->
+                        val reached = activeIdx == idx
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                            Surface(shape = CircleShape, color = if (reached) accent else accent.copy(alpha = 0.16f), border = BorderStroke(1.dp, if (reached) Color(0xFFFDE68A) else accent.copy(alpha = 0.35f)), modifier = Modifier.size(30.dp)) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(when (idx) { 0 -> Icons.Filled.Home; 1 -> Icons.Filled.DirectionsBus; else -> Icons.Filled.School }, null, tint = if (reached) Color.White else accent, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(lbl, fontSize = 10.5.sp, fontWeight = if (reached) FontWeight.ExtraBold else FontWeight.Medium, color = if (reached) accent else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }
-                    ),
-                    style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                )
-
-                // Progressive glowing trail behind the bus as it glides along the curve
-                if (isActive && animatedProgress > 0.01f) {
-                    val glowTrailPath = Path().apply {
-                        val trailSteps = 24
-                        val startNx = 0.82f
-                        val endNx = animatedBusT
-                        moveTo(w * startNx, roadYAt(startNx))
-                        for (i in 1..trailSteps) {
-                            val frac = i.toFloat() / trailSteps.toFloat()
-                            val nx = startNx + (endNx - startNx) * frac
-                            lineTo(w * nx, roadYAt(nx))
-                        }
-                    }
-                    drawPath(
-                        path = glowTrailPath,
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(Color(0xFFFDE68A), Color(0xFF34D399)),
-                            startX = w * animatedBusT,
-                            endX = w * 0.82f
-                        ),
-                        style = Stroke(width = 4.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                    )
-                }
-
-                // 2) Three Station Anchors on the Wavy Track
-                val stationNormXs = listOf(0.82f, 0.50f, 0.18f)
-                stationNormXs.forEachIndexed { idx, nx ->
-                    val sx = w * nx
-                    val sy = roadYAt(nx)
-                    val isCurrent = isActive && idx == activeStationIndex
-
-                    if (isCurrent) {
-                        drawCircle(
-                            color = Color(0xFFFDE68A).copy(alpha = (1f - stationPulse) * 0.55f),
-                            radius = 22.dp.toPx() * (0.55f + stationPulse * 0.65f),
-                            center = Offset(sx, sy)
-                        )
-                    }
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = if (isCurrent) {
-                                listOf(Color(0xFFFFFBEB), Color(0xFFFBBF24), Color(0xFFD97706))
-                            } else {
-                                listOf(Color(0xFFA7F3D0), Color(0xFF10B981), Color(0xFF064E3B))
-                            },
-                            center = Offset(sx, sy),
-                            radius = 11.dp.toPx()
-                        ),
-                        radius = if (isCurrent) 9.5.dp.toPx() else 7.dp.toPx(),
-                        center = Offset(sx, sy)
-                    )
-                    drawCircle(
-                        color = Color.White,
-                        radius = 3.dp.toPx(),
-                        center = Offset(sx, sy)
-                    )
-                }
-
-                // 3) 3D Vector School Bus (glides smoothly when active, turns around on return trip)
-                val busX = w * animatedBusT
-                val busRoadY = roadYAt(animatedBusT)
-                val busY = busRoadY - 12.dp.toPx() + effectiveSuspension
-                val bw = 66.dp.toPx()
-                val bh = 30.dp.toPx()
-                val facingRight = activeBusState == BusEventType.RETURN_HOME_DEPARTURE
-
-                drawOval(
-                    color = Color.Black.copy(alpha = 0.35f),
-                    topLeft = Offset(busX - bw * 0.46f, busRoadY - 3.dp.toPx()),
-                    size = Size(bw * 0.92f, 7.dp.toPx())
-                )
-
-                // Headlight volumetric cone (only lit when actively running)
-                if (isActive) {
-                    val beamStartX = if (facingRight) busX + bw * 0.48f else busX - bw * 0.48f
-                    val beamEndX = if (facingRight) busX + bw * 0.92f else busX - bw * 0.92f
-                    val headlightCone = Path().apply {
-                        moveTo(beamStartX, busY - bh * 0.28f)
-                        lineTo(beamEndX, busY - bh * 0.62f)
-                        lineTo(beamEndX, busY + bh * 0.05f)
-                        close()
-                    }
-                    drawPath(
-                        path = headlightCone,
-                        brush = Brush.horizontalGradient(
-                            colors = if (facingRight) {
-                                listOf(Color(0xFFFEF08A).copy(alpha = 0.55f), Color.Transparent)
-                            } else {
-                                listOf(Color.Transparent, Color(0xFFFEF08A).copy(alpha = 0.55f))
-                            },
-                            startX = minOf(beamStartX, beamEndX),
-                            endX = maxOf(beamStartX, beamEndX)
-                        )
-                    )
-                }
-
-                // 3D Bus Upper Roof Deck
-                val roofPath = Path().apply {
-                    moveTo(busX - bw * 0.42f, busY - bh * 0.92f)
-                    cubicTo(
-                        busX - bw * 0.20f, busY - bh * 1.12f,
-                        busX + bw * 0.20f, busY - bh * 1.12f,
-                        busX + bw * 0.42f, busY - bh * 0.92f
-                    )
-                    lineTo(busX + bw * 0.46f, busY - bh * 0.78f)
-                    lineTo(busX - bw * 0.46f, busY - bh * 0.78f)
-                    close()
-                }
-                drawPath(
-                    path = roofPath,
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(Color(0xFFFFFBEB), Color(0xFFFDE68A), Color(0xFFF59E0B))
-                    )
-                )
-
-                // 3D Sculpted Bus Main Body
-                val busHullPath = Path().apply {
-                    moveTo(busX - bw * 0.48f, busY)
-                    cubicTo(
-                        busX - bw * 0.52f, busY - bh * 0.45f,
-                        busX - bw * 0.48f, busY - bh * 0.85f,
-                        busX - bw * 0.38f, busY - bh * 0.90f
-                    )
-                    lineTo(busX + bw * 0.38f, busY - bh * 0.90f)
-                    cubicTo(
-                        busX + bw * 0.48f, busY - bh * 0.85f,
-                        busX + bw * 0.52f, busY - bh * 0.45f,
-                        busX + bw * 0.48f, busY
-                    )
-                    close()
-                }
-                drawPath(
-                    path = busHullPath,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(Color(0xFF10B981), Color(0xFF059669), Color(0xFF064E3B)),
-                        startY = busY - bh,
-                        endY = busY
-                    )
-                )
-                drawPath(
-                    path = busHullPath,
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(Color(0xFFFDE68A), Color(0xFF6EE7B7), Color(0xFFFBBF24))
-                    ),
-                    style = Stroke(width = 1.6.dp.toPx(), join = StrokeJoin.Round)
-                )
-
-                val beltPath = Path().apply {
-                    moveTo(busX - bw * 0.48f, busY - bh * 0.34f)
-                    quadraticBezierTo(
-                        busX, busY - bh * 0.40f,
-                        busX + bw * 0.48f, busY - bh * 0.34f
-                    )
-                }
-                drawPath(
-                    path = beltPath,
-                    color = Color(0xFFFBBF24),
-                    style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
-                )
-
-                for (winIdx in -1..1) {
-                    val wx = busX + winIdx * (bw * 0.25f)
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(Color(0xFFE0F2FE), Color(0xFF6EE7B7))
-                        ),
-                        topLeft = Offset(wx - bw * 0.09f, busY - bh * 0.76f),
-                        size = Size(bw * 0.18f, bh * 0.32f),
-                        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
-                    )
-                }
-
-                listOf(busX - bw * 0.28f, busX + bw * 0.28f).forEach { wx ->
-                    val wheelCenter = Offset(wx, busY + 1.dp.toPx())
-                    drawCircle(
-                        color = Color(0xFF0F172A),
-                        radius = 6.5.dp.toPx(),
-                        center = wheelCenter
-                    )
-                    rotate(degrees = effectiveWheelSpin, pivot = wheelCenter) {
-                        drawLine(
-                            color = Color(0xFFFDE68A),
-                            start = Offset(wheelCenter.x - 4.dp.toPx(), wheelCenter.y),
-                            end = Offset(wheelCenter.x + 4.dp.toPx(), wheelCenter.y),
-                            strokeWidth = 1.5.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
-                        drawLine(
-                            color = Color(0xFFFDE68A),
-                            start = Offset(wheelCenter.x, wheelCenter.y - 4.dp.toPx()),
-                            end = Offset(wheelCenter.x, wheelCenter.y + 4.dp.toPx()),
-                            strokeWidth = 1.5.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
                     }
                 }
             }
         }
-
-        // 3 Pure Arabic Station Labels: (منزل الطالب ⬅️ في الطريق السريع ⬅️ بوابة المدرسة)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val stationsLabels = listOf(
-                0 to "منزل الطالب",
-                1 to "في الطريق السريع",
-                2 to "بوابة المدرسة"
-            )
-            stationsLabels.forEach { (idx, label) ->
-                val isCurrent = isActive && idx == activeStationIndex
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = if (isCurrent) Color(0xFFFBBF24).copy(alpha = 0.20f) else Color.White.copy(alpha = 0.08f),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isCurrent) Color(0xFFFDE68A) else Color(0xFF6EE7B7).copy(alpha = 0.30f)
-                    )
-                ) {
-                    Text(
-                        text = label,
-                        fontSize = 11.sp,
-                        fontWeight = if (isCurrent) FontWeight.ExtraBold else FontWeight.SemiBold,
-                        color = if (isCurrent) Color(0xFFFDE68A) else Color(0xFFD1FAE5),
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-            }
+        if (schoolId.isNotBlank()) {
+            LiveBusTrackingMapView(schoolId = schoolId, heightDp = 220, canSetSchoolLocation = canSetSchoolLocation)
         }
     }
 }
@@ -12198,12 +11803,7 @@ fun SchoolTransportFleetScreen(viewModel: SchoolViewModel) {
     }
     val fleetHolidaysConfig by viewModel.holidaysConfig.collectAsState()
     val fleetShiftSchedule by StaffAttendanceCloudStore.shiftScheduleState.collectAsState()
-    val todayHolidayLabel = remember(todayIso, schoolConfig, fleetHolidaysConfig, fleetShiftSchedule) {
-        viewModel.getHolidayLabelForDate(todayIso)
-            ?: if (fleetShiftSchedule.isConfigured && StaffAttendanceDateUtils.isWeekend(todayIso, fleetShiftSchedule.weekendDays)) {
-                "عطلة أسبوعية - جدول الدوام"
-            } else null
-    }
+    val todayHolidayLabel = remember(todayIso, schoolConfig, fleetHolidaysConfig) { viewModel.getHolidayLabelForDate(todayIso) }
 
     // Immediate Optimistic Compose State for the Full Transport Section so bus movement
     // reacts instantaneously on button tap before Firebase sync round-trip completes.
@@ -15688,235 +15288,10 @@ fun SchoolTransportFleetScreen(viewModel: SchoolViewModel) {
 internal fun ThreeDIsometricBezierSchoolBusHeroAnimation(
     modifier: Modifier = Modifier.size(110.dp)
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "hero_3d_bezier_school_bus_anim")
-    val busFloatY by infiniteTransition.animateFloat(
-        initialValue = -3.8f,
-        targetValue = 3.8f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1600, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "hero_bus_float_y"
-    )
-    val wheelRotationDeg by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1500, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "hero_bus_wheel_rotation"
-    )
-    val headlightGlowAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.42f,
-        targetValue = 0.88f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "hero_bus_headlight_glow"
-    )
-
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val cx = w * 0.50f
-        val cy = h * 0.54f + busFloatY
-
-        // 1) Soft Radial Emerald & Gold Volumetric Backdrop
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    Color(0xFF34D399).copy(alpha = 0.35f),
-                    Color(0xFFFDE68A).copy(alpha = 0.14f),
-                    Color.Transparent
-                ),
-                center = Offset(cx, h * 0.54f),
-                radius = w * 0.50f
-            ),
-            radius = w * 0.50f,
-            center = Offset(cx, h * 0.54f)
-        )
-
-        // 2) Wavy Bezier Track Underneath the 3D Coach
-        val waveRoadPath = Path().apply {
-            moveTo(w * 0.05f, h * 0.80f)
-            cubicTo(
-                w * 0.34f, h * 0.70f,
-                w * 0.66f, h * 0.88f,
-                w * 0.95f, h * 0.76f
-            )
-        }
-        drawPath(
-            path = waveRoadPath,
-            brush = Brush.horizontalGradient(
-                colors = listOf(Color(0xFF6EE7B7), Color(0xFFFDE68A), Color(0xFF34D399))
-            ),
-            style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
-        )
-
-        // 3) Live Volumetric Headlight Beams Projecting Forward (Leftward in RTL)
-        val beamConePath = Path().apply {
-            moveTo(w * 0.19f, cy + h * 0.06f)
-            lineTo(w * 0.01f, cy - h * 0.06f)
-            lineTo(w * 0.01f, cy + h * 0.20f)
-            close()
-        }
-        drawPath(
-            path = beamConePath,
-            brush = Brush.horizontalGradient(
-                colors = listOf(
-                    Color.Transparent,
-                    Color(0xFFFEF08A).copy(alpha = headlightGlowAlpha)
-                ),
-                startX = 0f,
-                endX = w * 0.20f
-            )
-        )
-
-        // 4) 3D Isometric Bezier Modern School Bus Body (Emerald & Gold Luxury Coach)
-        // Upper 3D Roof Deck
-        val roofDeckPath = Path().apply {
-            moveTo(w * 0.24f, cy - h * 0.20f)
-            cubicTo(
-                w * 0.42f, cy - h * 0.28f,
-                w * 0.66f, cy - h * 0.28f,
-                w * 0.82f, cy - h * 0.18f
-            )
-            lineTo(w * 0.86f, cy - h * 0.10f)
-            lineTo(w * 0.20f, cy - h * 0.10f)
-            close()
-        }
-        drawPath(
-            path = roofDeckPath,
-            brush = Brush.linearGradient(
-                colors = listOf(Color(0xFFFFFBEB), Color(0xFFFDE68A), Color(0xFFF59E0B))
-            )
-        )
-
-        // Main Aerodynamic 3D Coach Hull (Cubic Bezier Curves)
-        val coachHullPath = Path().apply {
-            moveTo(w * 0.16f, cy + h * 0.16f)
-            cubicTo(
-                w * 0.14f, cy + h * 0.02f,
-                w * 0.17f, cy - h * 0.12f,
-                w * 0.24f, cy - h * 0.16f
-            )
-            cubicTo(
-                w * 0.45f, cy - h * 0.20f,
-                w * 0.68f, cy - h * 0.19f,
-                w * 0.84f, cy - h * 0.14f
-            )
-            cubicTo(
-                w * 0.90f, cy - h * 0.08f,
-                w * 0.90f, cy + h * 0.06f,
-                w * 0.86f, cy + h * 0.16f
-            )
-            close()
-        }
-        drawPath(
-            path = coachHullPath,
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    Color(0xFF10B981),
-                    Color(0xFF059669),
-                    Color(0xFF064E3B)
-                ),
-                startY = cy - h * 0.20f,
-                endY = cy + h * 0.16f
-            )
-        )
-        drawPath(
-            path = coachHullPath,
-            brush = Brush.linearGradient(
-                colors = listOf(Color(0xFFFFFBEB), Color(0xFFFDE68A), Color(0xFF34D399), Color(0xFFF59E0B))
-            ),
-            style = Stroke(width = 1.8.dp.toPx(), join = StrokeJoin.Round)
-        )
-
-        // Front 3D Panoramic Windshield + Side Windows
-        val frontWindshieldPath = Path().apply {
-            moveTo(w * 0.19f, cy + h * 0.01f)
-            cubicTo(
-                w * 0.19f, cy - h * 0.08f,
-                w * 0.23f, cy - h * 0.13f,
-                w * 0.32f, cy - h * 0.13f
-            )
-            lineTo(w * 0.32f, cy + h * 0.01f)
-            close()
-        }
-        drawPath(
-            path = frontWindshieldPath,
-            brush = Brush.verticalGradient(
-                colors = listOf(Color(0xFFE0F2FE), Color(0xFF6EE7B7))
-            )
-        )
-
-        for (winIdx in 0..2) {
-            val wx = w * (0.36f + winIdx * 0.15f)
-            drawRoundRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(Color(0xFFE0F2FE), Color(0xFFA7F3D0))
-                ),
-                topLeft = Offset(wx, cy - h * 0.12f),
-                size = Size(w * 0.12f, h * 0.13f),
-                cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
-            )
-        }
-
-        // Royal Golden Bezier Trim Stripe along the Coach Body
-        val goldStripePath = Path().apply {
-            moveTo(w * 0.17f, cy + h * 0.06f)
-            cubicTo(
-                w * 0.40f, cy + h * 0.02f,
-                w * 0.65f, cy + h * 0.09f,
-                w * 0.86f, cy + h * 0.05f
-            )
-        }
-        drawPath(
-            path = goldStripePath,
-            brush = Brush.horizontalGradient(
-                colors = listOf(Color(0xFFFFFBEB), Color(0xFFFBBF24), Color(0xFFD97706))
-            ),
-            style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round)
-        )
-
-        // Glowing Front LED Headlight
-        drawCircle(
-            color = Color(0xFFFFFBEB),
-            radius = 3.8.dp.toPx(),
-            center = Offset(w * 0.18f, cy + h * 0.08f)
-        )
-
-        // 5) Smoothly Rotating 3D Wheels with Golden Rims
-        listOf(w * 0.32f, w * 0.72f).forEach { wheelX ->
-            val wheelCenter = Offset(wheelX, cy + h * 0.17f)
-            drawCircle(
-                color = Color(0xFF0F172A),
-                radius = 8.5.dp.toPx(),
-                center = wheelCenter
-            )
-            drawCircle(
-                color = Color(0xFFFBBF24),
-                radius = 5.5.dp.toPx(),
-                center = wheelCenter,
-                style = Stroke(width = 1.6.dp.toPx())
-            )
-            rotate(degrees = wheelRotationDeg, pivot = wheelCenter) {
-                drawLine(
-                    color = Color(0xFFFDE68A),
-                    start = Offset(wheelCenter.x - 4.5.dp.toPx(), wheelCenter.y),
-                    end = Offset(wheelCenter.x + 4.5.dp.toPx(), wheelCenter.y),
-                    strokeWidth = 1.6.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                drawLine(
-                    color = Color(0xFFFDE68A),
-                    start = Offset(wheelCenter.x, wheelCenter.y - 4.5.dp.toPx()),
-                    end = Offset(wheelCenter.x, wheelCenter.y + 4.5.dp.toPx()),
-                    strokeWidth = 1.6.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.14f), border = BorderStroke(1.5.dp, Color(0xFFFDE68A).copy(alpha = 0.72f)), modifier = Modifier.fillMaxSize()) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(imageVector = Icons.Filled.DirectionsBus, contentDescription = null, tint = Color(0xFFFDE68A), modifier = Modifier.fillMaxSize(0.50f))
             }
         }
     }

@@ -790,14 +790,8 @@ fun resolveTransportStatus(
     val minuteOfHour = cal.get(Calendar.MINUTE)
     val totalMinutes = hourOfDay * 60 + minuteOfHour
 
-    val isIraqWeekend = dayOfWeek == Calendar.FRIDAY || dayOfWeek == Calendar.SATURDAY
-    val resolvedHolidayLabel = when {
-        !holidayLabel.isNullOrBlank() -> holidayLabel
-        dayOfWeek == Calendar.FRIDAY -> "عطلة أسبوعية - الجمعة"
-        dayOfWeek == Calendar.SATURDAY -> "عطلة أسبوعية - السبت"
-        else -> null
-    }
-    val isHoliday = isIraqWeekend || !holidayLabel.isNullOrBlank()
+    val resolvedHolidayLabel = holidayLabel?.takeIf { it.isNotBlank() }
+    val isHoliday = resolvedHolidayLabel != null
 
     val parsedEvent = BusEventType.entries.firstOrNull { it.name == activeBusEvent.trim() }
     val effectiveDate = ArabicTextNormalizer.normalizeDateIso(
@@ -964,6 +958,7 @@ data class UserAccount(
             !isEffectiveBusDriver &&
             (
                 assignedClasses.equals("CANTEEN_ONLY", ignoreCase = true) ||
+                    specialty.contains("مسؤول الحانوت", ignoreCase = true) ||
                     specialty.contains("صاحب الحانوت", ignoreCase = true) ||
                     specialty.contains("كاشير الحانوت", ignoreCase = true) ||
                     specialty.contains("إدارة الحانوت", ignoreCase = true) ||

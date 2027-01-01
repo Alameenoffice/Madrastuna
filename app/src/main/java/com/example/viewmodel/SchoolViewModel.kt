@@ -5090,6 +5090,17 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         showToastAlert("تم تحديث حالة تفعيل الحساب بنجاح", isSuccess = true)
     }
 
+    fun deleteCanteenStaffAccount(accountId: String) {
+        if (!validateSessionAndSchoolAccess(setOf(UserRole.ADMIN))) return
+        val sid = _schoolConfig.value.schoolId
+        val target = _accounts.value.firstOrNull { it.id == accountId } ?: return
+        if (target.role == UserRole.ADMIN) return
+        val updated = _accounts.value.filterNot { it.id == accountId }
+        _accounts.value = updated
+        repo.saveAccounts(updated, sid)
+        showToastAlert("تم حذف حساب الحانوت بنجاح", isSuccess = true)
+    }
+
     /**
      * Deliverable 1: Smart Parent Auto-Link (الاكتشاف التلقائي لولي الأمر المسجل مسبقاً وربط الإخوة)
      * Searches existing students in the same school as the admin types the student's name, father's name, or phone.
