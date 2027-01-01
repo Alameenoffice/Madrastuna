@@ -1328,6 +1328,24 @@ fun AuthenticatedMainPlatform(
         viewModel.navigateToSection(AppSection.DASHBOARD)
     }
 
+    var showMadrasatiExitSheet by remember { mutableStateOf(false) }
+    BackHandler(enabled = activeSection == AppSection.DASHBOARD) {
+        if (drawerState.isOpen) {
+            coroutineScope.launch { drawerState.close() }
+        } else {
+            showMadrasatiExitSheet = true
+        }
+    }
+    if (showMadrasatiExitSheet) {
+        com.example.ui.components.MadrasatiExitConfirmSheet(
+            onConfirmExit = {
+                showMadrasatiExitSheet = false
+                com.example.ui.components.exitMadrasatiHostActivity(context)
+            },
+            onDismiss = { showMadrasatiExitSheet = false }
+        )
+    }
+
     val allSections = remember(schoolConfig.schoolType, featureSettings, currentUser, canManageTransport) {
         buildList {
             add(AppSection.DASHBOARD to Icons.Filled.Dashboard)

@@ -388,6 +388,22 @@ fun DashboardScreen(
 
 
     Box(modifier = Modifier.fillMaxSize()) {
+    var isDashboardRefreshing by remember { mutableStateOf(false) }
+    LaunchedEffect(isDashboardRefreshing) {
+        if (isDashboardRefreshing) {
+            viewModel.triggerImmediateCloudResync()
+            kotlinx.coroutines.withTimeoutOrNull(2000L) {
+                StaffAttendanceCloudStore.fetchShiftScheduleConfig(context, dashboardSchoolCode)
+            }
+            delay(950L)
+            isDashboardRefreshing = false
+        }
+    }
+    com.example.ui.components.MadrasatiElasticPullToRefreshBox(
+        isRefreshing = isDashboardRefreshing,
+        onRefresh = { if (!isDashboardRefreshing) isDashboardRefreshing = true },
+        modifier = Modifier.fillMaxSize()
+    ) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -1759,6 +1775,7 @@ fun DashboardScreen(
                 "whats_new_banner" -> item(key = "hb_wn") { com.example.ui.components.HomeWhatsNewShowcaseSection() }
             }
         }
+    }
     }
         if (isAdmin) {
             AdminHomeCustomizeFab(
