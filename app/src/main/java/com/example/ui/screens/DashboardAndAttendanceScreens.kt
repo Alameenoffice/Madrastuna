@@ -1014,6 +1014,7 @@ fun DashboardScreen(
                     ?: myStudent.busDriverPhone
 
                 val isHolidayTodayForBus = todayHolidayLabel != null ||
+                    isDashboardUnifiedHoliday ||
                     myTodayStatus == AttendanceStatus.HOLIDAY ||
                     viewModel.isDateHoliday(todayIso)
 
@@ -1468,7 +1469,7 @@ fun DashboardScreen(
                         SchoolBusQuickAlertsCard(
                             busSubscribersCount = busSubscribersCount,
                             schoolConfig = schoolConfig,
-                            todayHolidayLabel = todayHolidayLabel,
+                            todayHolidayLabel = todayHolidayLabel ?: if (isDashboardUnifiedHoliday) "عطلة أسبوعية - جدول الدوام" else null,
                             canControlTrip = canManageTransportOnDashboard,
                             onSendBusAlert = { eventType, isHolidayOverride ->
                                 viewModel.sendBusTrackingAlert(eventType = eventType, isHolidayOverride = isHolidayOverride)
@@ -5873,30 +5874,24 @@ private fun SchoolBusQuickAlertsCard(
     onEndBusTrip: () -> Unit = {},
     onOpenTransportSection: () -> Unit = {}
 ) {
-    var clockTickMillis by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(60_000L)
-            clockTickMillis = System.currentTimeMillis()
-        }
+    val ctx = LocalContext.current
+    val shiftSchedule by StaffAttendanceCloudStore.shiftScheduleState.collectAsState()
+    LaunchedEffect(schoolConfig.schoolId) {
+        StaffAttendanceCloudStore.fetchShiftScheduleConfig(ctx, schoolConfig.schoolId.ifBlank { "default_school" })
     }
-
-    // Immediate reactive Compose state (Optimistic UI Update) so tapping any trip button
-    // glides the bus smoothly on the track without waiting for Firebase or leaving the screen.
+    var clockTickMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { delay(60_000L); clockTickMillis = System.currentTimeMillis() } }
+    var isExpanded by remember { mutableStateOf(false) }
     var localBusEvent by remember { mutableStateOf(schoolConfig.activeBusEvent) }
     var localBusTimestampText by remember { mutableStateOf(schoolConfig.activeBusEventTimestamp) }
     var localLastUpdatedTimestamp by remember { mutableStateOf(schoolConfig.lastUpdatedTimestamp) }
     var localLastUpdatedDate by remember { mutableStateOf(schoolConfig.lastUpdatedDate) }
     var localHolidayOverride by remember { mutableStateOf(schoolConfig.isHolidayOverrideActive) }
     var localManualOverride by remember { mutableStateOf(schoolConfig.isManualOverrideActive) }
-
     LaunchedEffect(
-        schoolConfig.activeBusEvent,
-        schoolConfig.activeBusEventTimestamp,
-        schoolConfig.lastUpdatedTimestamp,
-        schoolConfig.lastUpdatedDate,
-        schoolConfig.isHolidayOverrideActive,
-        schoolConfig.isManualOverrideActive
+        schoolConfig.activeBusEvent, schoolConfig.activeBusEventTimestamp,
+        schoolConfig.lastUpdatedTimestamp, schoolConfig.lastUpdatedDate,
+        schoolConfig.isHolidayOverrideActive, schoolConfig.isManualOverrideActive
     ) {
         localBusEvent = schoolConfig.activeBusEvent
         localBusTimestampText = schoolConfig.activeBusEventTimestamp
@@ -5906,16 +5901,21 @@ private fun SchoolBusQuickAlertsCard(
         localManualOverride = schoolConfig.isManualOverrideActive
         clockTickMillis = System.currentTimeMillis()
     }
-
+    val busTodayIso = remember(clockTickMillis) {
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(clockTickMillis))
+    }
+    val effectiveTodayHoliday = remember(todayHolidayLabel, shiftSchedule, busTodayIso) {
+        when {
+            !todayHolidayLabel.isNullOrBlank() -> todayHolidayLabel
+            shiftSchedule.isConfigured && StaffAttendanceDateUtils.isWeekend(busTodayIso, shiftSchedule.weekendDays) ->
+                "عطلة أسبوعية - جدول الدوام"
+            else -> null
+        }
+    }
     val resolvedStatus = remember(
-        localBusEvent,
-        localLastUpdatedDate,
-        localLastUpdatedTimestamp,
-        localHolidayOverride,
-        localManualOverride,
-        schoolConfig.activeBusEventDateIso,
-        todayHolidayLabel,
-        clockTickMillis
+        localBusEvent, localLastUpdatedDate, localLastUpdatedTimestamp,
+        localHolidayOverride, localManualOverride, schoolConfig.activeBusEventDateIso,
+        effectiveTodayHoliday, clockTickMillis
     ) {
         resolveTransportStatus(
             activeBusEvent = localBusEvent,
@@ -5924,141 +5924,101 @@ private fun SchoolBusQuickAlertsCard(
             lastUpdatedTimestamp = localLastUpdatedTimestamp,
             isHolidayOverrideActive = localHolidayOverride,
             isManualOverrideActive = localManualOverride,
-            holidayLabel = todayHolidayLabel,
+            holidayLabel = effectiveTodayHoliday,
             nowMillis = clockTickMillis
         )
     }
-
+    val isStoppedHoliday = resolvedStatus.isHoliday && !resolvedStatus.isHolidayOverrideActive
+    val accentCol = when {
+        isStoppedHoliday -> Color(0xFFD97706)
+        resolvedStatus.isActivelyRunning -> Color(0xFF059669)
+        else -> Color(0xFF0F3D5E)
+    }
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("school_bus_quick_alerts_card"),
-        shape = RoundedCornerShape(22.dp),
+        modifier = Modifier.fillMaxWidth().testTag("school_bus_quick_alerts_card"),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
-        border = BorderStroke(1.dp, Color(0xFFA7F3D0))
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(1.dp, accentCol.copy(alpha = 0.35f))
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // Header Row with Open Full Section Button
+        Column(Modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier.fillMaxWidth().clickable { isExpanded = !isExpanded }.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF065F46),
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Filled.DirectionsBus,
-                                contentDescription = null,
-                                tint = Color(0xFFFDE68A),
-                                modifier = Modifier.size(22.dp)
-                            )
+                Surface(shape = RoundedCornerShape(12.dp), color = accentCol, modifier = Modifier.size(38.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(if (isStoppedHoliday) Icons.Filled.EventBusy else Icons.Filled.DirectionsBus, null, tint = Color(0xFFFDE68A), modifier = Modifier.size(20.dp))
+                    }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("المسار المباشر للنقل", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                        Surface(shape = RoundedCornerShape(50), color = accentCol.copy(alpha = 0.14f)) {
+                            Text(resolvedStatus.shortBadgeText, fontSize = 9.5.sp, fontWeight = FontWeight.ExtraBold, color = accentCol, modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp), maxLines = 1)
                         }
                     }
-                    Column {
-                        Text(
-                            text = "المسار التفاعلي المباشر لحركة الخط",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "الطلبة المشمولون بالخط حالياً: $busSubscribersCount طالب",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF047857),
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    Text(
+                        text = if (isStoppedHoliday) "${resolvedStatus.holidayLabel ?: "عطلة رسمية"} • تم إيقاف الرحلات تلقائياً"
+                        else "${resolvedStatus.statusHeadline} • $busSubscribersCount طالب",
+                        fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold,
+                        color = if (isStoppedHoliday) Color(0xFFB45309) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
                 }
-
                 Surface(
-                    onClick = onOpenTransportSection,
-                    shape = RoundedCornerShape(50),
-                    color = Color(0xFFECFDF5),
-                    border = BorderStroke(1.dp, Color(0xFF059669)),
+                    onClick = onOpenTransportSection, shape = RoundedCornerShape(50),
+                    color = Color(0xFFECFDF5), border = BorderStroke(1.dp, Color(0xFF059669)),
                     modifier = Modifier.testTag("open_full_school_transport_btn")
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = "قسم النقل الكامل",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color(0xFF065F46),
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        Icon(
-                            imageVector = Icons.Filled.ArrowForward,
-                            contentDescription = null,
-                            tint = Color(0xFF065F46),
-                            modifier = Modifier.size(14.dp)
+                    Text("فتح", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF065F46), modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                }
+                val arrowRot by animateFloatAsState(if (isExpanded) 180f else 0f, label = "busExpArrow")
+                Icon(Icons.Filled.KeyboardArrowDown, "عرض التفاصيل", tint = accentCol, modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = arrowRot })
+            }
+            val miniProg = when {
+                isStoppedHoliday -> 1f
+                !resolvedStatus.isActivelyRunning -> 0.08f
+                resolvedStatus.activeEvent == BusEventType.MORNING_DEPARTURE -> 0.50f
+                resolvedStatus.activeEvent == BusEventType.ARRIVED_AT_SCHOOL -> 1f
+                else -> 0.28f
+            }
+            LinearProgressIndicator(
+                progress = { miniProg },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp).height(4.dp).clip(RoundedCornerShape(50)),
+                color = accentCol, trackColor = accentCol.copy(alpha = 0.14f)
+            )
+            androidx.compose.animation.AnimatedVisibility(visible = isExpanded) {
+                Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (isStoppedHoliday) {
+                        Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp), shape = RoundedCornerShape(12.dp), color = Color(0xFFFFFBEB), border = BorderStroke(1.dp, Color(0xFFD97706))) {
+                            Text("اليوم عطلة (${resolvedStatus.holidayLabel ?: "عطلة رسمية"}) — الرحلات متوقفة تلقائياً ويمكنك تفعيل رحلة استثنائية فقط عند الحاجة.", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF92400E), modifier = Modifier.padding(10.dp))
+                        }
+                    }
+                    FullWidthBezierWaveRoadTrack(resolvedStatus = resolvedStatus, lastUpdatedTimestamp = if (resolvedStatus.isActivelyRunning) formatBusTimestampPretty(localBusTimestampText) else "")
+                    if (canControlTrip) {
+                        CompactTransportControlButtonsRow(
+                            resolvedStatus = resolvedStatus,
+                            onActivateEvent = { eventType, isHolidayOverride ->
+                                val nowMs = System.currentTimeMillis(); val nowDate = java.util.Date(nowMs)
+                                localBusEvent = eventType.name
+                                localBusTimestampText = java.text.SimpleDateFormat("yyyy/MM/dd hh:mm a", java.util.Locale("ar")).format(nowDate)
+                                localLastUpdatedTimestamp = nowMs
+                                localLastUpdatedDate = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(nowDate)
+                                localHolidayOverride = isHolidayOverride; localManualOverride = true; clockTickMillis = nowMs
+                                onSendBusAlert(eventType, isHolidayOverride)
+                            },
+                            onEndTrip = {
+                                val nowMs = System.currentTimeMillis()
+                                localBusEvent = ""; localBusTimestampText = ""; localLastUpdatedTimestamp = 0L
+                                localLastUpdatedDate = ""; localHolidayOverride = false; localManualOverride = false
+                                clockTickMillis = nowMs; onEndBusTrip()
+                            },
+                            testTagPrefix = "bus_alert_btn_", modifier = Modifier.padding(horizontal = 14.dp)
                         )
                     }
                 }
-            }
-
-            // Full-Width Panoramic Bezier Wave Road Track with 3D Bus
-            FullWidthBezierWaveRoadTrack(
-                resolvedStatus = resolvedStatus,
-                lastUpdatedTimestamp = if (resolvedStatus.isActivelyRunning) {
-                    formatBusTimestampPretty(localBusTimestampText)
-                } else {
-                    ""
-                }
-            )
-
-            // Compact Single-Row Horizontal Trip Control Buttons for Principal & Supervisor
-            if (canControlTrip) {
-                CompactTransportControlButtonsRow(
-                    resolvedStatus = resolvedStatus,
-                    onActivateEvent = { eventType, isHolidayOverride ->
-                        val nowMs = System.currentTimeMillis()
-                        val nowDate = java.util.Date(nowMs)
-                        val todayStr = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(nowDate)
-                        val stampStr = java.text.SimpleDateFormat("yyyy/MM/dd hh:mm a", java.util.Locale("ar")).format(nowDate)
-                        localBusEvent = eventType.name
-                        localBusTimestampText = stampStr
-                        localLastUpdatedTimestamp = nowMs
-                        localLastUpdatedDate = todayStr
-                        localHolidayOverride = isHolidayOverride
-                        localManualOverride = true
-                        clockTickMillis = nowMs
-                        onSendBusAlert(eventType, isHolidayOverride)
-                    },
-                    onEndTrip = {
-                        val nowMs = System.currentTimeMillis()
-                        localBusEvent = ""
-                        localBusTimestampText = ""
-                        localLastUpdatedTimestamp = 0L
-                        localLastUpdatedDate = ""
-                        localHolidayOverride = false
-                        localManualOverride = false
-                        clockTickMillis = nowMs
-                        onEndBusTrip()
-                    },
-                    testTagPrefix = "bus_alert_btn_",
-                    modifier = Modifier.padding(horizontal = 14.dp)
-                )
             }
         }
     }
@@ -12236,8 +12196,13 @@ fun SchoolTransportFleetScreen(viewModel: SchoolViewModel) {
     val todayIso = remember(fleetClockTickMillis) {
         java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(fleetClockTickMillis))
     }
-    val todayHolidayLabel = remember(todayIso, schoolConfig) {
+    val fleetHolidaysConfig by viewModel.holidaysConfig.collectAsState()
+    val fleetShiftSchedule by StaffAttendanceCloudStore.shiftScheduleState.collectAsState()
+    val todayHolidayLabel = remember(todayIso, schoolConfig, fleetHolidaysConfig, fleetShiftSchedule) {
         viewModel.getHolidayLabelForDate(todayIso)
+            ?: if (fleetShiftSchedule.isConfigured && StaffAttendanceDateUtils.isWeekend(todayIso, fleetShiftSchedule.weekendDays)) {
+                "عطلة أسبوعية - جدول الدوام"
+            } else null
     }
 
     // Immediate Optimistic Compose State for the Full Transport Section so bus movement
@@ -15720,7 +15685,7 @@ fun SchoolTransportFleetScreen(viewModel: SchoolViewModel) {
  * بهيكل زمردي وذهبي وإضاءة أمامية حية وعجلات تدور بنعومة فوق مسار متموج.
  */
 @Composable
-private fun ThreeDIsometricBezierSchoolBusHeroAnimation(
+internal fun ThreeDIsometricBezierSchoolBusHeroAnimation(
     modifier: Modifier = Modifier.size(110.dp)
 ) {
     val infiniteTransition = rememberInfiniteTransition(label = "hero_3d_bezier_school_bus_anim")
@@ -16265,6 +16230,9 @@ fun BezierInteractiveBoardingStatusCard(
 fun DriverExclusiveScannerScreen(
     viewModel: SchoolViewModel
 ) {
+    ModernDriverPortalScreen(viewModel = viewModel)
+    return
+
     val schoolConfig by viewModel.schoolConfig.collectAsState()
     val currentUser by viewModel.currentUser.collectAsState()
     val students by viewModel.students.collectAsState()

@@ -531,6 +531,9 @@ fun MadrasatiRootApp(
                     }
                 }
             }
+            currentUser?.isDedicatedCanteenAccount == true -> {
+                com.example.ui.screens.DedicatedCanteenStaffPortalScreen(viewModel = viewModel)
+            }
             else -> {
                 AuthenticatedMainPlatform(
                     viewModel = viewModel,

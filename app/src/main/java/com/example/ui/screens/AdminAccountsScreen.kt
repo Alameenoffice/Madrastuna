@@ -127,6 +127,7 @@ fun AdminAccountsScreen(
         accounts.filter { acc ->
             acc.role == UserRole.TEACHER &&
                 !acc.isDriverInSchoolConfig(schoolConfig) &&
+                !acc.isDedicatedCanteenAccount &&
                 (searchQuery.isBlank() ||
                     acc.fullName.contains(searchQuery, ignoreCase = true) ||
                     acc.username.contains(searchQuery, ignoreCase = true) ||
@@ -307,6 +308,14 @@ fun AdminAccountsScreen(
                     }
                 }
             }
+        }
+
+        item {
+            DedicatedCanteenAccountsSectionCard(
+                accounts = accounts,
+                schoolConfig = schoolConfig,
+                viewModel = viewModel
+            )
         }
 
         // Segmented Directory Mode Switcher + Instant Search & Smart Filters

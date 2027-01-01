@@ -958,6 +958,18 @@ data class UserAccount(
     val ageYears: Int = 0,
     val isBusDriverAccount: Boolean = false
 ) {
+    val isDedicatedCanteenAccount: Boolean
+        get() = role == UserRole.TEACHER &&
+            canManageCanteen &&
+            !isEffectiveBusDriver &&
+            (
+                assignedClasses.equals("CANTEEN_ONLY", ignoreCase = true) ||
+                    specialty.contains("صاحب الحانوت", ignoreCase = true) ||
+                    specialty.contains("كاشير الحانوت", ignoreCase = true) ||
+                    specialty.contains("إدارة الحانوت", ignoreCase = true) ||
+                    specialty.equals("CANTEEN_STAFF", ignoreCase = true)
+            )
+
     val isEffectiveBusDriver: Boolean
         get() {
             if (isBusDriverAccount) return true
