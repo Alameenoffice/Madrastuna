@@ -31,6 +31,10 @@ private val ExamAmiriFamily = FontFamily(
     Font(R.font.amiri_regular, FontWeight.Normal),
     Font(R.font.amiri_bold, FontWeight.Bold)
 )
+private val ExamCairoFamily = FontFamily(
+    Font(R.font.cairo_regular, FontWeight.Normal),
+    Font(R.font.cairo_bold, FontWeight.Bold)
+)
 @Composable
 internal fun MinisterialExamPreviewDialog(
     spec: MinisterialExamDocSpec,
@@ -42,10 +46,11 @@ internal fun MinisterialExamPreviewDialog(
     var isLandscape by remember { mutableStateOf(spec.isLandscape) }
     var zoomPct by remember { mutableStateOf(100) }
     var fitWidth by remember { mutableStateOf(true) }
+    var useCairo by remember { mutableStateOf(spec.useCairoFont) }
     val models = listOf("A", "B", "C", "")
     var modelIdx by remember { mutableStateOf(models.indexOf(spec.modelLabel).takeIf { it >= 0 } ?: 0) }
-    val activeSpec = remember(spec, isAnswerTab, isLandscape, modelIdx) {
-        spec.copy(isAnswerKey = isAnswerTab, isLandscape = isLandscape, modelLabel = models[modelIdx])
+    val activeSpec = remember(spec, isAnswerTab, isLandscape, modelIdx, useCairo) {
+        spec.copy(isAnswerKey = isAnswerTab, isLandscape = isLandscape, modelLabel = models[modelIdx], useCairoFont = useCairo)
     }
     val totalMarks = remember(activeSpec.questions) { activeSpec.questions.sumOf { it.marks.coerceAtLeast(0) } }
     val qCount = remember(activeSpec.questions) { activeSpec.questions.count { it.mainPrompt.isNotBlank() || ministerialBranchLines(it).isNotEmpty() } }
@@ -79,6 +84,9 @@ internal fun MinisterialExamPreviewDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically
                 ) {
                     PreviewMetaChip("A4", Color(0xFFECFDF5), Color(0xFF065F46), Icons.Filled.Description)
+                    Surface(onClick = { useCairo = !useCairo }, shape = RoundedCornerShape(10.dp), color = Color(0xFFFEF3C7), border = BorderStroke(0.8.dp, Color(0xFFF59E0B))) {
+                        Text(if (useCairo) "الخط: واضح" else "الخط: أميري", color = Color(0xFF78350F), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                    }
                     PreviewMetaChip("$qCount أسئلة", Color(0xFFF1F5F9), Color(0xFF334155), Icons.Filled.FormatListNumbered)
                     val mTxt = if (models[modelIdx].isBlank()) "بدون نموذج" else "النموذج ${models[modelIdx]}"
                     Surface(onClick = { modelIdx = (modelIdx + 1) % models.size }, shape = RoundedCornerShape(10.dp), color = Color(0xFFEFF6FF), border = BorderStroke(0.8.dp, Color(0xFFBFDBFE))) {
@@ -160,36 +168,38 @@ private fun PreviewTabBtn(label: String, active: Boolean, emerald: Color, modifi
 private fun MinisterialPaperA4Sheet(spec: MinisterialExamDocSpec, widthDp: Dp, minHeightDp: Dp, modifier: Modifier = Modifier) {
     val activeQs = remember(spec.questions) { spec.questions.filter { it.mainPrompt.isNotBlank() || ministerialBranchLines(it).isNotEmpty() }.ifEmpty { spec.questions } }
     val scale = (widthDp.value / if (spec.isLandscape) 520f else 360f).coerceIn(0.72f, 1.85f)
-    val fH = (8.8f * scale).sp; val fQ = (9.6f * scale).sp; val fB = (9.2f * scale).sp; val fBas = (12.8f * scale).sp
+    val fScale = if (spec.useCairoFont) 0.85f else 1.0f
+    val sheetFont = if (spec.useCairoFont) ExamCairoFamily else ExamAmiriFamily
+    val fH = (9.8f * scale * fScale).sp; val fQ = (11.2f * scale * fScale).sp; val fB = (10.5f * scale * fScale).sp; val fBas = (15.5f * scale * fScale).sp
     val ink = Color(0xFF111827); val ansColor = Color(0xFF064E3B)
-    Column(modifier.width(widthDp).heightIn(min = minHeightDp).background(Color.White).padding(horizontal = (14f * scale).dp, vertical = (14f * scale).dp)) {
+    Column(modifier.width(widthDp).heightIn(min = minHeightDp).background(Color.White).padding((7f * scale).dp).border(1.2.dp, Color(0xFF111827)).padding(horizontal = (11f * scale).dp, vertical = (11f * scale).dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(0.32f), horizontalAlignment = Alignment.Start) {
-                Text("جمهورية العراق", fontFamily = ExamAmiriFamily, fontWeight = FontWeight.Bold, fontSize = fH, color = ink, lineHeight = (12.5f * scale).sp)
-                Text(spec.ministryName.ifBlank { "وزارة التربية" }, fontFamily = ExamAmiriFamily, fontWeight = FontWeight.Bold, fontSize = fH, color = ink, lineHeight = (12.5f * scale).sp)
-                if (spec.directorate.isNotBlank()) Text(spec.directorate, fontFamily = ExamAmiriFamily, fontWeight = FontWeight.Bold, fontSize = fH, color = ink, lineHeight = (12.5f * scale).sp)
-                Text(spec.schoolName.ifBlank { "مدرستي الذكية" }, fontFamily = ExamAmiriFamily, fontWeight = FontWeight.Bold, fontSize = fH, color = ink, lineHeight = (12.5f * scale).sp)
+                Text("جمهورية العراق", fontFamily = sheetFont, fontWeight = FontWeight.Bold, fontSize = fH, color = ink, lineHeight = (12.5f * scale).sp)
+                Text(spec.ministryName.ifBlank { "وزارة التربية" }, fontFamily = sheetFont, fontWeight = FontWeight.Bold, fontSize = fH, color = ink, lineHeight = (12.5f * scale).sp)
+                if (spec.directorate.isNotBlank()) Text(spec.directorate, fontFamily = sheetFont, fontWeight = FontWeight.Bold, fontSize = fH, color = ink, lineHeight = (12.5f * scale).sp)
+                Text(spec.schoolName.ifBlank { "مدرستي الذكية" }, fontFamily = sheetFont, fontWeight = FontWeight.Bold, fontSize = fH, color = ink, lineHeight = (12.5f * scale).sp)
             }
             Column(Modifier.weight(0.38f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", fontFamily = ExamAmiriFamily, fontWeight = FontWeight.Bold, fontSize = fBas, color = ink, textAlign = TextAlign.Center, maxLines = 1)
+                Text("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", fontFamily = sheetFont, fontWeight = FontWeight.Bold, fontSize = fBas, color = ink, textAlign = TextAlign.Center, maxLines = 1)
                 Spacer(Modifier.height((2f * scale).dp))
-                Image(painterResource(R.drawable.logo_iraq), null, modifier = Modifier.size((24f * scale).dp), contentScale = ContentScale.Fit)
+                Image(painterResource(R.drawable.logo_iraq), null, modifier = Modifier.size((34f * scale).dp), contentScale = ContentScale.Fit)
                 Spacer(Modifier.height((2f * scale).dp))
-                Text(spec.round.ifBlank { "امتحان مدرسي" } + (if (spec.modelLabel.isNotBlank()) " (${spec.modelLabel})" else ""), fontFamily = ExamAmiriFamily, fontWeight = FontWeight.Bold, fontSize = (9.2f * scale).sp, color = ink, textAlign = TextAlign.Center, lineHeight = (12f * scale).sp)
-                if (spec.academicYear.isNotBlank()) Text("للعام الدراسي ${cleanMinisterialYear(spec.academicYear)}", fontFamily = ExamAmiriFamily, fontSize = (8.2f * scale).sp, color = ink, textAlign = TextAlign.Center)
+                Text(spec.round.ifBlank { "امتحان مدرسي" } + (if (spec.modelLabel.isNotBlank()) " (${spec.modelLabel})" else ""), fontFamily = sheetFont, fontWeight = FontWeight.Bold, fontSize = (9.2f * scale).sp, color = ink, textAlign = TextAlign.Center, lineHeight = (12f * scale).sp)
+                if (spec.academicYear.isNotBlank()) Text("للعام الدراسي ${cleanMinisterialYear(spec.academicYear)}", fontFamily = sheetFont, fontSize = (8.2f * scale).sp, color = ink, textAlign = TextAlign.Center)
             }
-            Column(Modifier.weight(0.30f), horizontalAlignment = Alignment.Start) {
-                Text("المادة: ${spec.subject.ifBlank { "مادة عامة" }}", fontFamily = ExamAmiriFamily, fontSize = fH, color = ink, lineHeight = (12.5f * scale).sp)
-                Text("الصف: ${spec.gradeClass.ifBlank { "—" }}", fontFamily = ExamAmiriFamily, fontSize = fH, color = ink, lineHeight = (12.5f * scale).sp)
-                Text("الزمن: ${spec.duration.ifBlank { "ساعة واحدة" }}", fontFamily = ExamAmiriFamily, fontSize = fH, color = ink, lineHeight = (12.5f * scale).sp)
-                if (spec.date.isNotBlank()) Text("التاريخ: ${cleanMinisterialDate(spec.date)}", fontFamily = ExamAmiriFamily, fontSize = fH, color = ink, lineHeight = (12.5f * scale).sp)
+            Column(Modifier.weight(0.30f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("المادة: ${spec.subject.ifBlank { "مادة عامة" }}", fontFamily = sheetFont, fontSize = fH, color = ink, lineHeight = (12.5f * scale).sp)
+                Text("الصف: ${spec.gradeClass.ifBlank { "—" }}", fontFamily = sheetFont, fontSize = fH, color = ink, lineHeight = (12.5f * scale).sp)
+                Text("الزمن: ${spec.duration.ifBlank { "ساعة واحدة" }}", fontFamily = sheetFont, fontSize = fH, color = ink, lineHeight = (12.5f * scale).sp)
+                if (spec.date.isNotBlank()) Text("التاريخ: ${cleanMinisterialDate(spec.date)}", fontFamily = sheetFont, fontSize = fH, color = ink, lineHeight = (12.5f * scale).sp)
             }
         }
         Spacer(Modifier.height((6f * scale).dp))
         HorizontalDivider(thickness = (1.1f * scale).coerceAtLeast(1f).dp, color = ink)
         val noteTxt = if (spec.isAnswerKey) "الأجوبة النموذجية الرسمية وتوزيع الدرجات" else spec.note.trim()
         if (noteTxt.isNotBlank()) {
-            Text(noteTxt, fontFamily = ExamAmiriFamily, fontWeight = FontWeight.Bold, fontSize = (9.4f * scale).sp, color = if (spec.isAnswerKey) ansColor else ink, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = (5f * scale).dp))
+            Text(noteTxt, fontFamily = sheetFont, fontWeight = FontWeight.Bold, fontSize = (9.4f * scale).sp, color = if (spec.isAnswerKey) ansColor else ink, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = (5f * scale).dp))
         }
         Spacer(Modifier.height((4f * scale).dp))
         activeQs.forEachIndexed { qi, q ->
@@ -209,20 +219,20 @@ private fun MinisterialPaperA4Sheet(spec: MinisterialExamDocSpec, widthDp: Dp, m
                         }
                         KaTeXPaperPreview(items = blk, fontSizePx = (11f * scale), widthCssPx = (widthDp.value * 0.72f).roundToInt().coerceAtLeast(180), modifier = Modifier.fillMaxWidth().heightIn(min = (44f * scale).dp))
                     } else {
-                        Text(pTxt, fontFamily = ExamAmiriFamily, fontWeight = FontWeight.Bold, fontSize = fQ, color = ink, lineHeight = (13.5f * scale).sp)
+                        Text(pTxt, fontFamily = sheetFont, fontWeight = FontWeight.Bold, fontSize = fQ, color = ink, lineHeight = (13.5f * scale).sp)
                         if (!spec.isAnswerKey) brs.forEachIndexed { bi, bt ->
-                            Text(ministerialBranchPrefix(bi, bt), fontFamily = ExamAmiriFamily, fontSize = fB, color = Color(0xFF1F2937), lineHeight = (13f * scale).sp, modifier = Modifier.padding(start = (12f * scale).dp))
+                            Text(ministerialBranchPrefix(bi, bt), fontFamily = sheetFont, fontSize = fB, color = Color(0xFF1F2937), lineHeight = (13f * scale).sp, modifier = Modifier.padding(start = (12f * scale).dp))
                         } else {
-                            if (q.modelAnswer.isNotBlank()) Text("الجواب: ${q.modelAnswer}", fontFamily = ExamAmiriFamily, fontSize = fB, color = ansColor, lineHeight = (13f * scale).sp, modifier = Modifier.padding(start = (10f * scale).dp))
+                            if (q.modelAnswer.isNotBlank()) Text("الجواب: ${q.modelAnswer}", fontFamily = sheetFont, fontSize = fB, color = ansColor, lineHeight = (13f * scale).sp, modifier = Modifier.padding(start = (10f * scale).dp))
                             brs.forEachIndexed { bi, bt ->
-                                Text(ministerialBranchPrefix(bi, bt), fontFamily = ExamAmiriFamily, fontWeight = FontWeight.Bold, fontSize = (8.8f * scale).sp, color = ink, modifier = Modifier.padding(start = (10f * scale).dp))
-                                Text("← ${q.branchAnswers.getOrNull(bi).orEmpty().ifBlank { "لم تُضف إجابة نموذجية لهذا الفرع بعد" }}", fontFamily = ExamAmiriFamily, fontSize = (8.8f * scale).sp, color = ansColor, modifier = Modifier.padding(start = (18f * scale).dp))
+                                Text(ministerialBranchPrefix(bi, bt), fontFamily = sheetFont, fontWeight = FontWeight.Bold, fontSize = (8.8f * scale).sp, color = ink, modifier = Modifier.padding(start = (10f * scale).dp))
+                                Text("← ${q.branchAnswers.getOrNull(bi).orEmpty().ifBlank { "لم تُضف إجابة نموذجية لهذا الفرع بعد" }}", fontFamily = sheetFont, fontSize = (8.8f * scale).sp, color = ansColor, modifier = Modifier.padding(start = (18f * scale).dp))
                             }
-                            if (brs.isEmpty() && q.modelAnswer.isBlank()) Text("لم تُضف إجابة نموذجية لهذا السؤال بعد.", fontFamily = ExamAmiriFamily, fontSize = (8.6f * scale).sp, color = Color(0xFF64748B), modifier = Modifier.padding(start = (10f * scale).dp))
+                            if (brs.isEmpty() && q.modelAnswer.isBlank()) Text("لم تُضف إجابة نموذجية لهذا السؤال بعد.", fontFamily = sheetFont, fontSize = (8.6f * scale).sp, color = Color(0xFF64748B), modifier = Modifier.padding(start = (10f * scale).dp))
                         }
                     }
                 }
-                Text("(${q.marks} درجة)", fontFamily = ExamAmiriFamily, fontSize = (8.8f * scale).sp, color = ink, maxLines = 1, softWrap = false, textAlign = TextAlign.End, modifier = Modifier.padding(start = (6f * scale).dp).widthIn(min = (44f * scale).dp))
+                Text("(${q.marks} درجة)", fontFamily = sheetFont, fontSize = (8.8f * scale).sp, color = ink, maxLines = 1, softWrap = false, textAlign = TextAlign.End, modifier = Modifier.padding(start = (6f * scale).dp).widthIn(min = (44f * scale).dp))
             }
             if (qi < activeQs.lastIndex) HorizontalDivider(thickness = 0.6.dp, color = Color(0xFFCBD5E1), modifier = Modifier.padding(vertical = (3f * scale).dp))
         }
@@ -231,10 +241,10 @@ private fun MinisterialPaperA4Sheet(spec: MinisterialExamDocSpec, widthDp: Dp, m
         HorizontalDivider(thickness = 0.8.dp, color = Color(0xFF334155))
         Spacer(Modifier.height((4f * scale).dp))
         val endTxt = if (spec.isAnswerKey) "انتهت الأجوبة النموذجية — مع تمنياتي لكم بالتوفيق" else "انتهت الأسئلة — مع تمنياتي لكم بالتوفيق"
-        Text(endTxt, fontFamily = ExamAmiriFamily, fontWeight = FontWeight.Bold, fontSize = (9f * scale).sp, color = ink, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        Text(endTxt, fontFamily = sheetFont, fontWeight = FontWeight.Bold, fontSize = (9f * scale).sp, color = ink, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         val roleLbl = if (spec.isPrimaryStage) "معلم المادة" else "مدرس المادة"
         val tClean = spec.teacherName.trim().takeIf { it.isNotBlank() && it != "معلم المادة" && it != "مدرس المادة" && it != "مدرّس المادة" } ?: "........................"
-        Text("$roleLbl: $tClean", fontFamily = ExamAmiriFamily, fontSize = (8.4f * scale).sp, color = ink, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth().padding(top = (3f * scale).dp))
-        Text("صفحة 1 من 1", fontFamily = ExamAmiriFamily, fontSize = (7.6f * scale).sp, color = Color(0xFF64748B), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = (2f * scale).dp))
+        Text("$roleLbl: $tClean", fontFamily = sheetFont, fontSize = (8.4f * scale).sp, color = ink, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth().padding(top = (3f * scale).dp))
+        Text("صفحة 1 من 1", fontFamily = sheetFont, fontSize = (7.6f * scale).sp, color = Color(0xFF64748B), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = (2f * scale).dp))
     }
 }

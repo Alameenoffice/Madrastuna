@@ -30,20 +30,24 @@ internal data class MinisterialExamDocSpec(
     val questions: List<ExamQuestionItemDraft> = emptyList(),
     val isPrimaryStage: Boolean = false,
     val isAnswerKey: Boolean = false,
-    val isLandscape: Boolean = false
+    val isLandscape: Boolean = false,
+    val useCairoFont: Boolean = false
 )
 internal enum class MinisterialPdfAction { SAVE_ONLY, PRINT, SHARE }
 internal fun cleanMinisterialDate(raw: String): String =
     raw.trim().replace("-", "/").replace("T", " ").substringBefore(" ")
 internal fun cleanMinisterialYear(raw: String): String =
     raw.trim().removePrefix("(").removeSuffix(")").trim()
-internal fun loadAmiriFonts(ctx: Context): Pair<Typeface, Typeface> {
-    val reg = runCatching { ResourcesCompat.getFont(ctx, R.font.amiri_regular) }.getOrNull()
+internal fun loadExamFonts(ctx: Context, useCairo: Boolean): Pair<Typeface, Typeface> {
+    val regId = if (useCairo) R.font.cairo_regular else R.font.amiri_regular
+    val boldId = if (useCairo) R.font.cairo_bold else R.font.amiri_bold
+    val reg = runCatching { ResourcesCompat.getFont(ctx, regId) }.getOrNull()
         ?: Typeface.create(Typeface.SERIF, Typeface.NORMAL)
-    val bold = runCatching { ResourcesCompat.getFont(ctx, R.font.amiri_bold) }.getOrNull()
+    val bold = runCatching { ResourcesCompat.getFont(ctx, boldId) }.getOrNull()
         ?: Typeface.create(reg, Typeface.BOLD)
     return reg to bold
 }
+internal fun loadAmiriFonts(ctx: Context): Pair<Typeface, Typeface> = loadExamFonts(ctx, false)
 internal fun ministerialBranchLines(q: ExamQuestionItemDraft): List<String> =
     q.effectiveBranches().filter { it.isNotBlank() }
 internal fun ministerialBranchPrefix(idx: Int, text: String): String {
@@ -57,7 +61,7 @@ internal fun ministerialBranchPrefix(idx: Int, text: String): String {
 internal fun buildRtlLayout(
     text: CharSequence, paint: TextPaint, width: Int,
     align: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL,
-    lineAdd: Float = 2f, lineMult: Float = 1.12f
+    lineAdd: Float = 0f, lineMult: Float = 0.96f
 ): StaticLayout = StaticLayout.Builder.obtain(text, 0, text.length, paint, width.coerceAtLeast(16))
     .setAlignment(align).setTextDirection(TextDirectionHeuristics.RTL)
     .setLineSpacing(lineAdd, lineMult).setIncludePad(false).build()
@@ -70,77 +74,81 @@ private fun drawMinisterialHeader(
     pageW: Int, marginX: Float, regTf: Typeface, boldTf: Typeface
 ): Float {
     val ink = Color.parseColor("#111827")
-    val sub = Color.parseColor("#1F2937")
+    val fScale = if (spec.useCairoFont) 0.85f else 1.0f
+    val lMult = if (spec.useCairoFont) 1.08f else 0.95f
     val contentW = pageW - marginX * 2f
-    val sideW = (contentW * 0.31f).toInt()
-    val midW = (contentW * 0.38f).toInt()
-    val pBold = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; textSize = 9.8f; typeface = boldTf }
-    val pMid = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; textSize = 10.5f; typeface = boldTf }
-    val pBas = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; textSize = 14.5f; typeface = boldTf }
-    val pMeta = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = sub; textSize = 9.6f; typeface = regTf }
+    val rightW = (contentW * 0.30f).toInt()
+    val leftW = (contentW * 0.28f).toInt()
+    val midW = (contentW * 0.42f).toInt()
+    val pBold = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; textSize = 11.8f * fScale; typeface = boldTf }
+    val pMeta = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; textSize = 11.2f * fScale; typeface = regTf }
+    val pMid = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; textSize = 12.6f * fScale; typeface = boldTf }
+    val pBas = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = ink; textSize = 21.5f * fScale; typeface = boldTf; textScaleX = if (spec.useCairoFont) 1.0f else 1.12f
+    }
     val rightText = buildString {
         append("جمهورية العراق\n").append(spec.ministryName.ifBlank { "وزارة التربية" })
         if (spec.directorate.isNotBlank()) append("\n").append(spec.directorate.trim())
         append("\n").append(spec.schoolName.trim().ifBlank { "مدرستي الذكية" })
     }
-    val rightLay = buildRtlLayout(rightText, pBold, sideW, Layout.Alignment.ALIGN_NORMAL, 1.5f, 1.15f)
-    DrawCanvasLayout(canvas, rightLay, pageW - marginX - sideW, 30f)
+    val rightLay = buildRtlLayout(rightText, pBold, rightW, Layout.Alignment.ALIGN_NORMAL, 0f, lMult)
+    DrawCanvasLayout(canvas, rightLay, pageW - marginX - rightW, 34f)
     val leftLines = buildList {
         add("المادة: ${spec.subject.ifBlank { "مادة عامة" }}")
         add("الصف: ${spec.gradeClass.ifBlank { "—" }}")
         add("الزمن: ${spec.duration.ifBlank { "ساعة واحدة" }}")
         if (spec.date.isNotBlank()) add("التاريخ: ${cleanMinisterialDate(spec.date)}")
     }.joinToString("\n")
-    val leftLay = buildRtlLayout(leftLines, pMeta, sideW, Layout.Alignment.ALIGN_NORMAL, 1.5f, 1.15f)
-    DrawCanvasLayout(canvas, leftLay, marginX, 30f)
-    val midX = marginX + sideW; val centerX = pageW / 2f; var cy = 24f
-    val basLay = buildRtlLayout("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", pBas, midW, Layout.Alignment.ALIGN_CENTER, 0f, 1.0f)
-    DrawCanvasLayout(canvas, basLay, midX, cy); cy += basLay.height + 3f
+    val leftLay = buildRtlLayout(leftLines, pMeta, leftW, Layout.Alignment.ALIGN_CENTER, 0f, lMult)
+    DrawCanvasLayout(canvas, leftLay, marginX, 34f)
+    val midX = marginX + (contentW - midW) / 2f; val centerX = pageW / 2f; var cy = 28f
+    val basLay = buildRtlLayout("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", pBas, midW, Layout.Alignment.ALIGN_CENTER, 0f, 0.92f)
+    DrawCanvasLayout(canvas, basLay, midX, cy); cy += basLay.height + 4f
     if (logoBmp != null && !logoBmp.isRecycled) {
-        val box = 30f; val r = logoBmp.width.toFloat() / logoBmp.height.coerceAtLeast(1).toFloat()
+        val box = 42f; val r = logoBmp.width.toFloat() / logoBmp.height.coerceAtLeast(1).toFloat()
         val lw = if (r >= 1f) box else box * r; val lh = if (r >= 1f) box / r else box
         canvas.drawBitmap(logoBmp, null, RectF(centerX - lw / 2f, cy, centerX + lw / 2f, cy + lh),
             Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-        cy += lh + 2f
+        cy += lh + 3f
     }
     val midInfo = buildString {
         append(spec.round.ifBlank { "امتحان مدرسي" })
-        if (spec.modelLabel.isNotBlank()) append(" — النموذج ${spec.modelLabel.trim()}")
+        if (spec.modelLabel.isNotBlank()) append(" (${spec.modelLabel.trim()})")
         if (spec.academicYear.isNotBlank()) append("\nللعام الدراسي ${cleanMinisterialYear(spec.academicYear)}")
     }
-    val midLay = buildRtlLayout(midInfo, pMid, midW, Layout.Alignment.ALIGN_CENTER, 1f, 1.12f)
-    DrawCanvasLayout(canvas, midLay, midX, cy); cy += midLay.height + 6f
-    val bottomY = maxOf(cy, 30f + rightLay.height + 6f, 30f + leftLay.height + 6f)
-    val lineP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; strokeWidth = 1.25f }
-    canvas.drawLine(marginX, bottomY, pageW - marginX, bottomY, lineP)
+    val midLay = buildRtlLayout(midInfo, pMid, midW, Layout.Alignment.ALIGN_CENTER, 0f, lMult)
+    DrawCanvasLayout(canvas, midLay, midX, cy); cy += midLay.height + 8f
+    val bottomY = maxOf(cy, 34f + rightLay.height + 8f, 34f + leftLay.height + 8f)
+    canvas.drawLine(marginX, bottomY, pageW - marginX, bottomY, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; strokeWidth = 1.4f })
     val noteTxt = if (spec.isAnswerKey) "الأجوبة النموذجية الرسمية وتوزيع الدرجات" else spec.note.trim()
     if (noteTxt.isNotBlank()) {
         val nP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = if (spec.isAnswerKey) Color.parseColor("#064E3B") else ink
-            textSize = 10.6f; typeface = boldTf
+            textSize = 12.6f * fScale; typeface = boldTf
         }
-        val nLay = buildRtlLayout(noteTxt, nP, contentW.toInt(), Layout.Alignment.ALIGN_CENTER, 1f, 1.1f)
-        DrawCanvasLayout(canvas, nLay, marginX, bottomY + 6f)
-        return bottomY + nLay.height + 14f
+        val nLay = buildRtlLayout(noteTxt, nP, contentW.toInt(), Layout.Alignment.ALIGN_CENTER, 0f, lMult)
+        DrawCanvasLayout(canvas, nLay, marginX, bottomY + 7f)
+        return bottomY + nLay.height + 16f
     }
-    return bottomY + 10f
+    return bottomY + 12f
 }
 private fun drawMinisterialFooter(
     canvas: Canvas, spec: MinisterialExamDocSpec, pageW: Int, pageH: Int,
     marginX: Float, pageIdx: Int, totalPages: Int, regTf: Typeface, boldTf: Typeface
 ) {
-    val lineY = pageH - 58f
-    canvas.drawLine(marginX, lineY, pageW - marginX, lineY, Paint().apply { color = Color.parseColor("#334155"); strokeWidth = 0.85f })
+    val fScale = if (spec.useCairoFont) 0.85f else 1.0f
+    val lineY = pageH - 82f
+    val w = (pageW - marginX * 2f).toInt()
+    canvas.drawLine(marginX, lineY, pageW - marginX, lineY, Paint().apply { color = Color.parseColor("#1F2937"); strokeWidth = 0.9f })
     val roleLbl = if (spec.isPrimaryStage) "معلم المادة" else "مدرس المادة"
     val tClean = spec.teacherName.trim().takeIf { it.isNotBlank() && it != "معلم المادة" && it != "مدرس المادة" && it != "مدرّس المادة" } ?: "........................"
     val endTxt = if (spec.isAnswerKey) "انتهت الأجوبة النموذجية — مع تمنياتي لكم بالتوفيق" else "انتهت الأسئلة — مع تمنياتي لكم بالتوفيق"
-    val pMid = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#111827"); textSize = 10f; typeface = boldTf }
-    val pSide = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#1F2937"); textSize = 9.3f; typeface = regTf }
-    val pNum = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#64748B"); textSize = 8.4f; typeface = regTf }
-    val w = (pageW - marginX * 2f).toInt()
-    DrawCanvasLayout(canvas, buildRtlLayout(endTxt, pMid, w, Layout.Alignment.ALIGN_CENTER), marginX, lineY + 6f)
-    DrawCanvasLayout(canvas, buildRtlLayout("$roleLbl: $tClean", pSide, (w * 0.48f).toInt(), Layout.Alignment.ALIGN_NORMAL), marginX, lineY + 23f)
-    DrawCanvasLayout(canvas, buildRtlLayout("صفحة $pageIdx من $totalPages", pNum, w, Layout.Alignment.ALIGN_CENTER), marginX, lineY + 37f)
+    val pMid = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#111827"); textSize = 12.2f * fScale; typeface = boldTf }
+    val pSide = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#1F2937"); textSize = 11.4f * fScale; typeface = regTf }
+    val pNum = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#64748B"); textSize = 9.8f * fScale; typeface = regTf }
+    DrawCanvasLayout(canvas, buildRtlLayout(endTxt, pMid, w, Layout.Alignment.ALIGN_CENTER, 0f, 1.0f), marginX, lineY + 7f)
+    DrawCanvasLayout(canvas, buildRtlLayout("$roleLbl: $tClean", pSide, w, Layout.Alignment.ALIGN_OPPOSITE, 0f, 1.0f), marginX, lineY + 27f)
+    DrawCanvasLayout(canvas, buildRtlLayout("صفحة $pageIdx من $totalPages", pNum, w, Layout.Alignment.ALIGN_CENTER, 0f, 1.0f), marginX, pageH - 36f)
 }
 
 internal fun executeMinisterialExamPdf(
@@ -165,7 +173,7 @@ internal fun executeMinisterialExamPdf(
             }
         }
         if (items.isNotEmpty()) {
-            KaTeXRenderer.renderBlocks(context, items, if (spec.isLandscape) 660 else 470, 12f) { bmps ->
+            KaTeXRenderer.renderBlocks(context, items, if (spec.isLandscape) 660 else 470, 12.5f) { bmps ->
                 val map = HashMap<String, Bitmap>(bmps.size)
                 keys.forEachIndexed { i, k -> bmps.getOrNull(i)?.let { map[k] = it } }
                 executeMinisterialExamPdf(context, spec, action, map, onResult)
@@ -175,38 +183,40 @@ internal fun executeMinisterialExamPdf(
     }
     var doc: PdfDocument? = null; var logoBmp: Bitmap? = null
     try {
-        val (regTf, boldTf) = loadAmiriFonts(context)
+        val (regTf, boldTf) = loadExamFonts(context, spec.useCairoFont)
+        val fScale = if (spec.useCairoFont) 0.85f else 1.0f
+        val lMult = if (spec.useCairoFont) 1.08f else 0.95f
         logoBmp = runCatching { BitmapFactory.decodeResource(context.resources, R.drawable.logo_iraq) }.getOrNull()
         val pageW = if (spec.isLandscape) 842 else 595; val pageH = if (spec.isLandscape) 595 else 842
-        val marginX = 34f; val contentW = pageW - marginX * 2f; val markW = 68f
-        val qColW = (contentW - markW - 10f).toInt(); val footLimitY = pageH - 68f
-        val qP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#111827"); textSize = 11.4f; typeface = boldTf }
-        val bP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#1F2937"); textSize = 10.8f; typeface = regTf }
-        val aP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#064E3B"); textSize = 10.6f; typeface = regTf }
-        val mP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#111827"); textSize = 9.9f; typeface = regTf }
-        val divP = Paint().apply { color = Color.parseColor("#CBD5E1"); strokeWidth = 0.7f }
+        val marginX = 36f; val contentW = pageW - marginX * 2f; val markW = 82f
+        val qColW = (contentW - markW - 10f).toInt(); val footLimitY = pageH - 94f
+        val qP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#111827"); textSize = 14.5f * fScale; typeface = boldTf }
+        val bP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#1F2937"); textSize = 13.5f * fScale; typeface = regTf }
+        val aP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#064E3B"); textSize = 13.2f * fScale; typeface = regTf }
+        val mP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#111827"); textSize = 12.0f * fScale; typeface = regTf }
+        val divP = Paint().apply { color = Color.parseColor("#CBD5E1"); strokeWidth = 0.8f }
+        val frameP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#111827"); style = Paint.Style.STROKE; strokeWidth = 1.5f }
         class QChunk(val idx: Int, val q: ExamQuestionItemDraft, val h: Float)
         val chunks = activeQs.mapIndexed { qi, q ->
             val qH = preMath?.get("q_$qi")?.let { it.height * (qColW / it.width.coerceAtLeast(1).toFloat()) + 4f }
-                ?: buildRtlLayout("س${qi + 1}/ ${q.mainPrompt.ifBlank { "أجب عما يأتي:" }}", qP, qColW).height.toFloat()
+                ?: buildRtlLayout("س${qi + 1}/ ${q.mainPrompt.ifBlank { "أجب عما يأتي:" }}", qP, qColW, lineMult = lMult).height.toFloat()
             var h = qH + 5f
             val brs = ministerialBranchLines(q)
             if (!spec.isAnswerKey) brs.forEachIndexed { bi, bt ->
-                h += preMath?.get("b_${qi}_$bi")?.let { it.height * ((qColW - 18) / it.width.coerceAtLeast(1).toFloat()) + 3f }
-                    ?: (buildRtlLayout(ministerialBranchPrefix(bi, bt), bP, qColW - 18).height + 3f)
+                h += preMath?.get("b_${qi}_$bi")?.let { it.height * ((qColW - 22) / it.width.coerceAtLeast(1).toFloat()) + 3f }
+                    ?: (buildRtlLayout(ministerialBranchPrefix(bi, bt), bP, qColW - 22, lineMult = lMult).height + 3f)
             } else {
-                if (q.modelAnswer.isNotBlank()) h += preMath?.get("a_$qi")?.let { it.height * ((qColW - 14) / it.width.coerceAtLeast(1).toFloat()) + 4f }
-                    ?: (buildRtlLayout("الجواب: ${q.modelAnswer}", aP, qColW - 14).height + 4f)
+                if (q.modelAnswer.isNotBlank()) h += preMath?.get("a_$qi")?.let { it.height * ((qColW - 18) / it.width.coerceAtLeast(1).toFloat()) + 4f }
+                    ?: (buildRtlLayout("الجواب: ${q.modelAnswer}", aP, qColW - 18, lineMult = lMult).height + 4f)
                 brs.forEachIndexed { bi, bt ->
                     val ans = q.branchAnswers.getOrNull(bi).orEmpty().trim()
-                    val ln = "${ministerialBranchPrefix(bi, bt)}\n  ← الجواب: ${ans.ifBlank { "لم تُضف إجابة بعد" }}"
-                    h += buildRtlLayout(ln, aP, qColW - 18).height + 4f
+                    h += buildRtlLayout("${ministerialBranchPrefix(bi, bt)}\n← الجواب: ${ans.ifBlank { "لم تُضف إجابة بعد" }}", aP, qColW - 22, lineMult = lMult).height + 4f
                 }
-                if (brs.isEmpty() && q.modelAnswer.isBlank()) h += buildRtlLayout("لم تُضف إجابة نموذجية لهذا السؤال بعد.", aP, qColW - 14).height + 4f
+                if (brs.isEmpty() && q.modelAnswer.isBlank()) h += buildRtlLayout("لم تُضف إجابة نموذجية لهذا السؤال بعد.", aP, qColW - 18, lineMult = lMult).height + 4f
             }
-            QChunk(qi, q, h + 14f)
+            QChunk(qi, q, h + 18f)
         }
-        val firstHdr = 152f; val contHdr = 38f
+        val firstHdr = 198f; val contHdr = 44f
         val pages = mutableListOf<List<QChunk>>(); var cur = mutableListOf<QChunk>(); var yEst = firstHdr
         chunks.forEach { ch ->
             if (cur.isNotEmpty() && yEst + ch.h > footLimitY) { pages.add(cur); cur = mutableListOf(); yEst = contHdr }
@@ -217,56 +227,55 @@ internal fun executeMinisterialExamPdf(
         pages.forEachIndexed { pi, list ->
             val pg = doc!!.startPage(PdfDocument.PageInfo.Builder(pageW, pageH, pi + 1).create())
             val c = pg.canvas; c.drawColor(Color.WHITE)
-            var y = if (pi == 0) drawMinisterialHeader(c, spec, logoBmp, pageW, marginX, regTf, boldTf) else 34f
+            c.drawRect(20f, 20f, pageW - 20f, pageH - 20f, frameP)
+            var y = if (pi == 0) drawMinisterialHeader(c, spec, logoBmp, pageW, marginX, regTf, boldTf) else 38f
             list.forEachIndexed { li, ch ->
                 val qTop = y; val qRightX = marginX + markW + 10f
-                val mLay = buildRtlLayout("(${ch.q.marks} درجة)", mP, markW.toInt(), Layout.Alignment.ALIGN_OPPOSITE)
-                DrawCanvasLayout(c, mLay, marginX, qTop + 1f)
+                DrawCanvasLayout(c, buildRtlLayout("(${ch.q.marks} درجة)", mP, markW.toInt(), Layout.Alignment.ALIGN_OPPOSITE, 0f, 1.0f), marginX, qTop + 2f)
                 val qBmp = preMath?.get("q_${ch.idx}")?.takeIf { !it.isRecycled }
                 if (qBmp != null) {
                     val dh = qBmp.height * (qColW / qBmp.width.coerceAtLeast(1).toFloat())
                     c.drawBitmap(qBmp, null, RectF(qRightX, qTop, qRightX + qColW, qTop + dh), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
-                    y += dh + 4f
+                    y += dh + 5f
                 } else {
-                    val ql = buildRtlLayout("س${ch.idx + 1}/ ${ch.q.mainPrompt.ifBlank { "أجب عما يأتي:" }}", qP, qColW)
-                    DrawCanvasLayout(c, ql, qRightX, qTop); y += ql.height + 4f
+                    val ql = buildRtlLayout("س${ch.idx + 1}/ ${ch.q.mainPrompt.ifBlank { "أجب عما يأتي:" }}", qP, qColW, lineMult = lMult)
+                    DrawCanvasLayout(c, ql, qRightX, qTop); y += ql.height + 5f
                 }
                 val brs = ministerialBranchLines(ch.q)
                 if (!spec.isAnswerKey) brs.forEachIndexed { bi, bt ->
                     val bBmp = preMath?.get("b_${ch.idx}_$bi")?.takeIf { !it.isRecycled }
                     if (bBmp != null) {
-                        val dw = (qColW - 18).toFloat(); val dh = bBmp.height * (dw / bBmp.width.coerceAtLeast(1).toFloat())
+                        val dw = (qColW - 22).toFloat(); val dh = bBmp.height * (dw / bBmp.width.coerceAtLeast(1).toFloat())
                         c.drawBitmap(bBmp, null, RectF(qRightX, y, qRightX + dw, y + dh), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
                         y += dh + 3f
                     } else {
-                        val bl = buildRtlLayout(ministerialBranchPrefix(bi, bt), bP, qColW - 18)
+                        val bl = buildRtlLayout(ministerialBranchPrefix(bi, bt), bP, qColW - 22, lineMult = lMult)
                         DrawCanvasLayout(c, bl, qRightX, y); y += bl.height + 3f
                     }
                 } else {
                     if (ch.q.modelAnswer.isNotBlank()) {
                         val aBmp = preMath?.get("a_${ch.idx}")?.takeIf { !it.isRecycled }
                         if (aBmp != null) {
-                            val dw = (qColW - 14).toFloat(); val dh = aBmp.height * (dw / aBmp.width.coerceAtLeast(1).toFloat())
+                            val dw = (qColW - 18).toFloat(); val dh = aBmp.height * (dw / aBmp.width.coerceAtLeast(1).toFloat())
                             c.drawBitmap(aBmp, null, RectF(qRightX, y, qRightX + dw, y + dh), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
                             y += dh + 4f
                         } else {
-                            val al = buildRtlLayout("الجواب: ${ch.q.modelAnswer}", aP, qColW - 14)
+                            val al = buildRtlLayout("الجواب: ${ch.q.modelAnswer}", aP, qColW - 18, lineMult = lMult)
                             DrawCanvasLayout(c, al, qRightX, y); y += al.height + 4f
                         }
                     }
                     brs.forEachIndexed { bi, bt ->
                         val ans = ch.q.branchAnswers.getOrNull(bi).orEmpty().trim()
-                        val ln = "${ministerialBranchPrefix(bi, bt)}\n  ← الجواب: ${ans.ifBlank { "لم تُضف إجابة بعد" }}"
-                        val al = buildRtlLayout(ln, aP, qColW - 18)
+                        val al = buildRtlLayout("${ministerialBranchPrefix(bi, bt)}\n← الجواب: ${ans.ifBlank { "لم تُضف إجابة بعد" }}", aP, qColW - 22, lineMult = lMult)
                         DrawCanvasLayout(c, al, qRightX, y); y += al.height + 4f
                     }
                     if (brs.isEmpty() && ch.q.modelAnswer.isBlank()) {
-                        val el = buildRtlLayout("لم تُضف إجابة نموذجية لهذا السؤال بعد.", aP, qColW - 14)
+                        val el = buildRtlLayout("لم تُضف إجابة نموذجية لهذا السؤال بعد.", aP, qColW - 18, lineMult = lMult)
                         DrawCanvasLayout(c, el, qRightX, y); y += el.height + 4f
                     }
                 }
-                y += 6f
-                if (li < list.lastIndex && y < footLimitY - 8f) { c.drawLine(marginX, y, pageW - marginX, y, divP); y += 8f }
+                y += 8f
+                if (li < list.lastIndex && y < footLimitY - 8f) { c.drawLine(marginX, y, pageW - marginX, y, divP); y += 10f }
             }
             drawMinisterialFooter(c, spec, pageW, pageH, marginX, pi + 1, pages.size, regTf, boldTf)
             doc!!.finishPage(pg)

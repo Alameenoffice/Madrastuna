@@ -29,9 +29,7 @@ import kotlinx.coroutines.delay
 private const val SHOWCASE_PREFS = "classroom_live_showcase_prefs"
 
 fun hasSeenClassroomLiveShowcase(context: Context, userId: String): Boolean {
-    if (userId.isBlank()) return true
-    return context.getSharedPreferences(SHOWCASE_PREFS, Context.MODE_PRIVATE)
-        .getBoolean("seen_v1_$userId", false)
+    return true
 }
 
 fun markClassroomLiveShowcaseSeen(context: Context, userId: String) {
