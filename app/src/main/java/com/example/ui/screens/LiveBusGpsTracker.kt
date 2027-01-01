@@ -68,7 +68,7 @@ data class LiveBusLocation(
 }
 
 object LiveBusGpsCloudStore {
-    private val _localCache = MutableStateFlow>(emptyMap())
+    private val _localCache = MutableStateFlow<Map<String, LiveBusLocation>>(emptyMap())
     val localCache = _localCache.asStateFlow()
 
     private fun safeKey(raw: String): String {
