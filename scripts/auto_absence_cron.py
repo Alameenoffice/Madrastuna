@@ -14,6 +14,13 @@ from google.auth.transport.requests import Request
 from google.oauth2 import service_account
 
 BAGHDAD_TZ = ZoneInfo("Asia/Baghdad")
+
+FIRESTORE_AVAILABLE: bool | None = None
+
+
+def is_fs_db_missing(resp) -> bool:
+    body = (resp.text or '').lower()
+    return resp.status_code == 404 and 'database' in body and 'does not exist' in body
 ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 SCOPES = [
     "https://www.googleapis.com/auth/userinfo.email",
@@ -127,6 +134,7 @@ def rtdb_col_url(db_url: str, school_id: str, col: str) -> str:
 
 
 def fetch_envelope(sess: requests.Session, db_url: str, proj_id: str, school_id: str, col: str):
+    global FIRESTORE_AVAILABLE
     rtdb_ts, rtdb_payload = -1, None
     try:
         data = rtdb_get(sess, rtdb_col_url(db_url, school_id, col))
@@ -137,17 +145,22 @@ def fetch_envelope(sess: requests.Session, db_url: str, proj_id: str, school_id:
         print(f"  [تحذير RTDB] {school_id}/{col}: {e}")
 
     fs_ts, fs_payload = -1, None
-    try:
-        r = sess.get(fs_doc_url(proj_id, school_id, col), timeout=20)
-        if r.status_code == 200:
-            fields = (r.json() or {}).get("fields") or {}
-            pv = (fields.get("payloadJson") or {}).get("stringValue")
-            tv = (fields.get("updatedAt") or {}).get("integerValue")
-            if pv:
-                fs_ts = int(tv or 0)
-                fs_payload = str(pv)
-    except Exception as e:
-        print(f"  [تحذير Firestore] {school_id}/{col}: {e}")
+    if FIRESTORE_AVAILABLE is not False:
+        try:
+            r = sess.get(fs_doc_url(proj_id, school_id, col), timeout=20)
+            if r.status_code == 200:
+                FIRESTORE_AVAILABLE = True
+                fields = (r.json() or {}).get("fields") or {}
+                pv = (fields.get("payloadJson") or {}).get("stringValue")
+                tv = (fields.get("updatedAt") or {}).get("integerValue")
+                if pv:
+                    fs_ts = int(tv or 0)
+                    fs_payload = str(pv)
+            elif is_fs_db_missing(r):
+                FIRESTORE_AVAILABLE = False
+                print("ملاحظة: قاعدة Firestore غير مفعّلة في المشروع — سيعتمد التزامن على Realtime Database فقط.")
+        except Exception as e:
+            print(f"  [تحذير Firestore] {school_id}/{col}: {e}")
 
     if fs_payload is not None and fs_ts > rtdb_ts:
         return fs_payload
@@ -156,13 +169,16 @@ def fetch_envelope(sess: requests.Session, db_url: str, proj_id: str, school_id:
     return fs_payload
 
 
-def push_envelope(sess: requests.Session, db_url: str, proj_id: str, school_id: str, col: str, payload_str: str, now_ms: int):
+def push_envelope(sess: requests.Session, db_url: str, proj_id: str, school_id: str, col: str, payload_str: str, now_ms: int) -> bool:
+    global FIRESTORE_AVAILABLE
     size_bytes = len(payload_str.encode("utf-8"))
     if size_bytes > 950_000:
-        print(f"  [تحذير حجم] {school_id}/{col} = {size_bytes} بايت (يقترب من حد Firestore البالغ 1MB)")
+        print(f"  [تحذير حجم] {school_id}/{col} = {size_bytes} بايت")
     rtdb_body = {"schoolId": school_id, "updatedAt": now_ms, "payloadJson": payload_str}
     r1 = sess.put(rtdb_col_url(db_url, school_id, col), json=rtdb_body, timeout=25)
     r1.raise_for_status()
+    if FIRESTORE_AVAILABLE is False:
+        return False
     fs_body = {
         "fields": {
             "schoolId": {"stringValue": school_id},
@@ -171,7 +187,13 @@ def push_envelope(sess: requests.Session, db_url: str, proj_id: str, school_id: 
         }
     }
     r2 = sess.patch(fs_doc_url(proj_id, school_id, col), json=fs_body, timeout=25)
+    if is_fs_db_missing(r2):
+        FIRESTORE_AVAILABLE = False
+        print("ملاحظة: قاعدة Firestore غير مفعّلة في المشروع — سيعتمد التزامن على Realtime Database فقط.")
+        return False
     r2.raise_for_status()
+    FIRESTORE_AVAILABLE = True
+    return True
 
 
 def safe_json(raw: str | None, default):
@@ -298,8 +320,17 @@ def process_school(sess: requests.Session, db_url: str, proj_id: str, school_id:
         and norm_date_iso(e.get("date", "")) == today_iso
         and str(e.get("status", "")).strip().upper() not in ("", "UNRECORDED", "HOLIDAY")
     }
+    auto_absent_att_ids = {
+        str(e.get("studentId", "")).strip()
+        for e in attendance
+        if isinstance(e, dict)
+        and norm_date_iso(e.get("date", "")) == today_iso
+        and str(e.get("status", "")).strip().upper() == "ABSENT"
+        and "احتساب غياب تلقائي" in str(e.get("note", ""))
+    }
 
     unrecorded = []
+    heal_only = []
     for stu in students:
         if not isinstance(stu, dict):
             continue
@@ -309,53 +340,63 @@ def process_school(sess: requests.Session, db_url: str, proj_id: str, school_id:
         if is_student_blocked(stu, today_iso):
             continue
         sid = str(stu.get("id") or "").strip()
-        if not sid or sid in recorded_att_ids or sid in approved_leave_ids:
+        if not sid or sid in approved_leave_ids:
             continue
         raw_daily = stu.get("dailyAttendance") if isinstance(stu.get("dailyAttendance"), dict) else {}
         norm_daily = {norm_date_iso(k): str(v).strip().upper() for k, v in raw_daily.items() if norm_date_iso(k)}
-        if norm_daily.get(today_iso, "") not in ("", "UNRECORDED", "HOLIDAY"):
+        daily_st = norm_daily.get(today_iso, "")
+        today_st = str(stu.get("todayStatus", "")).strip().upper() if norm_date_iso(stu.get("todayStatusDate", "")) == today_iso else ""
+        stu_has_recorded = (daily_st not in ("", "UNRECORDED", "HOLIDAY")) or (today_st not in ("", "UNRECORDED", "HOLIDAY"))
+        if sid in recorded_att_ids:
+            if sid in auto_absent_att_ids and not stu_has_recorded:
+                heal_only.append(stu)
             continue
-        if norm_date_iso(stu.get("todayStatusDate", "")) == today_iso and str(stu.get("todayStatus", "")).strip().upper() not in ("", "UNRECORDED", "HOLIDAY"):
+        if stu_has_recorded:
             continue
         unrecorded.append(stu)
 
-    if not unrecorded:
+    if not unrecorded and not heal_only:
         return {"status": "ok", "count": 0, "reason": "جميع الطلبة مرصودون أو مجازون"}
 
     if dry_run:
-        sample = ", ".join(str(s.get("studentName", "?")) for s in unrecorded[:5])
-        return {"status": "dry_run", "count": len(unrecorded), "reason": f"سيُحتسب غيابهم (عينة: {sample})"}
+        target = unrecorded + heal_only
+        sample = ", ".join(str(s.get("studentName", "?")) for s in target[:5])
+        return {"status": "dry_run", "count": len(target), "reason": f"سيُحتسب/يُستكمل غيابهم (عينة: {sample})"}
 
+    target_students = unrecorded + heal_only
+    target_ids = {str(s.get("id", "")).strip() for s in target_students}
     unrec_ids = {str(s.get("id", "")).strip() for s in unrecorded}
-    note_txt = "احتساب غياب تلقائي بعد انتهاء مهلة الدوام المحددة للمدرسة"
-    new_entries = [
-        {
-            "id": f"attendance_{today_iso}_{str(s.get('id', '')).strip()}",
-            "studentId": str(s.get("id", "")).strip(),
-            "studentName": str(s.get("studentName", "")),
-            "gradeClass": str(s.get("gradeClass", "")),
-            "sectionName": str(s.get("sectionName", "")),
-            "date": today_iso,
-            "status": "ABSENT",
-            "note": note_txt,
-            "schoolId": school_id,
-        }
-        for s in unrecorded
-    ]
-    remaining_att = [
-        e for e in attendance
-        if not (
-            isinstance(e, dict)
-            and str(e.get("studentId", "")).strip() in unrec_ids
-            and norm_date_iso(e.get("date", "")) == today_iso
-        )
-    ]
-    merged_att = new_entries + remaining_att
+    merged_att = attendance
+    if unrecorded:
+        note_txt = "احتساب غياب تلقائي بعد انتهاء مهلة الدوام المحددة للمدرسة"
+        new_entries = [
+            {
+                "id": f"attendance_{today_iso}_{str(s.get('id', '')).strip()}",
+                "studentId": str(s.get("id", "")).strip(),
+                "studentName": str(s.get("studentName", "")),
+                "gradeClass": str(s.get("gradeClass", "")),
+                "sectionName": str(s.get("sectionName", "")),
+                "date": today_iso,
+                "status": "ABSENT",
+                "note": note_txt,
+                "schoolId": school_id,
+            }
+            for s in unrecorded
+        ]
+        remaining_att = [
+            e for e in attendance
+            if not (
+                isinstance(e, dict)
+                and str(e.get("studentId", "")).strip() in unrec_ids
+                and norm_date_iso(e.get("date", "")) == today_iso
+            )
+        ]
+        merged_att = new_entries + remaining_att
 
     for stu in students:
         if not isinstance(stu, dict):
             continue
-        if str(stu.get("id", "")).strip() in unrec_ids:
+        if str(stu.get("id", "")).strip() in target_ids:
             raw_daily = stu.get("dailyAttendance") if isinstance(stu.get("dailyAttendance"), dict) else {}
             new_daily = {}
             for k, v in raw_daily.items():
@@ -374,10 +415,13 @@ def process_school(sess: requests.Session, db_url: str, proj_id: str, school_id:
             )
 
     now_ms = int(time.time() * 1000)
-    push_envelope(sess, db_url, proj_id, school_id, "attendance", json.dumps(merged_att, ensure_ascii=False, separators=(",", ":")), now_ms)
-    push_envelope(sess, db_url, proj_id, school_id, "honor_roll", json.dumps(students, ensure_ascii=False, separators=(",", ":")), now_ms)
-    return {"status": "updated", "count": len(unrecorded), "reason": "تم توثيق الغياب في RTDB وFirestore"}
-
+    fs_ok = False
+    if unrecorded:
+        fs_ok = push_envelope(sess, db_url, proj_id, school_id, "attendance", json.dumps(merged_att, ensure_ascii=False, separators=(",", ":")), now_ms)
+    fs_ok2 = push_envelope(sess, db_url, proj_id, school_id, "honor_roll", json.dumps(students, ensure_ascii=False, separators=(",", ":")), now_ms)
+    synced_where = "RTDB وFirestore" if (fs_ok or fs_ok2) else "Realtime Database"
+    action_lbl = "استكمال مزامنة ملف الطالب" if (not unrecorded and heal_only) else "تم توثيق الغياب"
+    return {"status": "updated", "count": len(target_students), "reason": f"{action_lbl} في {synced_where}"}
 
 def main():
     dry_run = os.environ.get("DRY_RUN", "true").strip().lower() != "false"
