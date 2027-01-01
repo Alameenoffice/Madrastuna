@@ -36,7 +36,9 @@ private data class SavedExamPaper(
     val note: String, val year: String,
     val questions: List<ExamQuestionItemDraft>,
     val createdAt: Long, val updatedAt: Long,
-    val deleted: Boolean = false
+    val deleted: Boolean = false,
+    val directorate: String = "",
+    val modelLabel: String = ""
 ) {
     val totalMarks: Int get() = questions.sumOf { it.marks.coerceAtLeast(0) }
 }
@@ -53,18 +55,19 @@ private object ExamArchiveStore {
     private fun qToJson(i: Int, q: ExamQuestionItemDraft) = JSONObject().apply {
         put("questionNumber", i + 1); put("mainPrompt", q.mainPrompt); put("marks", q.marks)
         val ba = JSONArray(); q.effectiveBranches().forEach { ba.put(it) }
-        put("branches", ba)
+        put("branches", ba); put("modelAnswer", q.modelAnswer)
+        val baa = JSONArray(); q.branchAnswers.forEach { baa.put(it) }; put("branchAnswers", baa)
     }
     private fun qFromJson(i: Int, o: JSONObject) = ExamQuestionItemDraft(
         questionNumber = i + 1, mainPrompt = o.optString("mainPrompt", ""),
         marks = o.optInt("marks", 20),
-        branches = o.optJSONArray("branches")?.let { a -> (0 until a.length()).map { a.optString(it, "") } } ?: emptyList()
+        branches = o.optJSONArray("branches")?.let { a -> (0 until a.length()).map { a.optString(it, "") } } ?: emptyList(), modelAnswer = o.optString("modelAnswer", ""), branchAnswers = o.optJSONArray("branchAnswers")?.let { a -> (0 until a.length()).map { a.optString(it, "") } } ?: emptyList()
     )
     private fun pToJson(p: SavedExamPaper) = JSONObject().apply {
         put("id", p.id); put("schoolId", p.schoolId); put("ownerId", p.ownerId); put("ownerName", p.ownerName)
         put("teacherName", p.teacherName); put("subject", p.subject); put("gradeClass", p.gradeClass)
         put("round", p.round); put("duration", p.duration); put("date", p.date); put("note", p.note); put("year", p.year)
-        put("createdAt", p.createdAt); put("updatedAt", p.updatedAt); put("deleted", p.deleted)
+        put("createdAt", p.createdAt); put("updatedAt", p.updatedAt); put("deleted", p.deleted); put("directorate", p.directorate); put("modelLabel", p.modelLabel)
         val qa = JSONArray(); p.questions.forEachIndexed { i, q -> qa.put(qToJson(i, q)) }
         put("questions", qa)
     }
@@ -78,7 +81,7 @@ private object ExamArchiveStore {
             o.optString("teacherName"), o.optString("subject"), o.optString("gradeClass"),
             o.optString("round"), o.optString("duration"), o.optString("date"),
             o.optString("note"), o.optString("year"), qs,
-            o.optLong("createdAt"), o.optLong("updatedAt"), o.optBoolean("deleted")
+            o.optLong("createdAt"), o.optLong("updatedAt"), o.optBoolean("deleted"), o.optString("directorate", ""), o.optString("modelLabel", "")
         )
     }
     fun encode(items: List<SavedExamPaper>) = JSONArray().apply { items.forEach { put(pToJson(it)) } }.toString()
@@ -149,6 +152,8 @@ fun TeacherExamQuestionsGeneratorScreen(viewModel: SchoolViewModel) {
     var cls by remember(schoolId) { mutableStateOf(cfg.schoolStage.defaultClasses.firstOrNull().orEmpty()) }
     var round by remember { mutableStateOf("امتحان الشهر الأول") }
     var dur by remember { mutableStateOf("ساعة واحدة") }
+    var directorate by remember(schoolId) { mutableStateOf(ctx.getSharedPreferences("madrasati_exam_papers_archive_v1", Context.MODE_PRIVATE).getString("dir_$schoolId", "") ?: "") }
+    var modelLabel by remember { mutableStateOf("") }
     var date by remember { mutableStateOf(today) }
     var tName by remember(accName) { mutableStateOf(accName) }
     var note by remember { mutableStateOf("ملاحظة: أجب عن جميع الأسئلة بوضوح، ولكل سؤال درجته المبيّنة.") }
@@ -192,7 +197,7 @@ fun TeacherExamQuestionsGeneratorScreen(viewModel: SchoolViewModel) {
         editId = p.id; editCreated = p.createdAt
         editOwnerId = p.ownerId.ifBlank { uid }; editOwnerName = p.ownerName.ifBlank { accName }
         subj = p.subject; cls = p.gradeClass; round = p.round; dur = p.duration
-        date = p.date; tName = p.teacherName.ifBlank { p.ownerName }; note = p.note
+        date = p.date; tName = p.teacherName.ifBlank { p.ownerName }; note = p.note; if (p.directorate.isNotBlank()) directorate = p.directorate; modelLabel = p.modelLabel
         rows = if (p.questions.isEmpty()) ExamArchiveStore.defaults() else p.questions.mapIndexed { i, q ->
             EditableQ(draft = q.copy(questionNumber = i + 1, branches = q.effectiveBranches()))
         }
@@ -204,6 +209,7 @@ fun TeacherExamQuestionsGeneratorScreen(viewModel: SchoolViewModel) {
             principalName = viewModel.resolvePrincipalDisplayName(),
             subjectTeacherName = p.teacherName.ifBlank { p.ownerName },
             academicYear = p.year.ifBlank { cfg.academicYear }, examSubject = p.subject,
+            directorate = p.directorate.ifBlank { directorate },
             examGradeClass = p.gradeClass.ifBlank { "جميع الصفوف" },
             examRound = p.round.ifBlank { "امتحان مدرسي" }, examDuration = p.duration.ifBlank { "ساعة واحدة" },
             examDate = p.date.ifBlank { today }, examInstructionNote = p.note,
@@ -224,7 +230,8 @@ fun TeacherExamQuestionsGeneratorScreen(viewModel: SchoolViewModel) {
                 val p = SavedExamPaper(pid, schoolId, editOwnerId.ifBlank { uid }, editOwnerName.ifBlank { accName },
                     tName.trim().ifBlank { editOwnerName }, subj.trim(), cls.trim().ifBlank { "جميع الصفوف" },
                     round.trim().ifBlank { "امتحان مدرسي" }, dur.trim().ifBlank { "ساعة واحدة" },
-                    date.trim().ifBlank { today }, note.trim(), cfg.academicYear, qs, editCreated ?: now, now)
+                    date.trim().ifBlank { today }, note.trim(), cfg.academicYear, qs, editCreated ?: now, now, false, directorate.trim(), modelLabel)
+                ctx.getSharedPreferences("madrasati_exam_papers_archive_v1", Context.MODE_PRIVATE).edit().putString("dir_$schoolId", directorate.trim()).apply()
                 scope.launch {
                     val (ok, m) = ExamArchiveStore.upsert(ctx, schoolId, p)
                     allPapers = m; saving = false; editId = p.id; editCreated = p.createdAt
@@ -422,6 +429,7 @@ fun TeacherExamQuestionsGeneratorScreen(viewModel: SchoolViewModel) {
                             OutlinedTextField(date, { date = it }, label = { Text("تاريخ الامتحان") }, singleLine = true, modifier = Modifier.weight(1f))
                             OutlinedTextField(tName, { tName = it }, label = { Text(roleLbl) }, singleLine = true, modifier = Modifier.weight(1f))
                         }
+                        OutlinedTextField(directorate, { directorate = it }, label = { Text("المديرية (مثال: مديرية تربية ...)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(note, { note = it }, label = { Text("ملاحظة وتعليمات الإجابة أعلى الورقة") }, maxLines = 2, modifier = Modifier.fillMaxWidth())
                     }
                 }
@@ -470,6 +478,7 @@ fun TeacherExamQuestionsGeneratorScreen(viewModel: SchoolViewModel) {
                                 Text("KaTeX جاهز للطباعة", fontSize = 10.5.sp, color = teal, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
+                        OutlinedTextField(q.modelAnswer, { txt -> rows = rows.toMutableList().also { it[i] = row.copy(draft = q.copy(modelAnswer = txt)) } }, label = { Text("الإجابة النموذجية للسؤال (اختياري — تظهر بتبويب الأجوبة)", fontSize = 11.sp) }, minLines = 1, maxLines = 4, modifier = Modifier.fillMaxWidth())
                         q.branches.forEachIndexed { bIdx, bTxt ->
                             val ltr = letters.getOrElse(bIdx) { "${bIdx + 1}" }
                             val bHasMath = com.example.util.KaTeXRenderer.hasMath(bTxt)
@@ -486,8 +495,9 @@ fun TeacherExamQuestionsGeneratorScreen(viewModel: SchoolViewModel) {
                                         Text("∑", color = emerald, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
                                     }
                                 }
-                                IconButton(onClick = { val bc = q.branches.toMutableList().also { it.removeAt(bIdx) }; rows = rows.toMutableList().also { it[i] = row.copy(draft = q.copy(branches = bc)) } }, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.Delete, "حذف الفرع", tint = Color(0xFFEF4444)) }
+                                IconButton(onClick = { val bc = q.branches.toMutableList().also { it.removeAt(bIdx) }; val bac = q.branchAnswers.toMutableList().also { if (bIdx < it.size) it.removeAt(bIdx) }; rows = rows.toMutableList().also { it[i] = row.copy(draft = q.copy(branches = bc, branchAnswers = bac)) } }, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.Delete, "حذف الفرع", tint = Color(0xFFEF4444)) }
                             }
+                            OutlinedTextField(q.branchAnswers.getOrNull(bIdx).orEmpty(), { na -> val bac = q.branchAnswers.toMutableList(); while (bac.size <= bIdx) bac.add(""); bac[bIdx] = na; rows = rows.toMutableList().also { it[i] = row.copy(draft = q.copy(branchAnswers = bac)) } }, label = { Text("إجابة فرع ($ltr) النموذجية", fontSize = 11.sp) }, maxLines = 3, modifier = Modifier.fillMaxWidth().padding(start = 10.dp))
                         }
                         if (q.branches.size < letters.size) {
                             OutlinedButton(onClick = { rows = rows.toMutableList().also { it[i] = row.copy(draft = q.copy(branches = q.branches + "")) } }, shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, teal.copy(alpha = 0.5f))) {
@@ -521,77 +531,24 @@ fun TeacherExamQuestionsGeneratorScreen(viewModel: SchoolViewModel) {
         }
     }
     preview?.let { p ->
-        val ls = listOf("أ", "ب", "ج", "د", "هـ", "و")
-        AlertDialog(
-            onDismissRequest = { preview = null },
-            containerColor = Color.White,
-            title = { Text("معاينة ورقة الأسئلة", color = Color(0xFF0F172A), fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) },
-            text = {
-                Column(
-                    Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(rememberScrollState()).background(Color.White),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Surface(Modifier.fillMaxWidth(), color = Color.White, shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, Color(0xFF0F172A))) {
-                        Column(Modifier.fillMaxWidth().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(cfg.schoolName, color = Color(0xFF0F172A), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            Text("${p.round} • ${p.subject}", color = Color(0xFF0F172A), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                            Text("الصف: ${p.gradeClass} | الزمن: ${p.duration} | الدرجة: ${p.totalMarks}", color = Color(0xFF0F172A), fontSize = 11.sp, textAlign = TextAlign.Center)
-                            Text("التاريخ: ${p.date}", color = Color(0xFF0F172A), fontSize = 11.sp)
-                        }
-                    }
-                    if (p.note.isNotBlank()) {
-                        Surface(Modifier.fillMaxWidth(), color = Color.White, shape = RoundedCornerShape(6.dp), border = BorderStroke(0.8.dp, Color(0xFF475569))) {
-                            Text(p.note, color = Color(0xFF0F172A), fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(6.dp))
-                        }
-                    }
-                    val paperBlocks = remember(p) {
-                        buildList {
-                            p.questions.forEachIndexed { i, q ->
-                                val qTxt = q.mainPrompt.ifBlank { "أجب عما يأتي:" }
-                                add("س${i + 1} / $qTxt (${q.marks} درجة)" to true)
-                                q.effectiveBranches().filter(String::isNotBlank).forEachIndexed { bi, bt ->
-                                    val bLtr = ls.getOrElse(bi) { "${bi + 1}" }
-                                    val bLine = if (bt.startsWith("فرع") || bt.startsWith("$bLtr)") || bt.startsWith("($bLtr)")) bt else "$bLtr) $bt"
-                                    add(bLine to false)
-                                }
-                            }
-                        }
-                    }
-                    val hasMathPaper = remember(paperBlocks) {
-                        com.example.util.KaTeXRenderer.hasAnyMath(paperBlocks.map { it.first })
-                    }
-                    if (hasMathPaper) {
-                        KaTeXPaperPreview(
-                            items = paperBlocks,
-                            fontSizePx = 12.5f,
-                            widthCssPx = 300,
-                            modifier = Modifier.fillMaxWidth().height(260.dp)
-                        )
-                    } else {
-                        p.questions.forEachIndexed { i, q ->
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("س${i + 1} / ${q.mainPrompt.ifBlank { "أجب عما يأتي:" }} (${q.marks} درجة)", color = Color(0xFF0F172A), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                q.effectiveBranches().filter(String::isNotBlank).forEachIndexed { bi, bt ->
-                                    Text("${ls.getOrElse(bi) { "${bi + 1}" }}) $bt", color = Color(0xFF1E293B), fontSize = 11.5.sp, modifier = Modifier.padding(start = 10.dp))
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(onClick = { exportPdf(p) }, colors = ButtonDefaults.buttonColors(containerColor = emerald, contentColor = Color.White)) {
-                    Text("تصدير PDF", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = { openEdit(p) }) { Text("تعديل", color = emerald, fontWeight = FontWeight.Bold) }
-                    TextButton(onClick = { preview = null }) { Text("إغلاق", color = Color(0xFF475569)) }
-                }
-            }
+        MinisterialExamPreviewDialog(
+            spec = MinisterialExamDocSpec(
+                schoolName = cfg.schoolName.ifBlank { "مدرستي الذكية" },
+                directorate = p.directorate.ifBlank { directorate },
+                ministryName = cfg.ministryAffiliation.ifBlank { "وزارة التربية" },
+                teacherName = p.teacherName.ifBlank { p.ownerName },
+                principalName = viewModel.resolvePrincipalDisplayName(),
+                academicYear = p.year.ifBlank { cfg.academicYear },
+                subject = p.subject, gradeClass = p.gradeClass.ifBlank { "جميع الصفوف" },
+                round = p.round.ifBlank { "امتحان مدرسي" }, duration = p.duration.ifBlank { "ساعة واحدة" },
+                date = p.date.ifBlank { today }, note = p.note, modelLabel = p.modelLabel,
+                questions = p.questions, isPrimaryStage = isPrimary
+            ),
+            onDismiss = { preview = null },
+            onResult = { ok, msg -> viewModel.showToastAlert(msg, isSuccess = ok) }
         )
     }
+
     mathTarget?.let { (qIdx, bIdx, initTxt) ->
         val row = rows.getOrNull(qIdx)
         if (row != null) {

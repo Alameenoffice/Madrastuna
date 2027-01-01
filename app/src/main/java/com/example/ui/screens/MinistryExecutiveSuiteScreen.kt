@@ -137,7 +137,9 @@ data class ExamQuestionItemDraft(
     val branchA: String = "",
     val branchB: String = "",
     val marks: Int = 20,
-    val branches: List<String> = emptyList()
+    val branches: List<String> = emptyList(),
+    val modelAnswer: String = "",
+    val branchAnswers: List<String> = emptyList()
 ) {
     fun effectiveBranches(): List<String> {
         if (branches.isNotEmpty()) return branches
@@ -1094,7 +1096,9 @@ object MinistryDataPersistenceManager {
                             branchA = branchList.getOrNull(0) ?: "",
                             branchB = branchList.getOrNull(1) ?: "",
                             marks = o.optInt("marks", 20).coerceIn(1, 100),
-                            branches = branchList
+                            branches = branchList,
+                            modelAnswer = o.optString("modelAnswer", ""),
+                            branchAnswers = o.optJSONArray("branchAnswers")?.let { a -> (0 until a.length()).map { a.optString(it, "") } } ?: emptyList()
                         )
                     )
                 }
@@ -1119,6 +1123,8 @@ object MinistryDataPersistenceManager {
                 JSONObject().apply {
                     put("questionNumber", idx + 1)
                     put("mainPrompt", q.mainPrompt)
+                    put("modelAnswer", q.modelAnswer)
+                    put("branchAnswers", JSONArray().apply { q.branchAnswers.forEach { put(it) } })
                     put("branchA", q.branches.getOrNull(0) ?: q.branchA)
                     put("branchB", q.branches.getOrNull(1) ?: q.branchB)
                     put("marks", q.marks)
@@ -1649,361 +1655,23 @@ private fun exportMinistryOfficialTablePdf(
  * تصدير ورقة الأسئلة الامتحانية العراقية الرسمية (تخطيط عمودي حر بدون جداول وبدون نص كتاب إداري)
  */
 internal fun exportOfficialExamQuestionsPaperPdf(
-    context: Context,
-    schoolId: String,
-    schoolName: String,
-    principalName: String,
-    subjectTeacherName: String,
-    academicYear: String,
-    examSubject: String,
-    examGradeClass: String,
-    examRound: String,
-    examDuration: String,
-    examDate: String,
-    examInstructionNote: String,
-    questions: List<ExamQuestionItemDraft>,
-    isPrimaryStage: Boolean = false,
+    context: Context, schoolId: String, schoolName: String,
+    principalName: String, subjectTeacherName: String, academicYear: String,
+    examSubject: String, examGradeClass: String, examRound: String,
+    examDuration: String, examDate: String, examInstructionNote: String,
+    questions: List<ExamQuestionItemDraft>, isPrimaryStage: Boolean = false,
     preRenderedMath: Map<String, android.graphics.Bitmap>? = null,
+    directorate: String = "", isAnswerKey: Boolean = false,
     onResult: (Boolean, String) -> Unit
 ) {
-    try {
-        val preBranchLetters = listOf("أ", "ب", "ج", "د", "هـ", "و")
-        val preQuestions = questions.filter {
-            it.mainPrompt.isNotBlank() || it.effectiveBranches().any { b -> b.isNotBlank() }
-        }.ifEmpty { questions }
-        if (preRenderedMath == null) {
-            val renderKeys = mutableListOf<String>()
-            val renderItems = mutableListOf<Pair<String, Boolean>>()
-            preQuestions.forEachIndexed { idx, q ->
-                val pTxt = q.mainPrompt.ifBlank { "أجب عما يأتي:" }
-                val qLine = "س${idx + 1} / $pTxt   (${q.marks} درجة)"
-                if (com.example.util.KaTeXRenderer.hasMath(qLine)) {
-                    renderKeys.add("q_$idx")
-                    renderItems.add(qLine to true)
-                }
-                q.effectiveBranches().filter { it.isNotBlank() }.forEachIndexed { bIdx, bText ->
-                    val bLtr = preBranchLetters.getOrElse(bIdx) { "${bIdx + 1}" }
-                    val bLine = if (bText.startsWith("فرع") || bText.startsWith("$bLtr)") || bText.startsWith("($bLtr)")) bText else "$bLtr) $bText"
-                    if (com.example.util.KaTeXRenderer.hasMath(bLine)) {
-                        renderKeys.add("b_${idx}_$bIdx")
-                        renderItems.add(bLine to false)
-                    }
-                }
-            }
-            if (renderItems.isNotEmpty()) {
-                com.example.util.KaTeXRenderer.renderBlocks(
-                    context = context,
-                    items = renderItems,
-                    widthCssPx = 520,
-                    fontSizePx = 12f
-                ) { bitmaps ->
-                    val map = HashMap<String, android.graphics.Bitmap>(bitmaps.size)
-                    renderKeys.forEachIndexed { i, k -> bitmaps.getOrNull(i)?.let { map[k] = it } }
-                    exportOfficialExamQuestionsPaperPdf(
-                        context = context,
-                        schoolId = schoolId,
-                        schoolName = schoolName,
-                        principalName = principalName,
-                        subjectTeacherName = subjectTeacherName,
-                        academicYear = academicYear,
-                        examSubject = examSubject,
-                        examGradeClass = examGradeClass,
-                        examRound = examRound,
-                        examDuration = examDuration,
-                        examDate = examDate,
-                        examInstructionNote = examInstructionNote,
-                        questions = questions,
-                        isPrimaryStage = isPrimaryStage,
-                        preRenderedMath = map,
-                        onResult = onResult
-                    )
-                }
-                return
-            }
-        }
-        val pdfDocument = PdfDocument()
-        val pageWidth = 595
-        val pageHeight = 842
-        val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, 1).create()
-        val page = pdfDocument.startPage(pageInfo)
-        val canvas = page.canvas
-
-        val whiteBgPaint = Paint().apply {
-            color = android.graphics.Color.WHITE
-            style = Paint.Style.FILL
-        }
-        val outerBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.parseColor("#0F172A")
-            style = Paint.Style.STROKE
-            strokeWidth = 2.2f
-        }
-        val innerBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.parseColor("#475569")
-            style = Paint.Style.STROKE
-            strokeWidth = 0.9f
-        }
-        val headerRightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.parseColor("#0F172A")
-            textSize = 10.5f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.RIGHT
-        }
-        val headerLeftPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.parseColor("#0F172A")
-            textSize = 10.5f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.LEFT
-        }
-        val headerCenterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.parseColor("#0F172A")
-            textSize = 12.5f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.CENTER
-        }
-        val questionTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.parseColor("#0F172A")
-            textSize = 11.5f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textAlign = Paint.Align.RIGHT
-        }
-        val branchPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.parseColor("#1E293B")
-            textSize = 10.5f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            textAlign = Paint.Align.RIGHT
-        }
-        val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.parseColor("#CBD5E1")
-            style = Paint.Style.STROKE
-            strokeWidth = 0.8f
-        }
-
-        // 1. White A4 Page & Double Frame
-        canvas.drawRect(0f, 0f, pageWidth.toFloat(), pageHeight.toFloat(), whiteBgPaint)
-        canvas.drawRect(18f, 18f, pageWidth - 18f, pageHeight - 18f, outerBorderPaint)
-        canvas.drawRect(22f, 22f, pageWidth - 22f, pageHeight - 22f, innerBorderPaint)
-
-        val rightMargin = pageWidth - 36f
-        val leftMargin = 36f
-        val centerX = pageWidth / 2f
-        val totalWidth = rightMargin - leftMargin
-        val totalMarks = questions.sumOf { it.marks }.let { if (it > 0) it else 100 }
-
-        val headerBoxRect = RectF(leftMargin, 30f, rightMargin, 122f)
-        canvas.drawRoundRect(headerBoxRect, 8f, 8f, outerBorderPaint)
-        val cleanSchoolHeader = if (schoolName.trim().startsWith("مدرسة") || schoolName.trim().startsWith("ثانوية") || schoolName.trim().startsWith("متوسطة") || schoolName.trim().startsWith("إعدادية") || schoolName.trim().startsWith("اعدادية")) "إدارة ${schoolName.trim()}" else "إدارة مدرسة ${schoolName.trim()}"
-        canvas.drawText(cleanSchoolHeader, rightMargin - 10f, 56f, headerRightPaint)
-        canvas.drawText("المادة: $examSubject", rightMargin - 10f, 80f, headerRightPaint)
-        canvas.drawText("الصف: $examGradeClass", rightMargin - 10f, 104f, headerRightPaint)
-        runCatching { android.graphics.BitmapFactory.decodeResource(context.resources, com.example.R.drawable.logo_iraq) }.getOrNull()?.let { bmp ->
-            val maxBox = 34f
-            val r = bmp.width.toFloat() / bmp.height.coerceAtLeast(1).toFloat()
-            val w = if (r >= 1f) maxBox else maxBox * r
-            val h = if (r >= 1f) maxBox / r else maxBox
-            canvas.drawBitmap(bmp, null, RectF(centerX - w / 2f, 34f + (maxBox - h) / 2f, centerX + w / 2f, 34f + (maxBox + h) / 2f), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-            bmp.recycle()
-        }
-        canvas.drawText("بسم الله الرحمن الرحيم", centerX, 82f, Paint(headerCenterPaint).apply { textSize = 11f })
-        canvas.drawText(examRound, centerX, 98f, Paint(headerCenterPaint).apply { textSize = 10.2f })
-        canvas.drawText("للعام الدراسي (${formatMinistryAcademicYearPlain(academicYear)})", centerX, 113f, Paint(headerCenterPaint).apply { textSize = 9.2f; color = android.graphics.Color.parseColor("#0F172A") })
-        canvas.drawText("التاريخ: ${formatCleanDate(examDate)}", leftMargin + 10f, 56f, headerLeftPaint)
-        canvas.drawText("الزمن: $examDuration", leftMargin + 10f, 80f, headerLeftPaint)
-        canvas.drawText("الدرجة الكلية: ($totalMarks) درجة", leftMargin + 10f, 104f, headerLeftPaint)
-        var currentY = 140f
-
-        // 3. Exam Note Line under Header
-        if (examInstructionNote.isNotBlank()) {
-            val noteRect = RectF(leftMargin, currentY - 14f, rightMargin, currentY + 10f)
-            canvas.drawRoundRect(noteRect, 6f, 6f, innerBorderPaint)
-            canvas.drawText(examInstructionNote, centerX, currentY + 2f, Paint(headerCenterPaint).apply {
-                textSize = 10.5f
-                color = android.graphics.Color.parseColor("#0F172A")
-            })
-            currentY += 32f
-        } else {
-            currentY += 10f
-        }
-
-        // 4. Vertical Questions Layout (Full Width, Right-to-Left, Zero Tables)
-        val arabicBranchLetters = listOf("أ", "ب", "ج", "د", "هـ", "و")
-        val nonBlankQuestions = questions.filter {
-            it.mainPrompt.isNotBlank() || it.effectiveBranches().any { b -> b.isNotBlank() }
-        }.ifEmpty { questions }
-
-        nonBlankQuestions.forEachIndexed { idx, q ->
-            if (currentY < pageHeight - 135f) {
-                val qNum = idx + 1
-                val promptText = q.mainPrompt.ifBlank { "أجب عما يأتي:" }
-                val fullQuestionLine = "س$qNum / $promptText   (${q.marks} درجة)"
-
-                val qBmp = preRenderedMath?.get("q_$idx")?.takeIf { !it.isRecycled }
-                if (qBmp != null) {
-                    val drawW = totalWidth
-                    val drawH = qBmp.height * (drawW / qBmp.width.toFloat().coerceAtLeast(1f))
-                    val topY = currentY - 11f
-                    if (topY + drawH < pageHeight - 108f) {
-                        val dst = RectF(leftMargin, topY, leftMargin + drawW, topY + drawH)
-                        canvas.drawBitmap(qBmp, null, dst, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
-                        currentY = topY + drawH + 14f
-                    }
-                } else {
-                    val words = fullQuestionLine.split(" ")
-                    var lineBuf = StringBuilder()
-                    for (w in words) {
-                        val candidate = if (lineBuf.isEmpty()) w else "$lineBuf $w"
-                        if (questionTitlePaint.measureText(candidate) > totalWidth - 16f) {
-                            canvas.drawText(lineBuf.toString(), rightMargin, currentY, questionTitlePaint)
-                            currentY += 18f
-                            lineBuf = StringBuilder(w)
-                        } else {
-                            lineBuf = StringBuilder(candidate)
-                        }
-                    }
-                    if (lineBuf.isNotEmpty()) {
-                        canvas.drawText(lineBuf.toString(), rightMargin, currentY, questionTitlePaint)
-                        currentY += 19f
-                    }
-                }
-
-                // Branches indented underneath
-                val branches = q.effectiveBranches().filter { it.isNotBlank() }
-                branches.forEachIndexed { bIdx, bText ->
-                    if (currentY < pageHeight - 130f) {
-                        val bLetter = arabicBranchLetters.getOrElse(bIdx) { "${bIdx + 1}" }
-                        val branchLine = if (bText.startsWith("فرع") || bText.startsWith("$bLetter)") || bText.startsWith("($bLetter)")) {
-                            bText
-                        } else {
-                            "$bLetter) $bText"
-                        }
-                        val bBmp = preRenderedMath?.get("b_${idx}_$bIdx")?.takeIf { !it.isRecycled }
-                        if (bBmp != null) {
-                            val drawW = (totalWidth - 16f).coerceAtLeast(100f)
-                            val drawH = bBmp.height * (drawW / bBmp.width.toFloat().coerceAtLeast(1f))
-                            val topY = currentY - 10f
-                            if (topY + drawH < pageHeight - 108f) {
-                                val dst = RectF(leftMargin, topY, leftMargin + drawW, topY + drawH)
-                                canvas.drawBitmap(bBmp, null, dst, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
-                                currentY = topY + drawH + 11f
-                            }
-                        } else {
-                            val bWords = branchLine.split(" ")
-                            var bBuf = StringBuilder()
-                            for (bw in bWords) {
-                                val cand = if (bBuf.isEmpty()) bw else "$bBuf $bw"
-                                if (branchPaint.measureText(cand) > totalWidth - 36f) {
-                                    canvas.drawText(bBuf.toString(), rightMargin - 16f, currentY, branchPaint)
-                                    currentY += 16f
-                                    bBuf = StringBuilder(bw)
-                                } else {
-                                    bBuf = StringBuilder(cand)
-                                }
-                            }
-                            if (bBuf.isNotEmpty()) {
-                                canvas.drawText(bBuf.toString(), rightMargin - 16f, currentY, branchPaint)
-                                currentY += 17f
-                            }
-                        }
-                    }
-                }
-
-                currentY += 6f
-                if (idx < nonBlankQuestions.lastIndex && currentY < pageHeight - 140f) {
-                    canvas.drawLine(leftMargin + 14f, currentY, rightMargin - 14f, currentY, dividerPaint)
-                    currentY += 18f
-                }
-            }
-        }
-
-        // 5. Bottom Exam Paper Footer: Best Wishes + Subject Teacher & Principal
-        val footerTopY = pageHeight - 102f
-        canvas.drawLine(leftMargin, footerTopY, rightMargin, footerTopY, outerBorderPaint)
-        canvas.drawText(
-            "مع تمنياتنا لجميع طلبتنا الأعزاء بالنجاح والتوفيق",
-            centerX,
-            footerTopY + 24f,
-            Paint(headerCenterPaint).apply { textSize = 11.5f }
-        )
-        val roleLbl = if (isPrimaryStage) "معلم المادة" else "مدرس المادة"
-        val tName = subjectTeacherName.trim().takeIf { it.isNotBlank() && it != "معلم المادة" && it != "مدرس المادة" && it != "مدرّس المادة" } ?: "........................"
-        val pName = principalName.trim().takeIf { it.isNotBlank() && it != "مدير المدرسة" && it != "إدارة المدرسة" } ?: "........................"
-        canvas.drawText("$roleLbl: $tName", rightMargin - 10f, footerTopY + 52f, headerRightPaint)
-        canvas.drawText("مدير المدرسة: $pName", leftMargin + 10f, footerTopY + 52f, headerLeftPaint)
-
-        pdfDocument.finishPage(page)
-
-        val safeName = "Exam_Questions_${System.currentTimeMillis()}.pdf"
-        val cacheFile = File(context.cacheDir, safeName)
-        FileOutputStream(cacheFile).use { out -> pdfDocument.writeTo(out) }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            runCatching {
-                val values = ContentValues().apply {
-                    put(MediaStore.Downloads.DISPLAY_NAME, safeName)
-                    put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
-                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                }
-                val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                if (uri != null) {
-                    context.contentResolver.openOutputStream(uri)?.use { outStream ->
-                        FileInputStream(cacheFile).use { inStream -> inStream.copyTo(outStream) }
-                    }
-                }
-            }
-        }
-        pdfDocument.close()
-        preRenderedMath?.values?.forEach { if (!it.isRecycled) it.recycle() }
-
-        runCatching {
-            val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
-            printManager?.print(
-                "أسئلة امتحان $examSubject - $examGradeClass",
-                object : PrintDocumentAdapter() {
-                    override fun onLayout(
-                        oldAttributes: PrintAttributes?,
-                        newAttributes: PrintAttributes?,
-                        cancellationSignal: CancellationSignal?,
-                        callback: LayoutResultCallback?,
-                        extras: Bundle?
-                    ) {
-                        if (cancellationSignal?.isCanceled == true) {
-                            callback?.onLayoutCancelled()
-                            return
-                        }
-                        val info = PrintDocumentInfo.Builder(safeName)
-                            .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
-                            .setPageCount(1)
-                            .build()
-                        callback?.onLayoutFinished(info, true)
-                    }
-
-                    override fun onWrite(
-                        pages: Array<out PageRange>?,
-                        destination: ParcelFileDescriptor?,
-                        cancellationSignal: CancellationSignal?,
-                        callback: WriteResultCallback?
-                    ) {
-                        try {
-                            if (destination != null) {
-                                FileInputStream(cacheFile).use { input ->
-                                    FileOutputStream(destination.fileDescriptor).use { output ->
-                                        input.copyTo(output)
-                                    }
-                                }
-                            }
-                            callback?.onWriteFinished(arrayOf(PageRange.ALL_PAGES))
-                        } catch (e: Exception) {
-                            callback?.onWriteFailed(e.message)
-                        }
-                    }
-                },
-                null
-            )
-        }
-
-        onResult(true, "تم تصدير ورقة الأسئلة الامتحانية الرسمية لمادة ($examSubject) بالتنسيق العمودي المعتمد بنجاح")
-    } catch (e: Exception) {
-        onResult(false, "تعذر تصدير ورقة الأسئلة: ${e.localizedMessage ?: "خطأ غير متوقع"}")
-    }
+    executeMinisterialExamPdf(context, MinisterialExamDocSpec(
+        schoolName = schoolName, directorate = directorate,
+        teacherName = subjectTeacherName, principalName = principalName,
+        academicYear = academicYear, subject = examSubject,
+        gradeClass = examGradeClass, round = examRound,
+        duration = examDuration, date = examDate, note = examInstructionNote,
+        questions = questions, isPrimaryStage = isPrimaryStage, isAnswerKey = isAnswerKey
+    ), MinisterialPdfAction.PRINT, preRenderedMath, onResult)
 }
 
 private fun exportMinistryOfficialCsv(
