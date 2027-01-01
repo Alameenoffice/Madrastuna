@@ -242,6 +242,7 @@ enum class AttendanceStatus(private val rawArabicLabel: String) {
     ABSENT("غائب"),
     LATE("متأخر"),
     EXCUSED("مجاز"),
+    ESCAPED("هروب"),
     HOLIDAY("عطلة رسمية"),
     UNRECORDED("بانتظار الرصد");
 
@@ -253,7 +254,8 @@ enum class AttendanceStatus(private val rawArabicLabel: String) {
             PRESENT,
             ABSENT,
             LATE,
-            EXCUSED
+            EXCUSED,
+            ESCAPED
         )
     }
 }

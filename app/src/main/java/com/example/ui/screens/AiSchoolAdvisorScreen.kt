@@ -389,7 +389,7 @@ fun buildRealSchoolContextSnapshot(viewModel: SchoolViewModel): RealSchoolAnalyt
         val status = viewModel.getStudentStatusForDate(stu, todayIso)
         when (status) {
             AttendanceStatus.PRESENT -> presentCount++
-            AttendanceStatus.ABSENT -> absentToday.add(stu)
+            AttendanceStatus.ABSENT, AttendanceStatus.ESCAPED -> absentToday.add(stu)
             AttendanceStatus.LATE -> {
                 lateToday.add(stu)
                 presentCount++
@@ -431,7 +431,7 @@ fun buildRealSchoolContextSnapshot(viewModel: SchoolViewModel): RealSchoolAnalyt
         clsStudents.forEach { s ->
             when (viewModel.getStudentStatusForDate(s, todayIso)) {
                 AttendanceStatus.PRESENT -> cPres++
-                AttendanceStatus.ABSENT -> cAbs++
+                AttendanceStatus.ABSENT, AttendanceStatus.ESCAPED -> cAbs++
                 AttendanceStatus.LATE -> {
                     cLate++
                     cPres++

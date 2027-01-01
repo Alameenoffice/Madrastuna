@@ -349,6 +349,13 @@ fun resolveDailyStatusBadgeSpec(
             dotColor = Color(0xFF38BDF8),
             pulseDot = false
         )
+        AttendanceStatus.ESCAPED -> DailyStatusBadgeSpec(
+            label = "هروب",
+            subtitle = "مغادرة دون إذن رسمي",
+            bgColor = androidx.compose.ui.graphics.Color(0xFFFEF2F2),
+            borderColor = androidx.compose.ui.graphics.Color(0xFF991B1B),
+            textColor = androidx.compose.ui.graphics.Color(0xFF7F1D1D)
+        )
         AttendanceStatus.UNRECORDED -> DailyStatusBadgeSpec(
             label = "بانتظار الرصد",
             ringColors = listOf(Color.White.copy(alpha = 0.78f), Color(0xFFA7F3D0).copy(alpha = 0.65f), Color.White.copy(alpha = 0.78f)),

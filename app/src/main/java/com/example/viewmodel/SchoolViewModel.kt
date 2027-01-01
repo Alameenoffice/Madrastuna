@@ -5896,10 +5896,17 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         if (!feat.autoAbsenceEnabled && !forceNow) return 0
 
         val firstTs = repo.getFirstAttendanceTimestampForDate(cleanDate, sid)
-        if (firstTs <= 0L && !forceNow) return 0
         val delayMs = feat.autoAbsenceDelayMinutes.coerceIn(15, 720) * 60_000L
         val now = System.currentTimeMillis()
-        if (!forceNow && (now - firstTs) < delayMs) return 0
+        val todayCanonical = normalizeCanonicalDateKey(
+            java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(now))
+        )
+        val calNow = java.util.Calendar.getInstance().apply { timeInMillis = now }
+        val minsOfDay = calNow.get(java.util.Calendar.HOUR_OF_DAY) * 60 + calNow.get(java.util.Calendar.MINUTE)
+        val isPastDate = todayCanonical.isNotBlank() && cleanDate < todayCanonical
+        val isAfterMorningCutoff = (cleanDate == todayCanonical) && minsOfDay >= (10 * 60 + 30)
+        val isDelayElapsed = firstTs > 0L && (now - firstTs) >= delayMs
+        if (!forceNow && !isPastDate && !isAfterMorningCutoff && !isDelayElapsed) return 0
 
         val activeStudents = _students.value.filter {
             (it.schoolId.isEmpty() || it.schoolId == sid) &&
