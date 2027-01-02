@@ -236,7 +236,6 @@ object SystemNotificationHelper {
         hostName: String = "",
         schoolId: String = "",
         schoolName: String = "",
-        schoolId: String = "",
         logoBase64: String = ""
     ): Boolean {
         if (dedupKey.isNotBlank() && isKeyAlreadyNotified(context, dedupKey)) {
