@@ -1,4 +1,18 @@
 package com.example.ui.components
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import com.example.util.NotificationVisualRenderer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.foundation.Image
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.compose.rememberLauncherForActivityResult
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -537,12 +551,25 @@ fun ModernCalendarDatePickerDialog(
 fun UrgentSchoolAlertModalDialog(
     currentAlert: UrgentSchoolAlert,
     onDismiss: () -> Unit,
-    onPublishOrUpdate: (String) -> Unit,
+    onPublishOrUpdate: (String, String) -> Unit,
     onStopOrDelete: () -> Unit
 ) {
-    var draftMessage by remember(currentAlert.message, currentAlert.isActive) {
-        mutableStateOf(currentAlert.message)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var draftMessage by remember(currentAlert.message, currentAlert.isActive) { mutableStateOf(currentAlert.message) }
+    var draftImageBase64 by remember(currentAlert.imageBase64, currentAlert.isActive) { mutableStateOf(currentAlert.imageBase64) }
+    var isProcessingImage by remember { mutableStateOf(false) }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            isProcessingImage = true
+            scope.launch {
+                val enc = withContext(Dispatchers.IO) { NotificationVisualRenderer.compressUriToNotificationBase64(context, uri) }
+                if (!enc.isNullOrBlank()) draftImageBase64 = enc
+                isProcessingImage = false
+            }
+        }
     }
+    val previewBmp = remember(draftImageBase64) { if (draftImageBase64.isNotBlank()) NotificationVisualRenderer.decodeImageBitmapSafe(draftImageBase64, 600) else null }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -581,7 +608,7 @@ fun UrgentSchoolAlertModalDialog(
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
@@ -602,6 +629,25 @@ fun UrgentSchoolAlertModalDialog(
                     shape = RoundedCornerShape(14.dp)
                 )
 
+                Surface(shape = RoundedCornerShape(14.dp), color = DeepEmerald.copy(alpha = 0.05f), border = BorderStroke(1.dp, DeepEmerald.copy(alpha = 0.22f)), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            enabled = !isProcessingImage, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (isProcessingImage) { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("جارٍ تجهيز الصورة...") }
+                            else { Icon(Icons.Filled.AddPhotoAlternate, null, tint = DeepEmerald, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(if (previewBmp != null) "تغيير الصورة المرفقة" else "إرفاق صورة مع الإشعار (اختياري)", color = DeepEmerald, fontWeight = FontWeight.Bold) }
+                        }
+                        if (previewBmp != null) {
+                            Box(Modifier.fillMaxWidth()) {
+                                Image(previewBmp.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(130.dp))
+                                IconButton(onClick = { draftImageBase64 = "" }, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(30.dp).background(DangerRed, CircleShape)) {
+                                    Icon(Icons.Filled.Close, null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+                }
                 if (currentAlert.isActive && currentAlert.message.isNotBlank()) {
                     HorizontalDivider()
                     OutlinedButton(
@@ -636,8 +682,8 @@ fun UrgentSchoolAlertModalDialog(
                 text = if (currentAlert.isActive && currentAlert.message.isNotBlank()) "حفظ وتحديث التنبيه" else "نشر التنبيه العاجل الآن",
                 icon = Icons.Filled.NotificationsActive,
                 onClick = {
-                    if (draftMessage.isNotBlank()) {
-                        onPublishOrUpdate(draftMessage.trim())
+                    if (draftMessage.isNotBlank() || draftImageBase64.isNotBlank()) {
+                        onPublishOrUpdate(draftMessage.trim(), draftImageBase64)
                         onDismiss()
                     }
                 },

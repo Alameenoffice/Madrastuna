@@ -331,7 +331,8 @@ class SchoolRepository(context: Context) {
             updatedAt = obj.optString("updatedAt", ""),
             authorName = obj.optString("authorName", "إدارة المدرسة"),
             isActive = active,
-            signatureKey = obj.optString("signatureKey", "${obj.optString("updatedAt", "")}_${msg.hashCode()}")
+            signatureKey = obj.optString("signatureKey", "${obj.optString("updatedAt", "")}_${msg.hashCode()}"),
+            imageBase64 = obj.optString("imageBase64", "")
         )
     }
 
@@ -347,6 +348,7 @@ class SchoolRepository(context: Context) {
             put("authorName", InputSanitizer.sanitize(alert.authorName.ifBlank { "إدارة المدرسة" }))
             put("isActive", active)
             put("signatureKey", sig)
+            if (alert.imageBase64.isNotBlank()) put("imageBase64", alert.imageBase64)
         }
     }
 
@@ -2177,7 +2179,8 @@ class SchoolRepository(context: Context) {
                         schoolId = itemSid,
                         isUrgent = o.optBoolean("isUrgent", false),
                         priority = o.optString("priority", "normal"),
-                        timestampMs = o.optLong("timestampMs", 0L)
+                        timestampMs = o.optLong("timestampMs", 0L),
+                        imageBase64 = o.optString("imageBase64", "")
                     )
                 )
             }
@@ -2211,6 +2214,7 @@ class SchoolRepository(context: Context) {
                 put("isUrgent", n.isUrgent)
                 put("priority", n.priority)
                 put("timestampMs", n.timestampMs)
+                if (n.imageBase64.isNotBlank()) put("imageBase64", n.imageBase64)
             })
         }
         val jsonStr = arr.toString()

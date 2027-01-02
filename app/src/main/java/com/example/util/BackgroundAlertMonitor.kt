@@ -232,13 +232,12 @@ object BackgroundAlertPollEngine {
             if (!isActive || message.isBlank()) return
 
             val cleanSchool = session.schoolName.ifBlank { "المدرسة" }
-            val dedupKey = "bg_urgent_school_alert_${session.schoolId}_${updatedAt}_${message.hashCode()}"
+            val img = obj.optString("imageBase64", "").trim()
+            val sig = obj.optString("signatureKey", "").ifBlank { "${updatedAt}_${message.hashCode()}" }
             SystemNotificationHelper.showAnnouncementNotificationOnce(
-                context = context,
-                dedupKey = dedupKey,
-                title = "تبليغ عاجل من إدارة $cleanSchool",
-                body = message,
-                isUrgentAdmin = true
+                context = context, dedupKey = "urgent_${sig}",
+                title = "تنبيه عاجل من إدارة $cleanSchool", body = message,
+                isUrgentAdmin = true, imageBase64 = img, schoolId = session.schoolId
             )
         } catch (_: Exception) {
         }
@@ -269,7 +268,8 @@ object BackgroundAlertPollEngine {
                     dedupKey = dedupKey,
                     title = title.ifBlank { "تعميم إدارة المنصة" },
                     body = message.ifBlank { title },
-                    isUrgentAdmin = false
+                    isUrgentAdmin = false,
+                    schoolId = session.schoolId
                 )
             }
         } catch (_: Exception) {

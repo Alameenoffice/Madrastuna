@@ -235,7 +235,9 @@ object SystemNotificationHelper {
         roomTitle: String = "",
         hostName: String = "",
         schoolId: String = "",
-        schoolName: String = ""
+        schoolName: String = "",
+        schoolId: String = "",
+        logoBase64: String = ""
     ): Boolean {
         if (dedupKey.isNotBlank() && isKeyAlreadyNotified(context, dedupKey)) {
             return false
@@ -328,9 +330,9 @@ object SystemNotificationHelper {
             }.getOrNull()
 
             val largeIconBitmap: Bitmap? = runCatching {
-                LiveBroadcastBannerBitmapRenderer.renderLiveBroadcastLargeIcon(
-                    isUrgentInvite = isUrgentInvite
-                )
+                if (NotificationVisualRenderer.loadSchoolLogoBitmap(context, schoolId, logoBase64) != null)
+                    NotificationVisualRenderer.renderLargeIcon(context, NotificationVisualCategory.LIVE_BROADCAST, schoolId, logoBase64)
+                else LiveBroadcastBannerBitmapRenderer.renderLiveBroadcastLargeIcon(isUrgentInvite = isUrgentInvite)
             }.getOrNull()
 
             val builder = NotificationCompat.Builder(context, LIVE_BROADCAST_CHANNEL_ID)
@@ -364,7 +366,7 @@ object SystemNotificationHelper {
                 builder.setStyle(
                     NotificationCompat.BigPictureStyle()
                         .bigPicture(bannerBitmap)
-                        .bigLargeIcon(null as Bitmap?)
+                        .bigLargeIcon(largeIconBitmap)
                         .setBigContentTitle(cleanTitle)
                         .setSummaryText(cleanBody)
                 )
@@ -392,7 +394,10 @@ object SystemNotificationHelper {
         dedupKey: String,
         title: String,
         body: String,
-        isUrgentAdmin: Boolean = false
+        isUrgentAdmin: Boolean = false,
+        imageBase64: String = "",
+        schoolId: String = "",
+        logoBase64: String = ""
     ): Boolean {
         if (dedupKey.isNotBlank() && isKeyAlreadyNotified(context, dedupKey)) {
             return false
@@ -434,6 +439,7 @@ object SystemNotificationHelper {
                 .setContentIntent(pendingIntent)
 
             val notifId = if (dedupKey.isNotBlank()) dedupKey.hashCode() else Random.nextInt(10000, 99999)
+            applyVisuals(context, builder, cleanTitle, cleanBody, "REPORT", isUrgentAdmin, imageBase64, schoolId, logoBase64)
             NotificationManagerCompat.from(context).notify(notifId, builder.build())
             if (dedupKey.isNotBlank()) {
                 markKeyNotified(context, dedupKey)
@@ -468,7 +474,12 @@ object SystemNotificationHelper {
         title: String,
         body: String,
         tagId: String = "",
-        notificationId: String = ""
+        notificationId: String = "",
+        typeName: String = "",
+        isUrgent: Boolean = false,
+        imageBase64: String = "",
+        schoolId: String = "",
+        logoBase64: String = ""
     ) {
         try {
             ensureChannelCreated(context)
@@ -503,17 +514,31 @@ object SystemNotificationHelper {
 
             val effectiveKey = notificationId.ifBlank { tagId }
             val notifId = if (effectiveKey.isNotEmpty()) effectiveKey.hashCode() else Random.nextInt(10000, 99999)
+            applyVisuals(context, builder, InputSanitizer.stripEmojis(title), InputSanitizer.stripEmojis(body), typeName, isUrgent, imageBase64, schoolId, logoBase64)
             NotificationManagerCompat.from(context).notify(notifId, builder.build())
         } catch (_: Exception) {
             // Ignore security or runtime exceptions in restricted test environments
         }
     }
 
+    private fun applyVisuals(ctx: Context, b: NotificationCompat.Builder, t: String, m: String, ty: String, u: Boolean, img: String, sid: String, lgB: String) {
+        val cat = NotificationVisualRenderer.resolveCategory(t, m, ty, u)
+        val lg = runCatching { NotificationVisualRenderer.renderLargeIcon(ctx, cat, sid, lgB) }.getOrNull()
+        val bn = (if (img.isNotBlank()) NotificationVisualRenderer.decodeImageBitmapSafe(img, 960) else null)
+            ?: runCatching { NotificationVisualRenderer.renderCategoryBanner(cat) }.getOrNull()
+        if (lg != null) b.setLargeIcon(lg)
+        if (bn != null) b.setStyle(NotificationCompat.BigPictureStyle().bigPicture(bn).bigLargeIcon(lg).setBigContentTitle(t).setSummaryText(m))
+        else b.setStyle(NotificationCompat.BigTextStyle().bigText(m))
+    }
+
     fun showUrgentExternalNotification(
         context: Context,
         schoolName: String,
         urgentMessage: String,
-        signatureKey: String
+        signatureKey: String,
+        imageBase64: String = "",
+        schoolId: String = "",
+        logoBase64: String = ""
     ) {
         val cleanSchool = schoolName.trim().ifBlank { "المدرسة" }
         val title = "تنبيه عاجل من إدارة $cleanSchool"
@@ -522,7 +547,10 @@ object SystemNotificationHelper {
             dedupKey = "urgent_${signatureKey.ifBlank { urgentMessage.hashCode().toString() }}",
             title = title,
             body = urgentMessage.trim(),
-            isUrgentAdmin = true
+            isUrgentAdmin = true,
+            imageBase64 = imageBase64,
+            schoolId = schoolId,
+            logoBase64 = logoBase64
         )
         try {
             val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator

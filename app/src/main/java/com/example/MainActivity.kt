@@ -1018,6 +1018,7 @@ fun AuthenticatedMainPlatform(
         currentUser?.role,
         schoolConfig.schoolId,
         schoolConfig.schoolName,
+        schoolConfig.logoBase64,
         loggedInStudentRecord?.gradeClass,
         parentChildren
     ) {
@@ -1030,6 +1031,7 @@ fun AuthenticatedMainPlatform(
                     if (child.gradeClass.isNotBlank()) add(child.gradeClass)
                 }
             }
+            com.example.util.NotificationVisualRenderer.cacheSchoolLogoBase64(context, sid, schoolConfig.logoBase64)
             com.example.util.BackgroundSessionStore.saveActiveSession(
                 context = context,
                 schoolId = sid,
@@ -1064,7 +1066,9 @@ fun AuthenticatedMainPlatform(
             dedupKey = "bg_dev_broadcast_${latest.dismissalFingerprint}",
             title = latest.title.ifBlank { "تعميم إدارة المنصة" },
             body = latest.message.ifBlank { latest.title },
-            isUrgentAdmin = false
+            isUrgentAdmin = false,
+            schoolId = schoolConfig.schoolId,
+            logoBase64 = schoolConfig.logoBase64
         )
     }
 
@@ -3096,7 +3100,7 @@ fun AuthenticatedMainPlatform(
         UrgentSchoolAlertModalDialog(
             currentAlert = schoolConfig.urgentAlert,
             onDismiss = { viewModel.closeUrgentSchoolAlertModal() },
-            onPublishOrUpdate = { msg -> viewModel.publishOrUpdateUrgentSchoolAlert(msg) },
+            onPublishOrUpdate = { msg, img -> viewModel.publishOrUpdateUrgentSchoolAlert(msg, img) },
             onStopOrDelete = { viewModel.deleteOrStopUrgentSchoolAlert() }
         )
     }

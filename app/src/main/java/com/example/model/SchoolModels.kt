@@ -529,7 +529,8 @@ data class UrgentSchoolAlert(
     val updatedAt: String = "",
     val authorName: String = "إدارة المدرسة",
     val isActive: Boolean = false,
-    val signatureKey: String = ""
+    val signatureKey: String = "",
+    val imageBase64: String = ""
 )
 
 data class OfficialHolidayItem(
@@ -2195,7 +2196,8 @@ data class AppNotification(
     val schoolId: String = "",
     val isUrgent: Boolean = false,
     val priority: String = "normal",
-    val timestampMs: Long = 0L
+    val timestampMs: Long = 0L,
+    val imageBase64: String = ""
 ) {
     /**
      * Detects whether this notification relates to school transport / bus / vehicle movement

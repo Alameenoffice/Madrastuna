@@ -1157,12 +1157,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
             val sig = loadedUrg.signatureKey.ifBlank { "${loadedUrg.updatedAt}_${loadedUrg.message.hashCode()}" }
             if (sig.isNotBlank() && repo.getLastShownUrgentAlertId(schoolId) != sig) {
                 repo.setLastShownUrgentAlertId(sig, schoolId)
-                SystemNotificationHelper.showUrgentExternalNotification(
-                    context = appContext,
-                    schoolName = _schoolConfig.value.schoolName,
-                    urgentMessage = loadedUrg.message,
-                    signatureKey = sig
-                )
+                SystemNotificationHelper.showUrgentExternalNotification(appContext, _schoolConfig.value.schoolName, loadedUrg.message, sig, loadedUrg.imageBase64, schoolId, _schoolConfig.value.logoBase64)
             }
         }
     }
@@ -2318,12 +2313,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
                             newest.id !in activeReadState.readNotificationIds
                         ) {
                             firedSystemNotificationIds.add(msgAlertKey)
-                            SystemNotificationHelper.showSystemPushNotification(
-                                appContext,
-                                "رسالة جديدة من ${newest.senderName}",
-                                newest.messageText.ifBlank { "صورة مرفقة في المحادثة" },
-                                newest.id
-                            )
+                            SystemNotificationHelper.showSystemPushNotification(appContext, "رسالة جديدة من ${newest.senderName}", newest.messageText.ifBlank { "صورة مرفقة في المحادثة" }, newest.id, "", "MESSAGE", false, "", sid, _schoolConfig.value.logoBase64)
                         }
                     }
                 }
@@ -2405,12 +2395,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
                         targetedNew.firstOrNull()?.let { latest ->
                             firedSystemNotificationIds.add(latest.id)
                             _latestBannerAlert.value = latest
-                            SystemNotificationHelper.showSystemPushNotification(
-                                appContext,
-                                latest.title,
-                                latest.body,
-                                latest.id
-                            )
+                            if (latest.targetItemId != "urgent_alert_mirror") SystemNotificationHelper.showSystemPushNotification(appContext, latest.title, latest.body, latest.id, "", latest.type.name, latest.isUrgent, latest.imageBase64, sid, _schoolConfig.value.logoBase64)
                         }
                     }
                 }
@@ -2460,12 +2445,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
                         val sig = parsedUrg.signatureKey.ifBlank { "${parsedUrg.updatedAt}_${parsedUrg.message.hashCode()}" }
                         if (sig.isNotBlank() && repo.getLastShownUrgentAlertId(sid) != sig) {
                             repo.setLastShownUrgentAlertId(sig, sid)
-                            SystemNotificationHelper.showUrgentExternalNotification(
-                                context = appContext,
-                                schoolName = _schoolConfig.value.schoolName,
-                                urgentMessage = parsedUrg.message,
-                                signatureKey = sig
-                            )
+                            SystemNotificationHelper.showUrgentExternalNotification(appContext, _schoolConfig.value.schoolName, parsedUrg.message, sig, parsedUrg.imageBase64, sid, _schoolConfig.value.logoBase64)
                         }
                     }
                 }
@@ -5624,7 +5604,9 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         targetTab: Int = 0,
         targetItemId: String = "",
         isUrgent: Boolean = false,
-        priority: String = "normal"
+        priority: String = "normal",
+        imageBase64: String = "",
+        suppressExternalPush: Boolean = false
     ) {
         val sid = _schoolConfig.value.schoolId
         val senderId = _currentUser.value?.id.orEmpty()
@@ -5664,7 +5646,8 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
             schoolId = sid,
             isUrgent = isUrgent,
             priority = priority,
-            timestampMs = System.currentTimeMillis()
+            timestampMs = System.currentTimeMillis(),
+            imageBase64 = imageBase64.trim()
         )
         val updated = listOf(notif) + _notifications.value
         _notifications.value = updated
@@ -5683,12 +5666,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
             ) {
                 firedSystemNotificationIds.add(notif.id)
                 _latestBannerAlert.value = notif
-                SystemNotificationHelper.showSystemPushNotification(
-                    context = appContext,
-                    title = notif.title,
-                    body = notif.body,
-                    tagId = notif.id
-                )
+                if (!suppressExternalPush) SystemNotificationHelper.showSystemPushNotification(appContext, notif.title, notif.body, notif.id, "", notif.type.name, notif.isUrgent, notif.imageBase64, sid, _schoolConfig.value.logoBase64)
             }
         }
     }
@@ -10075,7 +10053,7 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
         _dismissedUrgentAlertSignature.value = sig
     }
 
-    fun publishOrUpdateUrgentSchoolAlert(message: String) {
+    fun publishOrUpdateUrgentSchoolAlert(message: String, imageBase64: String = "") {
         val cleanMsg = InputSanitizer.sanitize(message).trim()
         if (cleanMsg.isBlank()) {
             showToastAlert("يرجى كتابة نص التنبيه العاجل أولاً", isSuccess = false)
@@ -10093,7 +10071,8 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
             updatedAt = nowStamp,
             authorName = author,
             isActive = true,
-            signatureKey = sig
+            signatureKey = sig,
+            imageBase64 = imageBase64.trim()
         )
         _dismissedUrgentAlertSignature.value = ""
         _schoolConfig.value = _schoolConfig.value.copy(urgentAlert = newAlert)
@@ -10104,14 +10083,20 @@ class SchoolViewModel(application: Application) : AndroidViewModel(application) 
             title = "تنبيه عاجل من إدارة $schoolTitle",
             body = cleanMsg,
             type = NotificationType.GENERAL,
+            targetItemId = "urgent_alert_mirror",
             isUrgent = true,
-            priority = "high"
+            priority = "high",
+            imageBase64 = imageBase64.trim(),
+            suppressExternalPush = true
         )
         SystemNotificationHelper.showUrgentExternalNotification(
             context = appContext,
             schoolName = schoolTitle,
             urgentMessage = cleanMsg,
-            signatureKey = sig
+            signatureKey = sig,
+            imageBase64 = imageBase64.trim(),
+            schoolId = sid,
+            logoBase64 = _schoolConfig.value.logoBase64
         )
         showToastAlert("تم نشر التنبيه العاجل وإطلاقه في الإشعارات الخارجية لهواتف جميع منتسبي المدرسة فوراً", isSuccess = true)
     }
