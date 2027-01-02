@@ -13401,16 +13401,16 @@ val cleanDriverPass = driverPassField.trim()
 val driverCopyCtx = LocalContext.current
 val copyDriverVal: (String, String) -> Unit = { lbl, value ->
     if (value.isBlank()) {
-        Toast.makeText(
-            driverCopyCtx, "لا يوجد $lbl للنسخ بعد", Toast.LENGTH_SHORT
+        android.widget.Toast.makeText(
+            driverCopyCtx, "لا يوجد $lbl للنسخ بعد", android.widget.Toast.LENGTH_SHORT
         ).show()
     } else {
         val cm = driverCopyCtx.getSystemService(
             android.content.Context.CLIPBOARD_SERVICE
         ) as android.content.ClipboardManager
         cm.setPrimaryClip(android.content.ClipData.newPlainText(lbl, value))
-        Toast.makeText(
-            driverCopyCtx, "تم نسخ $lbl", Toast.LENGTH_SHORT
+        android.widget.Toast.makeText(
+            driverCopyCtx, "تم نسخ $lbl", android.widget.Toast.LENGTH_SHORT
         ).show()
     }
 }
@@ -13478,11 +13478,15 @@ Surface(
         }
         OutlinedButton(
             onClick = {
-                val all = "بيانات دخول السائق (${inlineDriverName.ifBlank { "السائق" }})
-" +
-                    "اسم المستخدم: $prefixedDriverUser
-" +
-                    "كلمة المرور: $cleanDriverPass"
+                val all = buildString {
+                    append("بيانات دخول السائق (")
+                    append(inlineDriverName.ifBlank { "السائق" })
+                    appendLine(")")
+                    append("اسم المستخدم: ")
+                    appendLine(prefixedDriverUser)
+                    append("كلمة المرور: ")
+                    append(cleanDriverPass)
+                }
                 copyDriverVal("بيانات السائق كاملة", if (prefixedDriverUser.isBlank() && cleanDriverPass.isBlank()) "" else all)
             },
             modifier = Modifier.fillMaxWidth().heightIn(min = 38.dp),

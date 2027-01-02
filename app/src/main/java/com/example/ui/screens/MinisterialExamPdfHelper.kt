@@ -101,7 +101,8 @@ private fun drawMinisterialHeader(
     }.joinToString("\n")
     val leftLay = buildRtlLayout(leftLines, pMeta, leftW, Layout.Alignment.ALIGN_CENTER, 0f, lMult)
     DrawCanvasLayout(canvas, leftLay, marginX, 34f)
-    val midX = marginX + (contentW - midW) / 2f; val centerX = pageW / 2f; var cy = 28f    if (logoBmp != null && !logoBmp.isRecycled) {
+    val midX = marginX + (contentW - midW) / 2f; val centerX = pageW / 2f; var cy = 28f
+    if (logoBmp != null && !logoBmp.isRecycled) {
         val box = 42f; val r = logoBmp.width.toFloat() / logoBmp.height.coerceAtLeast(1).toFloat()
         val lw = if (r >= 1f) box else box * r; val lh = if (r >= 1f) box / r else box
         canvas.drawBitmap(logoBmp, null, RectF(centerX - lw / 2f, cy, centerX + lw / 2f, cy + lh),

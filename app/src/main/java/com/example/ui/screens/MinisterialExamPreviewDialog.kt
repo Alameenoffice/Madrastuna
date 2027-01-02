@@ -180,7 +180,8 @@ private fun MinisterialPaperA4Sheet(spec: MinisterialExamDocSpec, widthDp: Dp, m
                 if (spec.directorate.isNotBlank()) Text(spec.directorate, fontFamily = sheetFont, fontWeight = FontWeight.Bold, fontSize = fH, color = ink, lineHeight = (12.5f * scale).sp)
                 Text(spec.schoolName.ifBlank { "مدرستي الذكية" }, fontFamily = sheetFont, fontWeight = FontWeight.Bold, fontSize = fH, color = ink, lineHeight = (12.5f * scale).sp)
             }
-            Column(Modifier.weight(0.38f), horizontalAlignment = Alignment.CenterHorizontally) {                Image(painterResource(R.drawable.logo_iraq), null, modifier = Modifier.size((34f * scale).dp), contentScale = ContentScale.Fit)
+            Column(Modifier.weight(0.38f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Image(painterResource(R.drawable.logo_iraq), null, modifier = Modifier.size((34f * scale).dp), contentScale = ContentScale.Fit)
                 Spacer(Modifier.height((2f * scale).dp))
 
                 Text("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", fontFamily = sheetFont, fontWeight = FontWeight.Bold, fontSize = fBas, color = ink, textAlign = TextAlign.Center, maxLines = 1)
