@@ -1,4 +1,5 @@
 package com.example.ui.screens
+import androidx.compose.material.icons.filled.ContentCopy
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -1819,6 +1820,14 @@ fun DashboardScreen(
                 viewModel.toggleStudentWalletSuspended(stuId, suspended)
             },
             toastAlert = toastAlert,
+            canteenAccountsSection = {
+                val canteenAccountsList by viewModel.accounts.collectAsState()
+                DedicatedCanteenAccountsSectionCard(
+                    accounts = canteenAccountsList,
+                    schoolConfig = schoolConfig,
+                    viewModel = viewModel
+                )
+            },
             onDismiss = { showCanteenPosDialog = false }
         )
     }
@@ -13384,12 +13393,108 @@ fun SchoolTransportFleetScreen(viewModel: SchoolViewModel) {
                                             )
                                         }
 
-                                        Text(
-                                            text = "معرّف دخول السائق المعتمد: (${FirebaseConfigConstants.applySchoolPrefix(schoolConfig.schoolId, driverUserField)}) • مربوط مباشرة بالسائق (${inlineDriverName.ifBlank { "السائق المعتمد" }}) ومركبته (${inlineVehicleNumber.ifBlank { "المعتمدة" }}).",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = Color(0xFFFDE68A),
-                                            fontWeight = FontWeight.Bold
-                                        )
+                                        val prefixedDriverUser = FirebaseConfigConstants.applySchoolPrefix(
+    schoolConfig.schoolId,
+    driverUserField
+).trim()
+val cleanDriverPass = driverPassField.trim()
+val driverCopyCtx = LocalContext.current
+val copyDriverVal: (String, String) -> Unit = { lbl, value ->
+    if (value.isBlank()) {
+        Toast.makeText(
+            driverCopyCtx, "لا يوجد $lbl للنسخ بعد", Toast.LENGTH_SHORT
+        ).show()
+    } else {
+        val cm = driverCopyCtx.getSystemService(
+            android.content.Context.CLIPBOARD_SERVICE
+        ) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText(lbl, value))
+        Toast.makeText(
+            driverCopyCtx, "تم نسخ $lbl", Toast.LENGTH_SHORT
+        ).show()
+    }
+}
+Surface(
+    modifier = Modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(12.dp),
+    color = Color(0xFF022C22).copy(alpha = 0.65f),
+    border = BorderStroke(1.dp, Color(0xFFFDE68A).copy(alpha = 0.45f))
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = "مربوط بالسائق (${inlineDriverName.ifBlank { "السائق المعتمد" }}) ومركبته (${inlineVehicleNumber.ifBlank { "المعتمدة" }})",
+            fontSize = 10.5.sp,
+            color = Color(0xFFA7F3D0),
+            fontWeight = FontWeight.SemiBold
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("معرّف دخول السائق المعتمد", fontSize = 10.sp, color = Color(0xFFA7F3D0))
+                Text(
+                    prefixedDriverUser.ifBlank { "—" },
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color(0xFFFDE68A),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(
+                onClick = { copyDriverVal("اسم مستخدم السائق", prefixedDriverUser) },
+                modifier = Modifier.size(34.dp)
+            ) {
+                Icon(Icons.Filled.ContentCopy, "نسخ اسم المستخدم", tint = Color(0xFFFDE68A), modifier = Modifier.size(17.dp))
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("كلمة المرور", fontSize = 10.sp, color = Color(0xFFA7F3D0))
+                Text(
+                    cleanDriverPass.ifBlank { "—" },
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(
+                onClick = { copyDriverVal("كلمة مرور السائق", cleanDriverPass) },
+                modifier = Modifier.size(34.dp)
+            ) {
+                Icon(Icons.Filled.ContentCopy, "نسخ كلمة المرور", tint = Color(0xFFFDE68A), modifier = Modifier.size(17.dp))
+            }
+        }
+        OutlinedButton(
+            onClick = {
+                val all = "بيانات دخول السائق (${inlineDriverName.ifBlank { "السائق" }})
+" +
+                    "اسم المستخدم: $prefixedDriverUser
+" +
+                    "كلمة المرور: $cleanDriverPass"
+                copyDriverVal("بيانات السائق كاملة", if (prefixedDriverUser.isBlank() && cleanDriverPass.isBlank()) "" else all)
+            },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 38.dp),
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, Color(0xFFFDE68A).copy(alpha = 0.7f))
+        ) {
+            Icon(Icons.Filled.ContentCopy, null, tint = Color(0xFFFDE68A), modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("نسخ بيانات السائق كاملة", color = Color(0xFFFDE68A), fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold)
+        }
+    }
+}
 
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),

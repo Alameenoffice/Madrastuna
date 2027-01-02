@@ -310,14 +310,6 @@ fun AdminAccountsScreen(
             }
         }
 
-        item {
-            DedicatedCanteenAccountsSectionCard(
-                accounts = accounts,
-                schoolConfig = schoolConfig,
-                viewModel = viewModel
-            )
-        }
-
         // Segmented Directory Mode Switcher + Instant Search & Smart Filters
         item {
             Card(

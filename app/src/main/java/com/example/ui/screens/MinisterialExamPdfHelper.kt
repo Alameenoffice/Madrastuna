@@ -84,7 +84,7 @@ private fun drawMinisterialHeader(
     val pMeta = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; textSize = 11.2f * fScale; typeface = regTf }
     val pMid = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; textSize = 12.6f * fScale; typeface = boldTf }
     val pBas = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = ink; textSize = 21.5f * fScale; typeface = boldTf; textScaleX = if (spec.useCairoFont) 1.0f else 1.12f
+        color = ink; textSize = 16.5f * fScale; typeface = boldTf; textScaleX = if (spec.useCairoFont) 1.0f else 1.12f
     }
     val rightText = buildString {
         append("جمهورية العراق\n").append(spec.ministryName.ifBlank { "وزارة التربية" })
@@ -101,16 +101,16 @@ private fun drawMinisterialHeader(
     }.joinToString("\n")
     val leftLay = buildRtlLayout(leftLines, pMeta, leftW, Layout.Alignment.ALIGN_CENTER, 0f, lMult)
     DrawCanvasLayout(canvas, leftLay, marginX, 34f)
-    val midX = marginX + (contentW - midW) / 2f; val centerX = pageW / 2f; var cy = 28f
-    val basLay = buildRtlLayout("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", pBas, midW, Layout.Alignment.ALIGN_CENTER, 0f, 0.92f)
-    DrawCanvasLayout(canvas, basLay, midX, cy); cy += basLay.height + 4f
-    if (logoBmp != null && !logoBmp.isRecycled) {
+    val midX = marginX + (contentW - midW) / 2f; val centerX = pageW / 2f; var cy = 28f    if (logoBmp != null && !logoBmp.isRecycled) {
         val box = 42f; val r = logoBmp.width.toFloat() / logoBmp.height.coerceAtLeast(1).toFloat()
         val lw = if (r >= 1f) box else box * r; val lh = if (r >= 1f) box / r else box
         canvas.drawBitmap(logoBmp, null, RectF(centerX - lw / 2f, cy, centerX + lw / 2f, cy + lh),
             Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
         cy += lh + 3f
     }
+
+    val basLay = buildRtlLayout("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", pBas, midW, Layout.Alignment.ALIGN_CENTER, 0f, 0.92f)
+    DrawCanvasLayout(canvas, basLay, midX, cy); cy += basLay.height + 4f
     val midInfo = buildString {
         append(spec.round.ifBlank { "امتحان مدرسي" })
         if (spec.modelLabel.isNotBlank()) append(" (${spec.modelLabel.trim()})")

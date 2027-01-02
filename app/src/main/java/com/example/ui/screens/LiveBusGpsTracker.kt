@@ -372,7 +372,7 @@ private fun buildLeafletMapHtml(context: Context): String {
   .bus-wrap{position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center;}
   .pulse{position:absolute;width:42px;height:42px;border-radius:50%;animation:p 1.8s infinite;}
   .car-badge{position:relative;width:32px;height:32px;border-radius:50%;border:2.5px solid #FDE68A;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,.40);}
-  .school-pin{width:30px;height:30px;border-radius:50%;background:#0F3D5E;border:2.5px solid #FDE68A;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,.42);color:#FDE68A;font-size:14px;font-weight:bold;}
+  .school-pin{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#064E3B,#0F3D5E);border:2.5px solid #FDE68A;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,.45);}
   @keyframes p{0%{transform:scale(.75);opacity:.9;}100%{transform:scale(1.65);opacity:0;}}
   .leaflet-control-attribution,.leaflet-attribution-flag{display:none!important;visibility:hidden!important;}
 </style>
@@ -432,7 +432,7 @@ private fun buildLeafletMapHtml(context: Context): String {
       var svg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="#FDE68A" style="transform:rotate('+(deg||0)+'deg)"><path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/></svg>';
       return L.divIcon({className:'',html:'<div class="bus-wrap">'+halo+'<div class="car-badge" style="background:'+col+'">'+svg+'</div></div>',iconSize:[44,44],iconAnchor:[22,22]});
     }
-    var schoolIcon = L.divIcon({className:'',html:'<div class="school-pin">م</div>',iconSize:[30,30],iconAnchor:[15,15]});
+    var schoolIcon = L.divIcon({className:'',html:'<div class="school-pin"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" xmlns="http://www.w3.org/2000/svg"><line x1="12" y1="1.3" x2="12" y2="4.6" stroke="#FDE68A" stroke-width="1.3" stroke-linecap="round"/><path d="M12 1.4L15.4 2.5L12 3.6Z" fill="#34D399"/><path d="M12 4.4L2.6 9.8H21.4L12 4.4Z" fill="#FDE68A"/><rect x="4.5" y="10.2" width="15" height="10.3" rx="1" fill="#FDE68A"/><circle cx="12" cy="12" r="1.1" fill="#0F3D5E"/><rect x="10.2" y="14.6" width="3.6" height="5.9" rx="0.6" fill="#0F3D5E"/><rect x="6.1" y="12.2" width="2.5" height="2.7" rx="0.4" fill="#0F3D5E"/><rect x="15.4" y="12.2" width="2.5" height="2.7" rx="0.4" fill="#0F3D5E"/></svg></div>',iconSize:[34,34],iconAnchor:[17,17]});
     window.refreshMapSize = function(){ try{ map.invalidateSize(true); }catch(e){} };
     window.setSchoolDest = function(dLat, dLng){
       if(!dLat || !dLng) return;

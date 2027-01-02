@@ -170,7 +170,7 @@ private fun MinisterialPaperA4Sheet(spec: MinisterialExamDocSpec, widthDp: Dp, m
     val scale = (widthDp.value / if (spec.isLandscape) 520f else 360f).coerceIn(0.72f, 1.85f)
     val fScale = if (spec.useCairoFont) 0.85f else 1.0f
     val sheetFont = if (spec.useCairoFont) ExamCairoFamily else ExamAmiriFamily
-    val fH = (9.8f * scale * fScale).sp; val fQ = (11.2f * scale * fScale).sp; val fB = (10.5f * scale * fScale).sp; val fBas = (15.5f * scale * fScale).sp
+    val fH = (9.8f * scale * fScale).sp; val fQ = (11.2f * scale * fScale).sp; val fB = (10.5f * scale * fScale).sp; val fBas = (12.0f * scale * fScale).sp
     val ink = Color(0xFF111827); val ansColor = Color(0xFF064E3B)
     Column(modifier.width(widthDp).heightIn(min = minHeightDp).background(Color.White).padding((7f * scale).dp).border(1.2.dp, Color(0xFF111827)).padding(horizontal = (11f * scale).dp, vertical = (11f * scale).dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
@@ -180,10 +180,10 @@ private fun MinisterialPaperA4Sheet(spec: MinisterialExamDocSpec, widthDp: Dp, m
                 if (spec.directorate.isNotBlank()) Text(spec.directorate, fontFamily = sheetFont, fontWeight = FontWeight.Bold, fontSize = fH, color = ink, lineHeight = (12.5f * scale).sp)
                 Text(spec.schoolName.ifBlank { "مدرستي الذكية" }, fontFamily = sheetFont, fontWeight = FontWeight.Bold, fontSize = fH, color = ink, lineHeight = (12.5f * scale).sp)
             }
-            Column(Modifier.weight(0.38f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", fontFamily = sheetFont, fontWeight = FontWeight.Bold, fontSize = fBas, color = ink, textAlign = TextAlign.Center, maxLines = 1)
+            Column(Modifier.weight(0.38f), horizontalAlignment = Alignment.CenterHorizontally) {                Image(painterResource(R.drawable.logo_iraq), null, modifier = Modifier.size((34f * scale).dp), contentScale = ContentScale.Fit)
                 Spacer(Modifier.height((2f * scale).dp))
-                Image(painterResource(R.drawable.logo_iraq), null, modifier = Modifier.size((34f * scale).dp), contentScale = ContentScale.Fit)
+
+                Text("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", fontFamily = sheetFont, fontWeight = FontWeight.Bold, fontSize = fBas, color = ink, textAlign = TextAlign.Center, maxLines = 1)
                 Spacer(Modifier.height((2f * scale).dp))
                 Text(spec.round.ifBlank { "امتحان مدرسي" } + (if (spec.modelLabel.isNotBlank()) " (${spec.modelLabel})" else ""), fontFamily = sheetFont, fontWeight = FontWeight.Bold, fontSize = (9.2f * scale).sp, color = ink, textAlign = TextAlign.Center, lineHeight = (12f * scale).sp)
                 if (spec.academicYear.isNotBlank()) Text("للعام الدراسي ${cleanMinisterialYear(spec.academicYear)}", fontFamily = sheetFont, fontSize = (8.2f * scale).sp, color = ink, textAlign = TextAlign.Center)

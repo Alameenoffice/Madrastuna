@@ -1,4 +1,6 @@
 package com.example.ui.components
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.runtime.collectAsState
 
 import androidx.compose.foundation.BorderStroke
@@ -1820,11 +1822,13 @@ fun SmartCanteenPosAndWalletDialog(
     onToggleStudentWalletSuspended: (studentId: String, suspended: Boolean) -> Unit = { _, _ -> },
     toastAlert: com.example.model.ToastAlertMessage? = null,
     onDismissToast: () -> Unit = {},
+    canteenAccountsSection: (@Composable () -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     var activeTab by remember { mutableStateOf(0) } // 0 = POS Purchase, 1 = Top-Up Wallet, 2 = Transactions
+    var showCanteenAccounts by remember { mutableStateOf(false) }
     var selectedStudentId by remember { mutableStateOf(students.firstOrNull()?.id ?: "") }
     val selectedStudent = remember(students, selectedStudentId) {
         students.firstOrNull { it.id == selectedStudentId } ?: students.firstOrNull()
@@ -2002,6 +2006,30 @@ fun SmartCanteenPosAndWalletDialog(
                     }
                 }
 
+                if (isAdminRole && canteenAccountsSection != null) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().clickable { showCanteenAccounts = !showCanteenAccounts },
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, DeepEmerald.copy(alpha = 0.28f))
+                            ) {
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Icon(Icons.Filled.Storefront, null, tint = DeepEmerald, modifier = Modifier.size(20.dp))
+                                        Column {
+                                            Text("إدارة حسابات الحانوت", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = DeepForestGreen)
+                                            Text(if (showCanteenAccounts) "اضغط لإخفاء حسابات الكاشير المستقلة" else "إنشاء وتعديل ونسخ وحذف حسابات الكاشير", style = MaterialTheme.typography.labelSmall, color = TextMutedGreen, fontSize = 10.sp)
+                                        }
+                                    }
+                                    Icon(if (showCanteenAccounts) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, tint = DeepEmerald)
+                                }
+                            }
+                            if (showCanteenAccounts) { canteenAccountsSection() }
+                        }
+                    }
+                }
                 // Capsule Mode Switcher (3 concise non-truncating tabs)
                 item {
                     Surface(

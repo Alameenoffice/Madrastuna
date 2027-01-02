@@ -3337,6 +3337,14 @@ fun AuthenticatedMainPlatform(
             onFindStudentByQr = { rawQr ->
                 viewModel.findStudentByWalletOrQrCode(rawQr)
             },
+            canteenAccountsSection = {
+                val canteenAccountsList by viewModel.accounts.collectAsState()
+                com.example.ui.screens.DedicatedCanteenAccountsSectionCard(
+                    accounts = canteenAccountsList,
+                    schoolConfig = schoolConfig,
+                    viewModel = viewModel
+                )
+            },
             onDismiss = { showCanteenPosDialogFromDrawer = false }
         )
     }
