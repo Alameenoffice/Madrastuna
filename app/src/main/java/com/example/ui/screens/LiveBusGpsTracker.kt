@@ -1,4 +1,11 @@
 package com.example.ui.screens
+import org.json.JSONArray
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CoroutineScope
+import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceError
 import android.webkit.WebChromeClient
@@ -77,8 +84,13 @@ data class LiveBusLocation(
 }
 
 object LiveBusGpsCloudStore {
+    private const val PREFS_NAME = "madrasati_bus_gps_prefs"
+    private const val KEY_MAP_STYLE = "preferred_map_style"
+    private val cloudScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _localCache = MutableStateFlow<Map<String, LiveBusLocation>>(emptyMap())
-    val localCache = _localCache.asStateFlow()
+    val localCache: StateFlow<Map<String, LiveBusLocation>> = _localCache.asStateFlow()
+    private val _destCache = MutableStateFlow<Map<String, Pair<Double, Double>>>(emptyMap())
+    val destCache: StateFlow<Map<String, Pair<Double, Double>>> = _destCache.asStateFlow()
 
     private fun safeKey(raw: String): String {
         val cleaned = raw.trim().ifBlank { "default" }
@@ -88,6 +100,39 @@ object LiveBusGpsCloudStore {
 
     private fun baseUrl(schoolId: String): String =
         "${FirebaseConfigConstants.DATABASE_URL.trimEnd('/')}/schools/${safeKey(schoolId)}/live_bus_locations"
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun savePreferredMapStyle(context: Context, style: String) {
+        val v = if (style == "satellite") "satellite" else "street"
+        prefs(context).edit().putString(KEY_MAP_STYLE, v).apply()
+    }
+
+    fun loadPreferredMapStyle(context: Context): String =
+        prefs(context).getString(KEY_MAP_STYLE, "street") ?: "street"
+
+    fun saveLocalSchoolDest(context: Context, schoolId: String, lat: Double, lng: Double, label: String = "المدرسة") {
+        val sk = safeKey(schoolId)
+        prefs(context).edit()
+            .putString("dest_lat_$sk", lat.toString())
+            .putString("dest_lng_$sk", lng.toString())
+            .putString("dest_lbl_$sk", label)
+            .apply()
+        _destCache.value = _destCache.value + (sk to (lat to lng))
+    }
+
+    fun loadLocalSchoolDest(context: Context, schoolId: String): Pair<Double, Double>? {
+        val sk = safeKey(schoolId)
+        val sp = prefs(context)
+        val lat = sp.getString("dest_lat_$sk", null)?.toDoubleOrNull()
+        val lng = sp.getString("dest_lng_$sk", null)?.toDoubleOrNull()
+        if (lat != null && lng != null && (lat != 0.0 || lng != 0.0)) {
+            _destCache.value = _destCache.value + (sk to (lat to lng))
+            return lat to lng
+        }
+        return _destCache.value[sk]
+    }
 
     fun distanceKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
         val r = 6371.0
@@ -115,27 +160,17 @@ object LiveBusGpsCloudStore {
         runCatching {
             val url = URL("${baseUrl(schoolId)}/${safeKey(loc.routeId)}.json")
             val conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "PUT"
-                connectTimeout = 6000
-                readTimeout = 6000
-                doOutput = true
+                requestMethod = "PUT"; connectTimeout = 6000; readTimeout = 6000; doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
             }
             val body = JSONObject().apply {
-                put("routeId", loc.routeId)
-                put("driverName", loc.driverName)
-                put("routeName", loc.routeName)
-                put("vehicleInfo", loc.vehicleInfo)
-                put("latitude", loc.latitude)
-                put("longitude", loc.longitude)
-                put("speedKmh", loc.speedKmh.toDouble())
-                put("bearing", loc.bearing.toDouble())
-                put("isTrackingActive", loc.isTrackingActive)
-                put("phaseLabel", loc.phaseLabel)
-                put("destLat", loc.destLat)
-                put("destLng", loc.destLng)
-                put("destLabel", loc.destLabel)
-                put("updatedAtMillis", loc.updatedAtMillis)
+                put("routeId", loc.routeId); put("driverName", loc.driverName)
+                put("routeName", loc.routeName); put("vehicleInfo", loc.vehicleInfo)
+                put("latitude", loc.latitude); put("longitude", loc.longitude)
+                put("speedKmh", loc.speedKmh.toDouble()); put("bearing", loc.bearing.toDouble())
+                put("isTrackingActive", loc.isTrackingActive); put("phaseLabel", loc.phaseLabel)
+                put("destLat", loc.destLat); put("destLng", loc.destLng)
+                put("destLabel", loc.destLabel); put("updatedAtMillis", loc.updatedAtMillis)
             }.toString()
             conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
@@ -144,94 +179,133 @@ object LiveBusGpsCloudStore {
         }.getOrDefault(false)
     }
 
-    suspend fun saveSchoolDestination(schoolId: String, lat: Double, lng: Double, label: String): Boolean =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val url = URL("${baseUrl(schoolId)}/_school_dest.json")
-                val conn = (url.openConnection() as HttpURLConnection).apply {
-                    requestMethod = "PUT"
-                    connectTimeout = 6000
-                    readTimeout = 6000
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                }
-                val body = JSONObject().apply {
-                    put("lat", lat); put("lng", lng); put("label", label)
-                    put("updatedAtMillis", System.currentTimeMillis())
-                }.toString()
-                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-                val ok = conn.responseCode in 200..299
-                conn.disconnect()
-                ok
-            }.getOrDefault(false)
+    suspend fun saveSchoolDestinationWithStatus(
+        schoolId: String, lat: Double, lng: Double, label: String = "المدرسة"
+    ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        _destCache.value = _destCache.value + (safeKey(schoolId) to (lat to lng))
+        runCatching {
+            val url = URL("${baseUrl(schoolId)}/_school_dest.json")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "PUT"; connectTimeout = 8000; readTimeout = 8000; doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            }
+            val body = JSONObject().apply {
+                put("lat", lat); put("lng", lng); put("label", label)
+                put("updatedAtMillis", System.currentTimeMillis())
+            }.toString()
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            conn.disconnect()
+            if (code in 200..299) true to "ok" else false to "HTTP $code"
+        }.getOrElse { false to "تعذّر الاتصال بالسحابة" }
+    }
+
+    suspend fun saveSchoolDestination(schoolId: String, lat: Double, lng: Double, label: String = "المدرسة"): Boolean =
+        saveSchoolDestinationWithStatus(schoolId, lat, lng, label).first
+
+    fun persistAndSyncSchoolDestination(
+        context: Context, schoolId: String, lat: Double, lng: Double, label: String = "المدرسة",
+        onResult: ((Boolean, String) -> Unit)? = null
+    ) {
+        val appCtx = context.applicationContext
+        saveLocalSchoolDest(appCtx, schoolId, lat, lng, label)
+        val mainHandler = Handler(Looper.getMainLooper())
+        cloudScope.launch {
+            val (ok, msg) = saveSchoolDestinationWithStatus(schoolId, lat, lng, label)
+            mainHandler.post { onResult?.invoke(ok, msg) }
         }
+    }
 
     suspend fun fetchSchoolDestination(schoolId: String): Pair<Double, Double>? = withContext(Dispatchers.IO) {
-        runCatching {
+        val sk = safeKey(schoolId)
+        val res = runCatching {
             val conn = (URL("${baseUrl(schoolId)}/_school_dest.json").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"; connectTimeout = 6000; readTimeout = 6000
             }
-            if (conn.responseCode !in 200..299) { conn.disconnect(); return@withContext null }
+            val code = conn.responseCode
+            if (code !in 200..299) { conn.disconnect(); return@runCatching null }
             val txt = conn.inputStream.bufferedReader().use { it.readText() }
             conn.disconnect()
-            if (txt.isBlank() || txt == "null") return@withContext null
+            if (txt.isBlank() || txt == "null") return@runCatching null
             val o = JSONObject(txt)
             val lat = o.optDouble("lat", 0.0); val lng = o.optDouble("lng", 0.0)
             if (lat == 0.0 && lng == 0.0) null else (lat to lng)
         }.getOrNull()
+        if (res != null) _destCache.value = _destCache.value + (sk to res)
+        res ?: _destCache.value[sk]
     }
 
+    suspend fun fetchSchoolDestinationOrLocal(context: Context, schoolId: String): Pair<Double, Double>? =
+        withContext(Dispatchers.IO) {
+            val appCtx = context.applicationContext
+            val local = loadLocalSchoolDest(appCtx, schoolId)
+            val (httpOk, remote) = runCatching {
+                val conn = (URL("${baseUrl(schoolId)}/_school_dest.json").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"; connectTimeout = 6000; readTimeout = 6000
+                }
+                val code = conn.responseCode
+                if (code !in 200..299) { conn.disconnect(); return@runCatching false to null }
+                val txt = conn.inputStream.bufferedReader().use { it.readText() }
+                conn.disconnect()
+                if (txt.isBlank() || txt == "null") return@runCatching true to null
+                val o = JSONObject(txt)
+                val lat = o.optDouble("lat", 0.0); val lng = o.optDouble("lng", 0.0)
+                true to (if (lat == 0.0 && lng == 0.0) null else (lat to lng))
+            }.getOrDefault(false to null)
+            when {
+                remote != null -> {
+                    saveLocalSchoolDest(appCtx, schoolId, remote.first, remote.second)
+                    remote
+                }
+                local != null && httpOk -> {
+                    cloudScope.launch { saveSchoolDestinationWithStatus(schoolId, local.first, local.second) }
+                    local
+                }
+                else -> local
+            }
+        }
+
     suspend fun fetchAllLocations(schoolId: String): List<LiveBusLocation> = withContext(Dispatchers.IO) {
+        val sk = safeKey(schoolId)
         val fetched = runCatching {
             val conn = (URL("${baseUrl(schoolId)}.json").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"; connectTimeout = 6000; readTimeout = 6000
             }
-            if (conn.responseCode !in 200..299) { conn.disconnect(); return@runCatching emptyList() }
+            if (conn.responseCode !in 200..299) { conn.disconnect(); return@runCatching null }
             val txt = conn.inputStream.bufferedReader().use { it.readText() }
             conn.disconnect()
-            if (txt.isBlank() || txt == "null") return@runCatching emptyList()
+            if (txt.isBlank() || txt == "null") return@runCatching emptyList<LiveBusLocation>()
             val root = JSONObject(txt)
             val destObj = root.optJSONObject("_school_dest")
             val sharedDestLat = destObj?.optDouble("lat", 0.0) ?: 0.0
             val sharedDestLng = destObj?.optDouble("lng", 0.0) ?: 0.0
+            if (sharedDestLat != 0.0 || sharedDestLng != 0.0) {
+                _destCache.value = _destCache.value + (sk to (sharedDestLat to sharedDestLng))
+            }
             buildList {
                 val keys = root.keys()
                 while (keys.hasNext()) {
                     val k = keys.next()
                     if (k == "_school_dest") continue
                     val o = root.optJSONObject(k) ?: continue
-                    val dLat = o.optDouble("destLat", 0.0).let { if (it != 0.0) it else sharedDestLat }
-                    val dLng = o.optDouble("destLng", 0.0).let { if (it != 0.0) it else sharedDestLng }
-                    add(
-                        LiveBusLocation(
-                            routeId = o.optString("routeId", k),
-                            driverName = o.optString("driverName", ""),
-                            routeName = o.optString("routeName", ""),
-                            vehicleInfo = o.optString("vehicleInfo", ""),
-                            latitude = o.optDouble("latitude", 0.0),
-                            longitude = o.optDouble("longitude", 0.0),
-                            speedKmh = o.optDouble("speedKmh", 0.0).toFloat(),
-                            bearing = o.optDouble("bearing", 0.0).toFloat(),
-                            isTrackingActive = o.optBoolean("isTrackingActive", false),
-                            phaseLabel = o.optString("phaseLabel", ""),
-                            destLat = dLat, destLng = dLng,
-                            destLabel = o.optString("destLabel", "المدرسة"),
-                            updatedAtMillis = o.optLong("updatedAtMillis", 0L)
-                        )
-                    )
+                    val dLat = if (sharedDestLat != 0.0) sharedDestLat else o.optDouble("destLat", 0.0)
+                    val dLng = if (sharedDestLng != 0.0) sharedDestLng else o.optDouble("destLng", 0.0)
+                    add(LiveBusLocation(
+                        routeId = o.optString("routeId", k), driverName = o.optString("driverName", ""),
+                        routeName = o.optString("routeName", ""), vehicleInfo = o.optString("vehicleInfo", ""),
+                        latitude = o.optDouble("latitude", 0.0), longitude = o.optDouble("longitude", 0.0),
+                        speedKmh = o.optDouble("speedKmh", 0.0).toFloat(), bearing = o.optDouble("bearing", 0.0).toFloat(),
+                        isTrackingActive = o.optBoolean("isTrackingActive", false), phaseLabel = o.optString("phaseLabel", ""),
+                        destLat = dLat, destLng = dLng, destLabel = o.optString("destLabel", "المدرسة"),
+                        updatedAtMillis = o.optLong("updatedAtMillis", 0L)
+                    ))
                 }
             }
-        }.getOrDefault(emptyList())
-        if (fetched.isNotEmpty()) {
-            val map = _localCache.value.toMutableMap()
-            fetched.forEach { map["${safeKey(schoolId)}_${safeKey(it.routeId)}"] = it }
-            _localCache.value = map
-            return@withContext fetched
-        }
-        val prefix = "${safeKey(schoolId)}_"
-        _localCache.value.filterKeys { it.startsWith(prefix) }.values.toList()
+        }.getOrNull()
+        fetched ?: _localCache.value.filterKeys { it.startsWith("${sk}_") }.values.toList()
     }
 }
+
 
 class DriverLiveGpsController(context: Context) {
     private val lm = context.applicationContext.getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -296,11 +370,11 @@ private fun buildLeafletMapHtml(context: Context): String {
 <style>
   html,body,#map{margin:0;padding:0;width:100%;height:100vh;min-height:180px;background:#e6eef4;font-family:sans-serif;overflow:hidden;}
   .bus-wrap{position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center;}
-  .pulse{position:absolute;width:42px;height:42px;border-radius:50%;background:rgba(5,150,105,.28);animation:p 1.8s infinite;}
-  .car-badge{position:relative;width:32px;height:32px;border-radius:50%;background:#064E3B;border:2.5px solid #FDE68A;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,.35);}
-  .school-pin{width:28px;height:28px;border-radius:50%;background:#0F3D5E;border:2.5px solid #fff;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(0,0,0,.35);color:#FDE68A;font-size:14px;font-weight:bold;}
-  @keyframes p{0%{transform:scale(.75);opacity:.9;}100%{transform:scale(1.6);opacity:0;}}
-  .leaflet-control-attribution{font-size:8px!important;}
+  .pulse{position:absolute;width:42px;height:42px;border-radius:50%;animation:p 1.8s infinite;}
+  .car-badge{position:relative;width:32px;height:32px;border-radius:50%;border:2.5px solid #FDE68A;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,.40);}
+  .school-pin{width:30px;height:30px;border-radius:50%;background:#0F3D5E;border:2.5px solid #FDE68A;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,.42);color:#FDE68A;font-size:14px;font-weight:bold;}
+  @keyframes p{0%{transform:scale(.75);opacity:.9;}100%{transform:scale(1.65);opacity:0;}}
+  .leaflet-control-attribution,.leaflet-attribution-flag{display:none!important;visibility:hidden!important;}
 </style>
 </head>
 <body>
@@ -315,73 +389,101 @@ private fun buildLeafletMapHtml(context: Context): String {
   }
   try {
     if(typeof L === 'undefined'){ reportErr('Leaflet غير محمّل'); return; }
-    var map = L.map('map',{zoomControl:true}).setView([36.3489, 43.1577], 8);
-    var osmLayer = L.tileLayer(
-      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-      {maxZoom:19, attribution:'© OpenStreetMap'}
-    );
-    var cartoLayer = L.tileLayer(
-      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
-      {maxZoom:19, attribution:'© OSM © CARTO'}
-    );
-    var tileErr = 0, loadedAny = false, switched = false;
+    var map = L.map('map',{zoomControl:true, attributionControl:false}).setView([36.3489, 43.1577], 9);
+    var osmLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19});
+    var cartoLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',{maxZoom:19});
+    var satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19});
+    var satLabels = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19});
+    var tileErr = 0, loadedAny = false, switched = false, currentStyle = 'street';
     osmLayer.on('tileload', function(){ loadedAny = true; });
     osmLayer.on('tileerror', function(){
       tileErr++;
-      if(tileErr === 4 && !loadedAny && !switched){
-        switched = true;
-        map.removeLayer(osmLayer);
-        cartoLayer.addTo(map);
+      if(tileErr === 4 && !loadedAny && !switched && currentStyle === 'street'){
+        switched = true; map.removeLayer(osmLayer); cartoLayer.addTo(map);
       }
     });
     osmLayer.addTo(map);
-    var busMarker = null, destMarker = null, routeLine = null, trailLine = null;
-    var trailPts = [], autoFollow = true, didFirstFocus = false;
+    window.setMapLayer = function(mode){
+      currentStyle = (mode === 'satellite') ? 'satellite' : 'street';
+      [osmLayer, cartoLayer, satLayer, satLabels].forEach(function(l){ if(map.hasLayer(l)) map.removeLayer(l); });
+      var mapEl = document.getElementById('map');
+      if(currentStyle === 'satellite'){
+        satLayer.addTo(map); satLabels.addTo(map);
+        if(mapEl) mapEl.style.background = '#0f172a';
+      } else {
+        (switched ? cartoLayer : osmLayer).addTo(map);
+        if(mapEl) mapEl.style.background = '#e6eef4';
+      }
+      setTimeout(function(){ try{ map.invalidateSize(true); }catch(e){} }, 120);
+    };
+    var colors = ['#059669','#0284C7','#D97706','#7C3AED','#E11D48','#0F3D5E'];
+    var busMarkers = {}, trailLines = {}, trailPts = {}, routeLines = {}, colorMap = {};
+    var colorIdx = 0, destMarker = null, savedDest = null, autoFollow = true, didFirstFocus = false;
     map.on('dragstart', function(){ autoFollow = false; });
     map.on('click', function(e){
-      if(window.AndroidBridge && window.AndroidBridge.onMapTap){
-        window.AndroidBridge.onMapTap(e.latlng.lat, e.latlng.lng);
-      }
+      if(window.AndroidBridge && window.AndroidBridge.onMapTap) window.AndroidBridge.onMapTap(e.latlng.lat, e.latlng.lng);
     });
-    function busIcon(deg){
-      var svg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="#FDE68A" style="transform:rotate('+(deg||0)+'deg)"><path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/></svg>';
-      return L.divIcon({className:'',html:'<div class="bus-wrap"><div class="pulse"></div><div class="car-badge">'+svg+'</div></div>',iconSize:[44,44],iconAnchor:[22,22]});
+    function colorFor(id){
+      if(!colorMap[id]){ colorMap[id] = colors[colorIdx % colors.length]; colorIdx++; }
+      return colorMap[id];
     }
-    var schoolIcon = L.divIcon({className:'',html:'<div class="school-pin">م</div>',iconSize:[28,28],iconAnchor:[14,14]});
-    window.refreshMapSize = function(){ try { map.invalidateSize(true); } catch(e){} };
+    function busIcon(deg, col, live){
+      var halo = live ? '<div class="pulse" style="background:'+col+'55"></div>' : '';
+      var svg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="#FDE68A" style="transform:rotate('+(deg||0)+'deg)"><path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/></svg>';
+      return L.divIcon({className:'',html:'<div class="bus-wrap">'+halo+'<div class="car-badge" style="background:'+col+'">'+svg+'</div></div>',iconSize:[44,44],iconAnchor:[22,22]});
+    }
+    var schoolIcon = L.divIcon({className:'',html:'<div class="school-pin">م</div>',iconSize:[30,30],iconAnchor:[15,15]});
+    window.refreshMapSize = function(){ try{ map.invalidateSize(true); }catch(e){} };
     window.setSchoolDest = function(dLat, dLng){
       if(!dLat || !dLng) return;
-      if(!destMarker) destMarker = L.marker([dLat,dLng],{icon:schoolIcon}).addTo(map).bindPopup('المدرسة');
-      else destMarker.setLatLng([dLat,dLng]);
-      if(!busMarker && !didFirstFocus){ didFirstFocus = true; map.setView([dLat,dLng],15); }
+      savedDest = [dLat, dLng];
+      if(!destMarker) destMarker = L.marker(savedDest,{icon:schoolIcon}).addTo(map).bindPopup('موقع المدرسة');
+      else destMarker.setLatLng(savedDest);
+      if(!didFirstFocus && Object.keys(busMarkers).length === 0){ didFirstFocus = true; map.setView(savedDest, 15); }
     };
-    window.updateBus = function(lat, lng, deg, dLat, dLng, label, forceCenter){
-      if(!lat || !lng) return;
-      if(!busMarker){
-        busMarker = L.marker([lat,lng],{icon:busIcon(deg)}).addTo(map);
-        if(label) busMarker.bindPopup(label);
-        map.setView([lat,lng],15); didFirstFocus = true;
-      } else {
-        busMarker.setLatLng([lat,lng]); busMarker.setIcon(busIcon(deg));
-        if(label) busMarker.setPopupContent(label);
-        if(autoFollow || forceCenter) map.panTo([lat,lng],{animate:true,duration:0.6});
-      }
-      var last = trailPts[trailPts.length-1];
-      if(!last || Math.abs(last[0]-lat)>0.00005 || Math.abs(last[1]-lng)>0.00005){
-        trailPts.push([lat,lng]); if(trailPts.length > 120) trailPts.shift();
-        if(!trailLine) trailLine = L.polyline(trailPts,{color:'#059669',weight:4,opacity:0.88}).addTo(map);
-        else trailLine.setLatLngs(trailPts);
-      }
-      if(dLat && dLng){
-        window.setSchoolDest(dLat, dLng);
-        if(!routeLine) routeLine = L.polyline([[lat,lng],[dLat,dLng]],{color:'#0F3D5E',weight:3,dashArray:'7,7',opacity:0.78}).addTo(map);
-        else routeLine.setLatLngs([[lat,lng],[dLat,dLng]]);
+    window.updateFleet = function(list, dLat, dLng, focusId, forceFit){
+      if(dLat && dLng) window.setSchoolDest(dLat, dLng);
+      var boundsPts = [];
+      if(savedDest) boundsPts.push(savedDest);
+      (list || []).forEach(function(b){
+        if(!b.latitude || !b.longitude) return;
+        var id = b.routeId || 'default';
+        var col = colorFor(id);
+        var pt = [b.latitude, b.longitude];
+        boundsPts.push(pt);
+        var lbl = (b.driverName || 'الكابتن') + (b.routeName ? ' • ' + b.routeName : '') + ' • ' + Math.round(b.speedKmh || 0) + ' كم/س';
+        if(!busMarkers[id]){
+          busMarkers[id] = L.marker(pt,{icon:busIcon(b.bearing, col, b.isTrackingActive)}).addTo(map).bindPopup(lbl);
+          busMarkers[id].on('click', function(){
+            if(window.AndroidBridge && window.AndroidBridge.onBusTap) window.AndroidBridge.onBusTap(id);
+          });
+        } else {
+          busMarkers[id].setLatLng(pt).setIcon(busIcon(b.bearing, col, b.isTrackingActive)).setPopupContent(lbl);
+        }
+        var t = trailPts[id] || []; var last = t[t.length-1];
+        if(!last || Math.abs(last[0]-pt[0])>0.00005 || Math.abs(last[1]-pt[1])>0.00005){
+          t.push(pt); if(t.length > 120) t.shift(); trailPts[id] = t;
+          if(!trailLines[id]) trailLines[id] = L.polyline(t,{color:col,weight:4,opacity:0.88}).addTo(map);
+          else trailLines[id].setLatLngs(t);
+        }
+        if(savedDest){
+          if(!routeLines[id]) routeLines[id] = L.polyline([pt, savedDest],{color:col,weight:2.8,dashArray:'7,7',opacity:0.80}).addTo(map);
+          else routeLines[id].setLatLngs([pt, savedDest]);
+        }
+      });
+      if(focusId && busMarkers[focusId] && (autoFollow || forceFit || !didFirstFocus)){
+        didFirstFocus = true; map.setView(busMarkers[focusId].getLatLng(), forceFit ? 16 : Math.max(map.getZoom(), 15), {animate:true});
+      } else if((!didFirstFocus || forceFit) && boundsPts.length > 0){
+        didFirstFocus = true;
+        if(boundsPts.length === 1) map.setView(boundsPts[0], 15, {animate:true});
+        else map.fitBounds(L.latLngBounds(boundsPts), {padding:[36,36], maxZoom:16, animate:true});
       }
       setTimeout(window.refreshMapSize, 120);
     };
-    window.centerBus = function(lat,lng){ autoFollow = true; if(lat && lng) map.setView([lat,lng],16,{animate:true}); };
+    window.centerOn = function(lat, lng){ autoFollow = true; if(lat && lng) map.setView([lat,lng], 16, {animate:true}); };
+    window.fitAllFleet = function(){ autoFollow = true; var pts = Object.keys(busMarkers).map(function(k){return busMarkers[k].getLatLng();}); if(savedDest) pts.push(savedDest); if(pts.length===1) map.setView(pts[0],15,{animate:true}); else if(pts.length>1) map.fitBounds(L.latLngBounds(pts),{padding:[36,36],maxZoom:16,animate:true}); };
     setTimeout(window.refreshMapSize, 150); setTimeout(window.refreshMapSize, 700);
-    if(window.AndroidBridge && window.AndroidBridge.onMapReady){ window.AndroidBridge.onMapReady(); }
+    if(window.AndroidBridge && window.AndroidBridge.onMapReady) window.AndroidBridge.onMapReady();
   } catch(err){ reportErr(err); }
 })();
 </script>
@@ -401,76 +503,107 @@ fun LiveBusTrackingMapView(
     onMapPickedSchoolDest: ((Double, Double) -> Unit)? = null,
     overrideLocation: LiveBusLocation? = null,
     fillMaxHeight: Boolean = false,
+    showAllRoutes: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val ctx = LocalContext.current
-    val uiScope = rememberCoroutineScope()
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val mapHtml = remember(ctx) { buildLeafletMapHtml(ctx) }
     val hasBundled = remember(mapHtml) { mapHtml.isNotBlank() && !mapHtml.startsWith("MISSING:") }
+    val destCacheMap by LiveBusGpsCloudStore.destCache.collectAsState()
     var liveList by remember { mutableStateOf<List<LiveBusLocation>>(emptyList()) }
-    var sharedDest by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    var sharedDest by remember(schoolId) { mutableStateOf(LiveBusGpsCloudStore.loadLocalSchoolDest(ctx, schoolId)) }
+    var mapStyle by remember { mutableStateOf(LiveBusGpsCloudStore.loadPreferredMapStyle(ctx)) }
+    var selectedRouteId by remember(showAllRoutes, preferredRouteId) { mutableStateOf(if (showAllRoutes) "" else preferredRouteId) }
     var isFullScreen by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var mapReady by remember { mutableStateOf(false) }
     var mapError by remember { mutableStateOf<String?>(if (hasBundled) null else "ملفات الخريطة غير مضمّنة") }
     var pickMode by remember { mutableStateOf(false) }
-    var pickBanner by remember { mutableStateOf<String?>(null) }
+    var destStatusType by remember { mutableStateOf(0) } // 0=none, 1=pick, 2=saved_ok, 3=warn
+    var destStatusMsg by remember { mutableStateOf("") }
+    var fitAllTick by remember { mutableStateOf(0) }
     val currentPickMode by rememberUpdatedState(pickMode)
     val currentCanSet by rememberUpdatedState(canSetSchoolLocation)
     val currentOnPicked by rememberUpdatedState(onMapPickedSchoolDest)
     val currentSchoolId by rememberUpdatedState(schoolId)
 
+    LaunchedEffect(destStatusType, destStatusMsg) {
+        if (destStatusType == 2) { delay(4200L); destStatusType = 0; destStatusMsg = "" }
+    }
     LaunchedEffect(schoolId, overrideLocation) {
-        if (overrideLocation != null) {
-            sharedDest = LiveBusGpsCloudStore.fetchSchoolDestination(schoolId)
-            return@LaunchedEffect
+        if (schoolId.isNotBlank()) {
+            LiveBusGpsCloudStore.fetchSchoolDestinationOrLocal(ctx, schoolId)?.let { sharedDest = it }
         }
+        if (overrideLocation != null) return@LaunchedEffect
         while (true) {
             if (schoolId.isNotBlank()) {
                 liveList = LiveBusGpsCloudStore.fetchAllLocations(schoolId)
-                if (sharedDest == null) sharedDest = LiveBusGpsCloudStore.fetchSchoolDestination(schoolId)
+                if (sharedDest == null) LiveBusGpsCloudStore.fetchSchoolDestinationOrLocal(ctx, schoolId)?.let { sharedDest = it }
             }
             delay(4500L)
         }
     }
-    val activeLoc = remember(overrideLocation, liveList, preferredRouteId) {
-        val byRoute = if (preferredRouteId.isNotBlank()) liveList.firstOrNull { it.routeId.equals(preferredRouteId, true) && it.hasValidCoords } else null
-        overrideLocation ?: byRoute ?: liveList.firstOrNull { it.isTrackingActive && it.hasValidCoords } ?: liveList.firstOrNull { it.hasValidCoords }
+    val trackedBuses = remember(overrideLocation, liveList) {
+        if (overrideLocation != null && overrideLocation.hasValidCoords) listOf(overrideLocation)
+        else liveList.filter { it.hasValidCoords }.sortedByDescending { it.isTrackingActive }
     }
-    val effectiveDestLat = activeLoc?.destLat?.takeIf { it != 0.0 } ?: sharedDest?.first ?: 0.0
-    val effectiveDestLng = activeLoc?.destLng?.takeIf { it != 0.0 } ?: sharedDest?.second ?: 0.0
+    val busesToRender = remember(showAllRoutes, trackedBuses, selectedRouteId, preferredRouteId) {
+        if (showAllRoutes) trackedBuses
+        else {
+            val match = if (preferredRouteId.isNotBlank()) trackedBuses.firstOrNull { it.routeId.equals(preferredRouteId, true) } else null
+            listOfNotNull(match ?: trackedBuses.firstOrNull())
+        }
+    }
+    val activeLoc = remember(showAllRoutes, selectedRouteId, busesToRender) {
+        if (showAllRoutes && selectedRouteId.isNotBlank()) busesToRender.firstOrNull { it.routeId.equals(selectedRouteId, true) }
+        else if (showAllRoutes) busesToRender.firstOrNull { it.isTrackingActive } ?: busesToRender.firstOrNull()
+        else busesToRender.firstOrNull()
+    }
+    val cachedDest = remember(destCacheMap, schoolId) {
+        destCacheMap.entries.firstOrNull { schoolId.isNotBlank() && it.key.contains(schoolId.take(12)) }?.value
+    }
+    val effectiveDestLat = sharedDest?.first ?: cachedDest?.first ?: activeLoc?.destLat?.takeIf { it != 0.0 } ?: 0.0
+    val effectiveDestLng = sharedDest?.second ?: cachedDest?.second ?: activeLoc?.destLng?.takeIf { it != 0.0 } ?: 0.0
+    val activeCount = remember(trackedBuses) { trackedBuses.count { it.isTrackingActive } }
     val distanceLabel = remember(activeLoc, effectiveDestLat, effectiveDestLng) {
         if (activeLoc != null && activeLoc.hasValidCoords && effectiveDestLat != 0.0 && effectiveDestLng != 0.0) {
             val km = LiveBusGpsCloudStore.distanceKm(activeLoc.latitude, activeLoc.longitude, effectiveDestLat, effectiveDestLng)
-            val etaMin = (km / 0.42).roundToInt().coerceAtLeast(1)
-            if (km < 0.15) "وصلت المركبة إلى الوجهة تقريباً" else "%.1f كم • %d د تقريباً".format(Locale.US, km, etaMin)
+            val eta = (km / 0.42).roundToInt().coerceAtLeast(1)
+            if (km < 0.15) "وصلت المركبة تقريباً" else "%.1f كم • %d د".format(Locale.US, km, eta)
         } else null
     }
-    LaunchedEffect(activeLoc, effectiveDestLat, effectiveDestLng, webViewRef, mapReady) {
+    LaunchedEffect(busesToRender, effectiveDestLat, effectiveDestLng, webViewRef, mapReady, selectedRouteId, fitAllTick, mapStyle) {
         val wv = webViewRef ?: return@LaunchedEffect
         if (!mapReady) return@LaunchedEffect
-        val loc = activeLoc
-        if (loc != null && loc.hasValidCoords) {
-            val rawPopup = loc.driverName.ifBlank { "الكابتن" } + " • " + "%.0f كم/س".format(Locale.US, loc.speedKmh)
-            val q = JSONObject.quote(rawPopup)
-            wv.evaluateJavascript("window.updateBus && window.updateBus(${loc.latitude},${loc.longitude},${loc.bearing},$effectiveDestLat,$effectiveDestLng,$q,false);", null)
-        } else if (effectiveDestLat != 0.0 && effectiveDestLng != 0.0) {
-            wv.evaluateJavascript("window.setSchoolDest && window.setSchoolDest($effectiveDestLat,$effectiveDestLng);", null)
+        wv.evaluateJavascript("window.setMapLayer && window.setMapLayer('$mapStyle');", null)
+        val arr = JSONArray()
+        busesToRender.forEach { b ->
+            arr.put(JSONObject().apply {
+                put("routeId", b.routeId); put("driverName", b.driverName.ifBlank { "الكابتن" })
+                put("routeName", b.routeName); put("latitude", b.latitude); put("longitude", b.longitude)
+                put("speedKmh", b.speedKmh.toDouble()); put("bearing", b.bearing.toDouble())
+                put("isTrackingActive", b.isTrackingActive); put("phaseLabel", b.phaseLabel)
+            })
         }
+        val focusId = if (showAllRoutes) selectedRouteId else (busesToRender.firstOrNull()?.routeId ?: "")
+        val forceFit = fitAllTick > 0
+        wv.evaluateJavascript("window.updateFleet && window.updateFleet($arr,$effectiveDestLat,$effectiveDestLng,${JSONObject.quote(focusId)},$forceFit);", null)
     }
+    val fleetPalette = remember { listOf(Color(0xFF059669), Color(0xFF0284C7), Color(0xFFD97706), Color(0xFF7C3AED), Color(0xFFE11D48), Color(0xFF0F3D5E)) }
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, if (activeLoc?.isTrackingActive == true) Color(0xFF059669).copy(0.45f) else MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(1.dp, if (activeCount > 0) Color(0xFF059669).copy(0.45f) else MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(modifier = if (fillMaxHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(shape = CircleShape, color = if (activeLoc?.isTrackingActive == true) Color(0xFF059669) else Color(0xFF64748B), modifier = Modifier.size(10.dp)) {}
+            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Surface(shape = CircleShape, color = if (activeCount > 0) Color(0xFF059669) else Color(0xFF64748B), modifier = Modifier.size(10.dp)) {}
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = when {
+                            showAllRoutes && selectedRouteId.isEmpty() -> "خريطة جميع الرحلات والخطوط"
                             activeLoc?.isTrackingActive == true -> "تتبع مباشر • ${activeLoc.driverName.ifBlank { "الكابتن" }}"
                             activeLoc?.hasValidCoords == true -> "آخر موقع معروف • ${activeLoc.driverName.ifBlank { "الكابتن" }}"
                             else -> "خريطة التتبع المباشر (GPS)"
@@ -479,29 +612,57 @@ fun LiveBusTrackingMapView(
                     )
                     Text(
                         text = when {
-                            activeLoc?.hasValidCoords == true -> "${LiveBusGpsCloudStore.formatAgo(activeLoc.updatedAtMillis)} • ${"%.0f".format(Locale.US, activeLoc.speedKmh)} كم/س${if (distanceLabel != null) " • $distanceLabel" else ""}"
+                            showAllRoutes && selectedRouteId.isEmpty() ->
+                                "نشط: $activeCount • مسجل: ${trackedBuses.size} • ${if (effectiveDestLat != 0.0) "المدرسة مثبّتة" else "اضغط أيقونة المدرسة لتثبيت موقعها"}"
+                            activeLoc?.hasValidCoords == true ->
+                                "${LiveBusGpsCloudStore.formatAgo(activeLoc.updatedAtMillis)} • ${"%.0f".format(Locale.US, activeLoc.speedKmh)} كم/س${if (distanceLabel != null) " • $distanceLabel" else ""}"
                             else -> "بانتظار تشغيل الكابتن لبث الموقع من هاتفه"
                         },
                         fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (activeLoc?.hasValidCoords == true) {
-                    IconButton(onClick = { webViewRef?.evaluateJavascript("window.centerBus && window.centerBus(${activeLoc.latitude},${activeLoc.longitude});", null) }, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Filled.MyLocation, "تركيز", tint = Color(0xFF059669), modifier = Modifier.size(18.dp))
-                    }
+                if (trackedBuses.isNotEmpty()) {
+                    IconButton(onClick = {
+                        if (showAllRoutes && selectedRouteId.isEmpty()) webViewRef?.evaluateJavascript("window.fitAllFleet && window.fitAllFleet();", null)
+                        else activeLoc?.let { webViewRef?.evaluateJavascript("window.centerOn && window.centerOn(${it.latitude},${it.longitude});", null) }
+                    }, modifier = Modifier.size(30.dp)) { Icon(Icons.Filled.MyLocation, "تركيز", tint = Color(0xFF059669), modifier = Modifier.size(18.dp)) }
                 }
                 if (canSetSchoolLocation) {
-                    IconButton(onClick = { pickMode = !pickMode; pickBanner = if (pickMode) "اضغط على موقع المدرسة داخل الخريطة لتثبيته" else null }, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Filled.School, "موقع المدرسة", tint = if (pickMode) Color(0xFFD97706) else Color(0xFF0F3D5E), modifier = Modifier.size(18.dp))
-                    }
+                    IconButton(onClick = {
+                        pickMode = !pickMode
+                        if (pickMode) { destStatusType = 1; destStatusMsg = "اضغط على موقع المدرسة في الخريطة لتثبيته" }
+                        else { destStatusType = 0; destStatusMsg = "" }
+                    }, modifier = Modifier.size(30.dp)) { Icon(Icons.Filled.School, "موقع المدرسة", tint = if (pickMode) Color(0xFFD97706) else Color(0xFF0F3D5E), modifier = Modifier.size(18.dp)) }
                 }
                 if (!fillMaxHeight) {
-                    IconButton(onClick = { isFullScreen = true }, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Filled.OpenInFull, "تكبير", tint = Color(0xFF0F3D5E), modifier = Modifier.size(17.dp))
+                    IconButton(onClick = { isFullScreen = true }, modifier = Modifier.size(30.dp)) { Icon(Icons.Filled.OpenInFull, "تكبير", tint = Color(0xFF0F3D5E), modifier = Modifier.size(17.dp)) }
+                }
+            }
+            if (showAllRoutes && trackedBuses.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = selectedRouteId.isEmpty(), onClick = { selectedRouteId = ""; fitAllTick++ }, label = { Text("الكل (${trackedBuses.size})", fontSize = 10.5.sp, fontWeight = FontWeight.Bold) })
+                    trackedBuses.forEachIndexed { idx, b ->
+                        val col = fleetPalette[idx % fleetPalette.size]
+                        FilterChip(
+                            selected = selectedRouteId == b.routeId,
+                            onClick = { selectedRouteId = b.routeId; fitAllTick++ },
+                            leadingIcon = { Surface(shape = CircleShape, color = if (b.isTrackingActive) col else Color(0xFF94A3B8), modifier = Modifier.size(8.dp)) {} },
+                            label = { Text("${b.driverName.ifBlank { "كابتن" }} (${"%.0f".format(Locale.US, b.speedKmh)} كم/س)", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+                        )
                     }
                 }
             }
-            pickBanner?.let { Text(it, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF92400E), modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) }
+            if (destStatusType != 0 && destStatusMsg.isNotBlank()) {
+                val bg = when (destStatusType) { 2 -> Color(0xFFECFDF5); 3 -> Color(0xFFFEF2F2); else -> Color(0xFFFFFBEB) }
+                val fg = when (destStatusType) { 2 -> Color(0xFF065F46); 3 -> Color(0xFF991B1B); else -> Color(0xFF92400E) }
+                val ic = when (destStatusType) { 2 -> Icons.Filled.CheckCircle; 3 -> Icons.Filled.Warning; else -> Icons.Filled.LocationOn }
+                Surface(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), shape = RoundedCornerShape(10.dp), color = bg, border = BorderStroke(1.dp, fg.copy(0.28f))) {
+                    Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(ic, null, tint = fg, modifier = Modifier.size(16.dp))
+                        Text(destStatusMsg, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = fg)
+                    }
+                }
+            }
             Box(modifier = (if (fillMaxHeight) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().height(heightDp.dp)).clip(RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp))) {
                 if (hasBundled) {
                     AndroidView(
@@ -509,17 +670,12 @@ fun LiveBusTrackingMapView(
                         factory = { c ->
                             WebView(c).apply {
                                 layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                                setBackgroundColor(AndroidColor.parseColor("#E6EEF4"))
+                                setBackgroundColor(AndroidColor.parseColor(if (mapStyle == "satellite") "#0F172A" else "#E6EEF4"))
                                 setLayerType(View.LAYER_TYPE_HARDWARE, null)
-                                settings.javaScriptEnabled = true
-                                settings.domStorageEnabled = true
-                                settings.databaseEnabled = true
-                                settings.cacheMode = WebSettings.LOAD_DEFAULT
-                                settings.loadsImagesAutomatically = true
-                                settings.blockNetworkImage = false
-                                settings.blockNetworkLoads = false
-                                settings.useWideViewPort = true
-                                settings.loadWithOverviewMode = true
+                                settings.javaScriptEnabled = true; settings.domStorageEnabled = true; settings.databaseEnabled = true
+                                settings.cacheMode = WebSettings.LOAD_DEFAULT; settings.loadsImagesAutomatically = true
+                                settings.blockNetworkImage = false; settings.blockNetworkLoads = false
+                                settings.useWideViewPort = true; settings.loadWithOverviewMode = true
                                 settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                                 settings.userAgentString = "MadrasatiSchoolApp/1.0 (Android WebView)"
                                 setOnTouchListener { v, ev ->
@@ -549,12 +705,17 @@ fun LiveBusTrackingMapView(
                                 addJavascriptInterface(object {
                                     @JavascriptInterface fun onMapReady() { mainHandler.post { mapReady = true; mapError = null } }
                                     @JavascriptInterface fun onMapError(msg: String) { mainHandler.post { mapError = msg.take(110) } }
+                                    @JavascriptInterface fun onBusTap(rid: String) { mainHandler.post { if (showAllRoutes) selectedRouteId = rid } }
                                     @JavascriptInterface fun onMapTap(lat: Double, lng: Double) {
                                         mainHandler.post {
                                             if (currentPickMode && currentCanSet) {
-                                                pickMode = false; sharedDest = lat to lng; pickBanner = "تم تثبيت موقع المدرسة ✓"
+                                                pickMode = false; sharedDest = lat to lng
+                                                destStatusType = 2; destStatusMsg = "تم تثبيت وحفظ موقع المدرسة"
+                                                webViewRef?.evaluateJavascript("window.setSchoolDest && window.setSchoolDest($lat,$lng);", null)
                                                 currentOnPicked?.invoke(lat, lng)
-                                                if (currentSchoolId.isNotBlank()) uiScope.launch(Dispatchers.IO) { LiveBusGpsCloudStore.saveSchoolDestination(currentSchoolId, lat, lng, "المدرسة") }
+                                                LiveBusGpsCloudStore.persistAndSyncSchoolDestination(ctx.applicationContext, currentSchoolId, lat, lng, "المدرسة") { ok, code ->
+                                                    if (!ok) { destStatusType = 3; destStatusMsg = "تم الحفظ محلياً — تعذرت المزامنة ($code)" }
+                                                }
                                             }
                                         }
                                     }
@@ -564,6 +725,33 @@ fun LiveBusTrackingMapView(
                             }
                         }
                     )
+                }
+                // زر عائم أنيق للتبديل بين الشوارع والقمر الصناعي
+                Surface(
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+                    shape = RoundedCornerShape(50),
+                    color = Color.White.copy(alpha = 0.94f),
+                    shadowElevation = 4.dp,
+                    border = BorderStroke(1.dp, Color(0xFF0F3D5E).copy(0.22f))
+                ) {
+                    Row(Modifier.padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        listOf("street" to "شوارع", "satellite" to "قمر صناعي").forEach { (id, lbl) ->
+                            val sel = mapStyle == id
+                            Surface(
+                                onClick = {
+                                    mapStyle = id; LiveBusGpsCloudStore.savePreferredMapStyle(ctx, id)
+                                    webViewRef?.evaluateJavascript("window.setMapLayer && window.setMapLayer('$id');", null)
+                                },
+                                shape = RoundedCornerShape(50),
+                                color = if (sel) Color(0xFF064E3B) else Color.Transparent
+                            ) {
+                                Row(Modifier.padding(horizontal = 9.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Icon(if (id == "street") Icons.Filled.Map else Icons.Filled.Layers, null, tint = if (sel) Color(0xFFFDE68A) else Color(0xFF0F3D5E), modifier = Modifier.size(13.dp))
+                                    Text(lbl, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = if (sel) Color.White else Color(0xFF0F3D5E))
+                                }
+                            }
+                        }
+                    }
                 }
                 if (!mapReady && mapError == null) {
                     Surface(Modifier.align(Alignment.Center), shape = RoundedCornerShape(12.dp), color = Color.White.copy(0.92f)) {
@@ -593,13 +781,13 @@ fun LiveBusTrackingMapView(
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 Column(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                        Text("التتبع المباشر لحركة الباص", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(if (showAllRoutes) "متابعة جميع الرحلات على الخريطة" else "التتبع المباشر لحركة الباص", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                         IconButton(onClick = { isFullScreen = false }) { Icon(Icons.Filled.Close, "إغلاق") }
                     }
                     LiveBusTrackingMapView(
                         schoolId = schoolId, preferredRouteId = preferredRouteId,
                         canSetSchoolLocation = canSetSchoolLocation, onMapPickedSchoolDest = onMapPickedSchoolDest,
-                        overrideLocation = overrideLocation, fillMaxHeight = true,
+                        overrideLocation = overrideLocation, fillMaxHeight = true, showAllRoutes = showAllRoutes,
                         modifier = Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }

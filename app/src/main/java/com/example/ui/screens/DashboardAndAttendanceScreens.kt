@@ -5998,7 +5998,7 @@ private fun SchoolBusQuickAlertsCard(
                             Text("اليوم عطلة (${resolvedStatus.holidayLabel ?: "عطلة رسمية"}) — الرحلات متوقفة تلقائياً ويمكنك تفعيل رحلة استثنائية فقط عند الحاجة.", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF92400E), modifier = Modifier.padding(10.dp))
                         }
                     }
-                    FullWidthBezierWaveRoadTrack(resolvedStatus = resolvedStatus, lastUpdatedTimestamp = if (resolvedStatus.isActivelyRunning) formatBusTimestampPretty(localBusTimestampText) else "", schoolId = schoolConfig.schoolId, canSetSchoolLocation = canControlTrip)
+                    FullWidthBezierWaveRoadTrack(resolvedStatus = resolvedStatus, lastUpdatedTimestamp = if (resolvedStatus.isActivelyRunning) formatBusTimestampPretty(localBusTimestampText) else "", schoolId = schoolConfig.schoolId, canSetSchoolLocation = canControlTrip, showAllRoutes = canControlTrip, mapHeightDp = 230)
                     if (canControlTrip) {
                         CompactTransportControlButtonsRow(
                             resolvedStatus = resolvedStatus,
@@ -6036,7 +6036,10 @@ private fun FullWidthBezierWaveRoadTrack(
     resolvedStatus: ResolvedTransportStatus,
     lastUpdatedTimestamp: String,
     schoolId: String = "",
-    canSetSchoolLocation: Boolean = false
+    canSetSchoolLocation: Boolean = false,
+    preferredRouteId: String = "",
+    showAllRoutes: Boolean = false,
+    mapHeightDp: Int = 220
 ) {
     val isActive = resolvedStatus.isActivelyRunning
     val activeIdx = when (resolvedStatus.activeEvent) {
@@ -6074,7 +6077,7 @@ private fun FullWidthBezierWaveRoadTrack(
             }
         }
         if (schoolId.isNotBlank()) {
-            LiveBusTrackingMapView(schoolId = schoolId, heightDp = 220, canSetSchoolLocation = canSetSchoolLocation)
+            LiveBusTrackingMapView(schoolId = schoolId, preferredRouteId = preferredRouteId, heightDp = mapHeightDp, canSetSchoolLocation = canSetSchoolLocation, showAllRoutes = showAllRoutes)
         }
     }
 }
@@ -12132,13 +12135,30 @@ fun SchoolTransportFleetScreen(viewModel: SchoolViewModel) {
                         }
                     }
 
+                    val studentPrefRouteId = remember(
+                        myChildForParent,
+                        schoolConfig.registeredBusRoutes,
+                        schoolConfig.busRouteAreaName
+                    ) {
+                        val child = myChildForParent
+                        val routes = schoolConfig.effectiveBusRoutesList
+                        if (child == null) ""
+                        else routes.firstOrNull {
+                            it.matchesStudent(child, isOnlyRouteInSchool = routes.size <= 1)
+                        }?.id.orEmpty()
+                    }
                     FullWidthBezierWaveRoadTrack(
                         resolvedStatus = fleetResolvedStatus,
                         lastUpdatedTimestamp = if (fleetResolvedStatus.isActivelyRunning) {
                             formatBusTimestampPretty(localFleetBusTimestampText)
                         } else {
                             ""
-                        }
+                        },
+                        schoolId = schoolConfig.schoolId,
+                        canSetSchoolLocation = canControlFleet,
+                        preferredRouteId = if (canControlFleet) "" else studentPrefRouteId,
+                        showAllRoutes = canControlFleet,
+                        mapHeightDp = if (canControlFleet) 295 else 245
                     )
                 }
             }
@@ -15326,280 +15346,68 @@ fun BezierInteractiveBoardingStatusCard(
 ) {
     val isBoarded = boardingStatus.equals(BusBoardingScanMode.BOARDING.name, ignoreCase = true) ||
         boardingStatus.contains("BOARD", ignoreCase = true)
-    val hasAnyScanToday = boardingTimestamp.isNotBlank() || morningBoardedTime.isNotBlank() || returnDepartedTime.isNotBlank()
-    val infiniteTransition = rememberInfiniteTransition(label = "bezier_boarding_status_anim")
-    val pulsePhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "pulse_phase"
-    )
-    val floatY by infiniteTransition.animateFloat(
-        initialValue = -2.5f,
-        targetValue = 2.5f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1350, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "float_y"
-    )
-
-    val statusHeadline = when {
-        !hasAnyScanToday ->
-            "حالة الطالب ($studentName) اليوم: بانتظار مسح باركود الصعود الصباحي مع السائق ($driverName)"
-        isBoarded ->
-            "صعد الطالب ($studentName) إلى الباص الآن بسلام • الساعة ${formatBusTimestampPretty(boardingTimestamp.ifBlank { morningBoardedTime })} مع السائق ($driverName)"
-        else ->
-            "غادر ونزل الطالب ($studentName) في رحلة العودة بسلام • الساعة ${formatBusTimestampPretty(boardingTimestamp.ifBlank { returnDepartedTime })}"
+    val hasMorning = morningBoardedTime.isNotBlank()
+    val hasReturn = returnDepartedTime.isNotBlank()
+    val statusBadge = when {
+        hasMorning && hasReturn -> "اكتملت رحلتا اليوم"
+        hasReturn -> "في رحلة العودة"
+        hasMorning -> "تم صعود الباص صباحاً"
+        else -> "حالة النقل اليوم"
     }
-
-    Card(
-        onClick = onClick,
-        modifier = modifier.testTag("bezier_interactive_boarding_status_card"),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isBoarded) Color(0xFF042F24) else Color(0xFF064E3B)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
-        border = BorderStroke(1.6.dp, Color(0xFFFBBF24))
+    val statusText = when {
+        hasMorning && hasReturn -> "أكمل الطالب ($studentName) رحلتي الصباح والعودة اليوم."
+        isBoarded && hasMorning -> "تم تسجيل صعود الطالب ($studentName) في الباص مع الكابتن (${driverName.ifBlank { "المعتمد" }})."
+        !isBoarded && hasReturn -> "انطلق الطالب ($studentName) في رحلة العودة مع الكابتن (${driverName.ifBlank { "المعتمد" }})."
+        else -> "بانتظار مسح باركود الصعود الصباحي للطالب ($studentName) مع الكابتن (${driverName.ifBlank { "المعتمد" }})."
+    }
+    Surface(
+        modifier = modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.2.dp, Color(0xFFFDE68A).copy(alpha = 0.65f)),
+        shadowElevation = 3.dp
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // Modern Detailed School Bus Vector Scene (Aerodynamic Coach with Glass Windows, Rotating Wheels & Headlights)
-            val wheelSpinDeg by infiniteTransition.animateFloat(
-                initialValue = 0f,
-                targetValue = 360f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 1600, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart
-                ),
-                label = "boarding_card_wheel_spin"
-            )
-            Canvas(
-                modifier = Modifier.size(72.dp)
-            ) {
-                val w = size.width
-                val h = size.height
-                val cy = h * 0.54f + floatY.dp.toPx()
-
-                // Ambient Safety Waves
-                for (i in 0..1) {
-                    val p = ((pulsePhase + i * 0.5f) % 1f)
-                    drawCircle(
-                        color = Color(0xFFFDE68A).copy(alpha = (1f - p) * 0.24f),
-                        radius = w * (0.28f + p * 0.20f),
-                        center = Offset(w * 0.5f, h * 0.5f),
-                        style = Stroke(width = 1.6.dp.toPx())
-                    )
-                }
-
-                // Bottom Wavy Road Track
-                val waveTrack = Path().apply {
-                    moveTo(w * 0.06f, h * 0.84f)
-                    cubicTo(
-                        w * 0.34f, h * 0.75f,
-                        w * 0.66f, h * 0.91f,
-                        w * 0.94f, h * 0.80f
-                    )
-                }
-                drawPath(
-                    path = waveTrack,
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(Color(0xFF6EE7B7), Color(0xFFFDE68A), Color(0xFF34D399))
-                    ),
-                    style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
-                )
-
-                // Forward Headlight Cone
-                val headlightBeam = Path().apply {
-                    moveTo(w * 0.16f, cy + h * 0.05f)
-                    lineTo(w * 0.01f, cy - h * 0.05f)
-                    lineTo(w * 0.01f, cy + h * 0.16f)
-                    close()
-                }
-                drawPath(
-                    path = headlightBeam,
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(Color.Transparent, Color(0xFFFEF08A).copy(alpha = 0.65f)),
-                        startX = 0f,
-                        endX = w * 0.17f
-                    )
-                )
-
-                // Upper Roof Deck
-                val roofPath = Path().apply {
-                    moveTo(w * 0.22f, cy - h * 0.20f)
-                    cubicTo(
-                        w * 0.42f, cy - h * 0.27f,
-                        w * 0.68f, cy - h * 0.27f,
-                        w * 0.84f, cy - h * 0.18f
-                    )
-                    lineTo(w * 0.87f, cy - h * 0.11f)
-                    lineTo(w * 0.18f, cy - h * 0.11f)
-                    close()
-                }
-                drawPath(
-                    path = roofPath,
-                    brush = Brush.linearGradient(
-                        colors = listOf(Color(0xFFFFFBEB), Color(0xFFFDE68A), Color(0xFFF59E0B))
-                    )
-                )
-
-                // Modern School Bus Aerodynamic Hull
-                val busHullPath = Path().apply {
-                    moveTo(w * 0.14f, cy + h * 0.16f)
-                    cubicTo(
-                        w * 0.12f, cy + h * 0.02f,
-                        w * 0.15f, cy - h * 0.12f,
-                        w * 0.22f, cy - h * 0.16f
-                    )
-                    cubicTo(
-                        w * 0.44f, cy - h * 0.20f,
-                        w * 0.68f, cy - h * 0.19f,
-                        w * 0.85f, cy - h * 0.14f
-                    )
-                    cubicTo(
-                        w * 0.91f, cy - h * 0.08f,
-                        w * 0.91f, cy + h * 0.06f,
-                        w * 0.87f, cy + h * 0.16f
-                    )
-                    close()
-                }
-                drawPath(
-                    path = busHullPath,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(Color(0xFF10B981), Color(0xFF059669), Color(0xFF064E3B))
-                    )
-                )
-                drawPath(
-                    path = busHullPath,
-                    color = Color(0xFFFDE68A),
-                    style = Stroke(width = 1.4.dp.toPx(), join = StrokeJoin.Round)
-                )
-
-                // Front Panoramic Windshield + 3 Illuminated Glass Windows
-                val windshieldPath = Path().apply {
-                    moveTo(w * 0.17f, cy + h * 0.01f)
-                    cubicTo(
-                        w * 0.17f, cy - h * 0.08f,
-                        w * 0.21f, cy - h * 0.13f,
-                        w * 0.30f, cy - h * 0.13f
-                    )
-                    lineTo(w * 0.30f, cy + h * 0.01f)
-                    close()
-                }
-                drawPath(
-                    path = windshieldPath,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(Color(0xFFE0F2FE), Color(0xFF6EE7B7))
-                    )
-                )
-                for (winIdx in 0..2) {
-                    val wx = w * (0.34f + winIdx * 0.16f)
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(Color(0xFFE0F2FE), Color(0xFFA7F3D0))
-                        ),
-                        topLeft = Offset(wx, cy - h * 0.12f),
-                        size = Size(w * 0.12f, h * 0.13f),
-                        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
-                    )
-                }
-
-                // Golden Side Trim Stripe
-                val stripePath = Path().apply {
-                    moveTo(w * 0.15f, cy + h * 0.06f)
-                    cubicTo(
-                        w * 0.38f, cy + h * 0.02f,
-                        w * 0.65f, cy + h * 0.09f,
-                        w * 0.87f, cy + h * 0.05f
-                    )
-                }
-                drawPath(
-                    path = stripePath,
-                    color = Color(0xFFFBBF24),
-                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
-                )
-
-                // Front Headlight LED
-                drawCircle(
-                    color = Color(0xFFFFFBEB),
-                    radius = 2.8.dp.toPx(),
-                    center = Offset(w * 0.16f, cy + h * 0.08f)
-                )
-
-                // Rotating Tires with Silver/Gold Rims
-                listOf(w * 0.30f, w * 0.72f).forEach { wheelX ->
-                    val wheelCenter = Offset(wheelX, cy + h * 0.17f)
-                    drawCircle(color = Color(0xFF0F172A), radius = 6.dp.toPx(), center = wheelCenter)
-                    drawCircle(
-                        color = Color(0xFFE2E8F0),
-                        radius = 3.8.dp.toPx(),
-                        center = wheelCenter,
-                        style = Stroke(width = 1.3.dp.toPx())
-                    )
-                    rotate(degrees = wheelSpinDeg, pivot = wheelCenter) {
-                        drawLine(
-                            color = Color(0xFFFDE68A),
-                            start = Offset(wheelCenter.x - 3.dp.toPx(), wheelCenter.y),
-                            end = Offset(wheelCenter.x + 3.dp.toPx(), wheelCenter.y),
-                            strokeWidth = 1.2.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
-                        drawLine(
-                            color = Color(0xFFFDE68A),
-                            start = Offset(wheelCenter.x, wheelCenter.y - 3.dp.toPx()),
-                            end = Offset(wheelCenter.x, wheelCenter.y + 3.dp.toPx()),
-                            strokeWidth = 1.2.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
+        Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF064E3B), Color(0xFF0F3D5E))))) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Surface(shape = RoundedCornerShape(50), color = Color.White.copy(alpha = 0.14f), border = BorderStroke(1.dp, Color(0xFFFDE68A).copy(alpha = 0.55f))) {
+                            Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Icon(if (hasMorning || hasReturn) Icons.Filled.CheckCircle else Icons.Filled.DirectionsBus, null, tint = Color(0xFFFDE68A), modifier = Modifier.size(14.dp))
+                                Text(statusBadge, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFFDE68A))
+                            }
+                        }
+                        Text(statusText, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color.White, lineHeight = 19.sp)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.14f), border = BorderStroke(1.5.dp, Color(0xFFFDE68A).copy(alpha = 0.72f)), modifier = Modifier.size(54.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.DirectionsBus, null, tint = Color(0xFFFDE68A), modifier = Modifier.size(28.dp))
+                        }
                     }
                 }
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = Color(0xFFFDE68A).copy(alpha = 0.20f),
-                    border = BorderStroke(1.dp, Color(0xFFFDE68A))
-                ) {
-                    Text(
-                        text = when {
-                            !hasAnyScanToday -> "حالة النقل المباشرة اليوم"
-                            isBoarded -> "تأكيد صعود للمركبة ✓"
-                            else -> "تأكيد الوصول بأمان ✓"
-                        },
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFFFDE68A),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
-                    )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = Color.White.copy(alpha = 0.11f)) {
+                        Row(Modifier.padding(horizontal = 9.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Filled.WbSunny, null, tint = Color(0xFFFDE68A), modifier = Modifier.size(15.dp))
+                            Column {
+                                Text("صعود الصباح", fontSize = 9.5.sp, color = Color.White.copy(0.76f))
+                                Text(morningBoardedTime.ifBlank { "بانتظار المسح" }, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                    Surface(Modifier.weight(1f), shape = RoundedCornerShape(12.dp), color = Color.White.copy(alpha = 0.11f)) {
+                        Row(Modifier.padding(horizontal = 9.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Filled.Home, null, tint = Color(0xFFA7F3D0), modifier = Modifier.size(15.dp))
+                            Column {
+                                Text("رحلة العودة", fontSize = 9.5.sp, color = Color.White.copy(0.76f))
+                                Text(returnDepartedTime.ifBlank { "لم تبدأ" }, fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
                 }
-                Text(
-                    text = statusHeadline,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color.White
-                )
                 if (routeName.isNotBlank() || vehicleDetails.isNotBlank()) {
-                    Text(
-                        text = listOf(routeName, vehicleDetails).filter { it.isNotBlank() }.joinToString(" • "),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFA7F3D0)
-                    )
+                    Text(listOf(routeName, vehicleDetails).filter { it.isNotBlank() }.joinToString(" • "), fontSize = 10.5.sp, color = Color.White.copy(0.84f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
