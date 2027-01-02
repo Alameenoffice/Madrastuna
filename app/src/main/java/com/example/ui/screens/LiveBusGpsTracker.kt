@@ -159,7 +159,7 @@ object LiveBusGpsCloudStore {
         _localCache.value = _localCache.value + (key to loc)
         runCatching {
             val url = URL("${baseUrl(schoolId)}/${safeKey(loc.routeId)}.json")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
+            val conn = (com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(url)).apply {
                 requestMethod = "PUT"; connectTimeout = 6000; readTimeout = 6000; doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
             }
@@ -185,7 +185,7 @@ object LiveBusGpsCloudStore {
         _destCache.value = _destCache.value + (safeKey(schoolId) to (lat to lng))
         runCatching {
             val url = URL("${baseUrl(schoolId)}/_school_dest.json")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
+            val conn = (com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(url)).apply {
                 requestMethod = "PUT"; connectTimeout = 8000; readTimeout = 8000; doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
             }
@@ -219,7 +219,7 @@ object LiveBusGpsCloudStore {
     suspend fun fetchSchoolDestination(schoolId: String): Pair<Double, Double>? = withContext(Dispatchers.IO) {
         val sk = safeKey(schoolId)
         val res = runCatching {
-            val conn = (URL("${baseUrl(schoolId)}/_school_dest.json").openConnection() as HttpURLConnection).apply {
+            val conn = (com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(URL("${baseUrl(schoolId)}/_school_dest.json"))).apply {
                 requestMethod = "GET"; connectTimeout = 6000; readTimeout = 6000
             }
             val code = conn.responseCode
@@ -240,7 +240,7 @@ object LiveBusGpsCloudStore {
             val appCtx = context.applicationContext
             val local = loadLocalSchoolDest(appCtx, schoolId)
             val (httpOk, remote) = runCatching {
-                val conn = (URL("${baseUrl(schoolId)}/_school_dest.json").openConnection() as HttpURLConnection).apply {
+                val conn = (com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(URL("${baseUrl(schoolId)}/_school_dest.json"))).apply {
                     requestMethod = "GET"; connectTimeout = 6000; readTimeout = 6000
                 }
                 val code = conn.responseCode
@@ -268,7 +268,7 @@ object LiveBusGpsCloudStore {
     suspend fun fetchAllLocations(schoolId: String): List<LiveBusLocation> = withContext(Dispatchers.IO) {
         val sk = safeKey(schoolId)
         val fetched = runCatching {
-            val conn = (URL("${baseUrl(schoolId)}.json").openConnection() as HttpURLConnection).apply {
+            val conn = (com.example.util.FirebaseAuthTokenHelper.openAuthenticatedConnection(URL("${baseUrl(schoolId)}.json"))).apply {
                 requestMethod = "GET"; connectTimeout = 6000; readTimeout = 6000
             }
             if (conn.responseCode !in 200..299) { conn.disconnect(); return@runCatching null }
@@ -728,7 +728,7 @@ fun LiveBusTrackingMapView(
                 }
                 // زر عائم أنيق للتبديل بين الشوارع والقمر الصناعي
                 Surface(
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
                     shape = RoundedCornerShape(50),
                     color = Color.White.copy(alpha = 0.94f),
                     shadowElevation = 4.dp,
